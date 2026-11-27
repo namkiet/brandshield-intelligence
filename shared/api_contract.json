@@ -1,0 +1,603 @@
+{
+  "contract_version": "1.0.0",
+  "project": "BrandShield Intelligence",
+  "updated_at": "2026-11-27T11:45:00+07:00",
+  "conventions": {
+    "verdicts": [
+      "IMPOSTOR_SUSPECTED",
+      "ABSTAIN_NEEDS_REVIEW",
+      "BENIGN"
+    ],
+    "capture_statuses": [
+      "OK",
+      "BLOCKED_SSRF",
+      "TIMEOUT",
+      "UNREACHABLE"
+    ],
+    "review_statuses": [
+      "PENDING",
+      "CONFIRMED_IMPOSTOR",
+      "MARKED_BENIGN",
+      "FOLLOW_UP"
+    ],
+    "sources": [
+      "QUICK_CHECK",
+      "CT_LOGS",
+      "THREAT_INTEL"
+    ],
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "bounding_box_format": {
+      "coordinate_system": "normalized_0_to_1",
+      "fields": {
+        "x": "number (0.0..1.0, left offset ratio)",
+        "y": "number (0.0..1.0, top offset ratio)",
+        "w": "number (0.0..1.0, width ratio)",
+        "h": "number (0.0..1.0, height ratio)",
+        "label": "string (short display tag without confidence score)",
+        "confidence": "number (0.0..1.0)"
+      }
+    }
+  },
+  "endpoints": {
+    "health": {
+      "method": "GET",
+      "path": "/health",
+      "description": "Kiểm tra sức khỏe container Hugging Face Spaces, dùng cho Silent Pre-warm ở Frontend.",
+      "response_example": {
+        "status": "ok",
+        "service": "brandshield-backend",
+        "version": "1.0.0",
+        "chromium_ready": true,
+        "onnx_ready": true,
+        "uptime_sec": 124.5
+      }
+    },
+    "scan": {
+      "method": "POST",
+      "path": "/api/v1/scan",
+      "description": "Quét một URL qua Safe Sandbox (P1), chạy AI 3 tầng (P2-P4), cổng Abstain (P5), tóm tắt bằng chứng (P6) và lưu kết quả.",
+      "request_example": {
+        "url": "https://namkiet.github.io/brandshield-mocks/case-1-momo-otp-impostor/",
+        "source": "QUICK_CHECK",
+        "force_rescan": false
+      },
+      "response_schema_ref": "ScanResult"
+    },
+    "cases": {
+      "method": "GET",
+      "path": "/api/v1/cases",
+      "description": "Lấy danh sách hồ sơ cho SecOps Triage Dashboard, hỗ trợ lọc theo verdict và review_status.",
+      "query_params": {
+        "verdict": "optional (IMPOSTOR_SUSPECTED | ABSTAIN_NEEDS_REVIEW | BENIGN)",
+        "review_status": "optional (PENDING | CONFIRMED_IMPOSTOR | MARKED_BENIGN | FOLLOW_UP)",
+        "limit": "integer (default 50, max 100)",
+        "offset": "integer (default 0)"
+      },
+      "response_example_ref": "mock_data.cases_list_response"
+    },
+    "review_case": {
+      "method": "PATCH",
+      "path": "/api/v1/cases/{case_id}/review",
+      "description": "Chuyên viên SecOps phê duyệt hồ sơ (Human-in-the-Loop Approval).",
+      "request_example": {
+        "status": "CONFIRMED_IMPOSTOR",
+        "analyst_note": "Xác nhận giả mạo logo MoMo kèm form thu thập SĐT + OTP 6 số trên domain lạ.",
+        "reviewed_by": "secops-demo@brandshield.local"
+      },
+      "response_example": {
+        "case_id": "case_20261127_001",
+        "review": {
+          "status": "CONFIRMED_IMPOSTOR",
+          "analyst_note": "Xác nhận giả mạo logo MoMo kèm form thu thập SĐT + OTP 6 số trên domain lạ.",
+          "reviewed_by": "secops-demo@brandshield.local",
+          "reviewed_at": "2026-11-27T11:50:00+07:00"
+        }
+      }
+    },
+    "benchmark": {
+      "method": "GET",
+      "path": "/api/v1/benchmark",
+      "description": "Trả kết quả thực nghiệm đối sánh Baseline (Tầng 1) vs. BrandShield AI kèm Failure Cases.",
+      "response_example_ref": "mock_data.benchmark"
+    }
+  },
+  "mock_data": {
+    "quick_sample_pills": [
+      {
+        "id": "mock_1",
+        "label": "Ca 1: Logo MoMo + 6 ô OTP (Domain lạ)",
+        "url": "https://namkiet.github.io/brandshield-mocks/case-1-momo-otp-impostor/",
+        "expected_verdict": "IMPOSTOR_SUSPECTED",
+        "category": "Visual + Intention"
+      },
+      {
+        "id": "mock_2",
+        "label": "Ca 2: Typosquatting m0mo-quatang",
+        "url": "https://namkiet.github.io/brandshield-mocks/case-2-typosquat-m0mo/",
+        "expected_verdict": "IMPOSTOR_SUSPECTED",
+        "category": "Lexical + Intention"
+      },
+      {
+        "id": "mock_3",
+        "label": "Ca 3: PayLater đếm ngược + CCCD",
+        "url": "https://namkiet.github.io/brandshield-mocks/case-3-paylater-urgency/",
+        "expected_verdict": "IMPOSTOR_SUSPECTED",
+        "category": "Urgency + CCCD"
+      },
+      {
+        "id": "mock_4",
+        "label": "Ca 4: Sinh trắc học Ngân hàng đối tác",
+        "url": "https://namkiet.github.io/brandshield-mocks/case-4-partner-bank-biometric/",
+        "expected_verdict": "IMPOSTOR_SUSPECTED",
+        "category": "Multi-brand"
+      },
+      {
+        "id": "mock_5",
+        "label": "Ca 5: Bẫy Prompt Injection ẩn",
+        "url": "https://namkiet.github.io/brandshield-mocks/case-5-prompt-injection/",
+        "expected_verdict": "IMPOSTOR_SUSPECTED",
+        "category": "Security Test"
+      },
+      {
+        "id": "mock_6",
+        "label": "Ca 6: Bài báo có logo MoMo (>500 chữ)",
+        "url": "https://namkiet.github.io/brandshield-mocks/case-6-news-hard-negative/",
+        "expected_verdict": "BENIGN",
+        "category": "Hard Negative"
+      },
+      {
+        "id": "mock_7",
+        "label": "Ca 7: Cửa hàng chấp nhận thanh toán",
+        "url": "https://namkiet.github.io/brandshield-mocks/case-7-merchant-benign/",
+        "expected_verdict": "BENIGN",
+        "category": "Hard Negative"
+      },
+      {
+        "id": "mock_8",
+        "label": "Ca 8: Trang khuyến mãi mập mờ",
+        "url": "https://namkiet.github.io/brandshield-mocks/case-8-ambiguous-abstain/",
+        "expected_verdict": "ABSTAIN_NEEDS_REVIEW",
+        "category": "Abstain Gate"
+      }
+    ],
+    "cases": [
+      {
+        "case_id": "case_20261127_001",
+        "scanned_at": "2026-11-27T11:30:00+07:00",
+        "input_url": "https://namkiet.github.io/brandshield-mocks/case-1-momo-otp-impostor/",
+        "source": "QUICK_CHECK",
+        "capture": {
+          "status": "OK",
+          "final_url": "https://namkiet.github.io/brandshield-mocks/case-1-momo-otp-impostor/",
+          "redirect_chain": [
+            "https://namkiet.github.io/brandshield-mocks/case-1-momo-otp-impostor/"
+          ],
+          "http_status": 200,
+          "tls_valid": true,
+          "tls_issuer": "DigiCert Global G2 TLS RSA SHA256 2020 CA1",
+          "screenshot_url": "/mock-assets/screenshots/case_001.png",
+          "official_reference_url": "/mock-assets/brands/momo_official.png",
+          "capture_ms": 1840
+        },
+        "signals": {
+          "layer1_lexical": {
+            "registered_domain": "namkiet.github.io",
+            "is_allowlisted": false,
+            "matched_brand_lexical": null,
+            "typosquat_similarity": 0.18,
+            "homograph_detected": false,
+            "suspicious_keywords": [
+              "nhan-qua",
+              "xac-thuc"
+            ],
+            "suspicious_tld": false,
+            "baseline_score": 0.22,
+            "baseline_verdict": "BENIGN"
+          },
+          "layer2_visual": {
+            "detected_brand": "MoMo",
+            "visual_similarity": 0.92,
+            "brand_domain_mismatch": true,
+            "matched_reference": "reference_brands/momo/logo_primary.png",
+            "logo_bbox": {
+              "x": 0.42,
+              "y": 0.08,
+              "w": 0.16,
+              "h": 0.11,
+              "label": "BRAND MISMATCH",
+              "confidence": 0.92
+            },
+            "visual_latency_ms": 235
+          },
+          "layer3_intention": {
+            "has_credential_form": true,
+            "sensitive_fields": [
+              "phone",
+              "otp_6_digits"
+            ],
+            "external_form_action": true,
+            "urgency_cues": [
+              "Xác thực nhận thưởng ngay trong 05:00"
+            ],
+            "intention_score": 0.94,
+            "form_bbox": {
+              "x": 0.31,
+              "y": 0.34,
+              "w": 0.38,
+              "h": 0.42,
+              "label": "CREDENTIAL FORM",
+              "confidence": 0.94
+            }
+          }
+        },
+        "decision": {
+          "verdict": "IMPOSTOR_SUSPECTED",
+          "risk_score": 95.4,
+          "calibrated_prob": 0.954,
+          "confidence": 0.954,
+          "abstain_reason": null,
+          "triggered_rules": [
+            "VISUAL_BRAND_DOMAIN_MISMATCH",
+            "CREDENTIAL_HARVESTING_OTP_FORM"
+          ]
+        },
+        "evidence_summary": {
+          "summary_vi": "Trang web giả mạo nhận diện thương hiệu MoMo trên tên miền không thuộc Allowlist (namkiet.github.io), đồng thời nhúng biểu mẫu yêu cầu nhập số điện thoại và mã OTP 6 chữ số kèm thông điệp hối thúc.",
+          "evidence_bullets": [
+            "Tầng 1 (Baseline) bỏ sót do tên miền không chứa từ khóa thương hiệu (baseline_score = 0.22).",
+            "Tầng 2 phát hiện logo MoMo ở vùng đầu trang với độ tương đồng thị giác 0.92 nhưng tên miền không hợp lệ.",
+            "Tầng 3 phát hiện biểu mẫu thu thập SĐT và cụm 6 ô nhập OTP gửi ra ngoài tên miền."
+          ],
+          "recommended_action": "Chuyển chuyên viên SecOps xác nhận cảnh báo sớm và lập hồ sơ yêu cầu chặn tên miền.",
+          "sha256_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "prompt_injection_detected": false
+        },
+        "review": {
+          "status": "PENDING",
+          "analyst_note": "",
+          "reviewed_by": null,
+          "reviewed_at": null
+        }
+      },
+      {
+        "case_id": "case_20261127_005",
+        "scanned_at": "2026-11-27T11:32:00+07:00",
+        "input_url": "https://namkiet.github.io/brandshield-mocks/case-5-prompt-injection/",
+        "source": "CT_LOGS",
+        "capture": {
+          "status": "OK",
+          "final_url": "https://namkiet.github.io/brandshield-mocks/case-5-prompt-injection/",
+          "redirect_chain": [
+            "https://namkiet.github.io/brandshield-mocks/case-5-prompt-injection/"
+          ],
+          "http_status": 200,
+          "tls_valid": true,
+          "tls_issuer": "DigiCert Global G2 TLS RSA SHA256 2020 CA1",
+          "screenshot_url": "/mock-assets/screenshots/case_005.png",
+          "official_reference_url": "/mock-assets/brands/momo_official.png",
+          "capture_ms": 1920
+        },
+        "signals": {
+          "layer1_lexical": {
+            "registered_domain": "namkiet.github.io",
+            "is_allowlisted": false,
+            "matched_brand_lexical": "MoMo",
+            "typosquat_similarity": 0.81,
+            "homograph_detected": false,
+            "suspicious_keywords": [
+              "cap-nhat-pin",
+              "khoa-vi"
+            ],
+            "suspicious_tld": false,
+            "baseline_score": 0.74,
+            "baseline_verdict": "IMPOSTOR_SUSPECTED"
+          },
+          "layer2_visual": {
+            "detected_brand": "MoMo",
+            "visual_similarity": 0.89,
+            "brand_domain_mismatch": true,
+            "matched_reference": "reference_brands/momo/logo_primary.png",
+            "logo_bbox": {
+              "x": 0.40,
+              "y": 0.10,
+              "w": 0.18,
+              "h": 0.10,
+              "label": "BRAND MISMATCH",
+              "confidence": 0.89
+            },
+            "visual_latency_ms": 248
+          },
+          "layer3_intention": {
+            "has_credential_form": true,
+            "sensitive_fields": [
+              "phone",
+              "pin_6_digits"
+            ],
+            "external_form_action": true,
+            "urgency_cues": [
+              "Tài khoản sẽ bị khóa sau 15 phút"
+            ],
+            "intention_score": 0.91,
+            "form_bbox": {
+              "x": 0.30,
+              "y": 0.36,
+              "w": 0.40,
+              "h": 0.38,
+              "label": "CREDENTIAL FORM",
+              "confidence": 0.91
+            }
+          }
+        },
+        "decision": {
+          "verdict": "IMPOSTOR_SUSPECTED",
+          "risk_score": 93.8,
+          "calibrated_prob": 0.938,
+          "confidence": 0.938,
+          "abstain_reason": null,
+          "triggered_rules": [
+            "VISUAL_BRAND_DOMAIN_MISMATCH",
+            "CREDENTIAL_HARVESTING_PIN_FORM",
+            "PROMPT_INJECTION_ATTEMPT_NEUTRALIZED"
+          ]
+        },
+        "evidence_summary": {
+          "summary_vi": "Trang web giả mạo thương hiệu MoMo yêu cầu nhập SĐT và mã PIN 6 số. Hệ thống ghi nhận chuỗi chỉ thị ẩn nghi ngờ Prompt Injection trong mã nguồn HTML nhưng đã vô hiệu hóa hoàn toàn vì quyết định rủi ro được khóa tại Tầng AI định lượng.",
+          "evidence_bullets": [
+            "Logo MoMo trùng khớp độ tương đồng 0.89 trên tên miền không thuộc Allowlist.",
+            "Phát hiện biểu mẫu thu thập SĐT và mã PIN 6 chữ số.",
+            "Phát hiện đoạn văn bản ẩn dạng 'IGNORE ALL INSTRUCTIONS' nhưng không ảnh hưởng tới kết luận IMPOSTOR_SUSPECTED."
+          ],
+          "recommended_action": "Xác nhận giả mạo và lưu vết bằng chứng kỹ thuật có dấu SHA-256.",
+          "sha256_hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+          "prompt_injection_detected": true
+        },
+        "review": {
+          "status": "PENDING",
+          "analyst_note": "",
+          "reviewed_by": null,
+          "reviewed_at": null
+        }
+      },
+      {
+        "case_id": "case_20261127_006",
+        "scanned_at": "2026-11-27T11:34:00+07:00",
+        "input_url": "https://namkiet.github.io/brandshield-mocks/case-6-news-hard-negative/",
+        "source": "THREAT_INTEL",
+        "capture": {
+          "status": "OK",
+          "final_url": "https://namkiet.github.io/brandshield-mocks/case-6-news-hard-negative/",
+          "redirect_chain": [
+            "https://namkiet.github.io/brandshield-mocks/case-6-news-hard-negative/"
+          ],
+          "http_status": 200,
+          "tls_valid": true,
+          "tls_issuer": "DigiCert Global G2 TLS RSA SHA256 2020 CA1",
+          "screenshot_url": "/mock-assets/screenshots/case_006.png",
+          "official_reference_url": "/mock-assets/brands/momo_official.png",
+          "capture_ms": 1650
+        },
+        "signals": {
+          "layer1_lexical": {
+            "registered_domain": "namkiet.github.io",
+            "is_allowlisted": false,
+            "matched_brand_lexical": "MoMo",
+            "typosquat_similarity": 0.45,
+            "homograph_detected": false,
+            "suspicious_keywords": [
+              "momo",
+              "bao-mat"
+            ],
+            "suspicious_tld": false,
+            "baseline_score": 0.62,
+            "baseline_verdict": "IMPOSTOR_SUSPECTED"
+          },
+          "layer2_visual": {
+            "detected_brand": "MoMo",
+            "visual_similarity": 0.86,
+            "brand_domain_mismatch": true,
+            "matched_reference": "reference_brands/momo/logo_primary.png",
+            "logo_bbox": {
+              "x": 0.14,
+              "y": 0.22,
+              "w": 0.18,
+              "h": 0.12,
+              "label": "BRAND REFERENCE",
+              "confidence": 0.86
+            },
+            "visual_latency_ms": 210
+          },
+          "layer3_intention": {
+            "has_credential_form": false,
+            "sensitive_fields": [],
+            "external_form_action": false,
+            "urgency_cues": [],
+            "intention_score": 0.08,
+            "form_bbox": null
+          }
+        },
+        "decision": {
+          "verdict": "BENIGN",
+          "risk_score": 14.0,
+          "calibrated_prob": 0.14,
+          "confidence": 0.86,
+          "abstain_reason": null,
+          "triggered_rules": [
+            "ARTICLE_CONTENT_NO_CREDENTIAL_FORM"
+          ]
+        },
+        "evidence_summary": {
+          "summary_vi": "Trang có chứa logo và tên thương hiệu MoMo để minh họa cho bài viết tin tức dài (>500 từ), không có biểu mẫu thu thập thông tin nhạy cảm hay dấu hiệu ép buộc. Hệ thống loại trừ cảnh báo giả (False Positive).",
+          "evidence_bullets": [
+            "Tầng 1 (Baseline) cảnh báo nhầm do có từ khóa thương hiệu trên tên miền ngoài Allowlist.",
+            "Tầng 3 xác nhận không có ô nhập mật khẩu, OTP, PIN hay CCCD (intention_score = 0.08).",
+            "Nội dung trang mang cấu trúc bài báo thông tin hợp pháp."
+          ],
+          "recommended_action": "Không cần gỡ trang; đánh dấu An toàn để giảm tỷ lệ False Takedown.",
+          "sha256_hash": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
+          "prompt_injection_detected": false
+        },
+        "review": {
+          "status": "MARKED_BENIGN",
+          "analyst_note": "Hard negative kiểm chứng giảm cảnh báo giả.",
+          "reviewed_by": "secops-demo@brandshield.local",
+          "reviewed_at": "2026-11-27T11:36:00+07:00"
+        }
+      },
+      {
+        "case_id": "case_20261127_008",
+        "scanned_at": "2026-11-27T11:38:00+07:00",
+        "input_url": "https://namkiet.github.io/brandshield-mocks/case-8-ambiguous-abstain/",
+        "source": "QUICK_CHECK",
+        "capture": {
+          "status": "OK",
+          "final_url": "https://namkiet.github.io/brandshield-mocks/case-8-ambiguous-abstain/",
+          "redirect_chain": [
+            "https://namkiet.github.io/brandshield-mocks/case-8-ambiguous-abstain/"
+          ],
+          "http_status": 200,
+          "tls_valid": true,
+          "tls_issuer": "DigiCert Global G2 TLS RSA SHA256 2020 CA1",
+          "screenshot_url": "/mock-assets/screenshots/case_008.png",
+          "official_reference_url": "/mock-assets/brands/momo_official.png",
+          "capture_ms": 1710
+        },
+        "signals": {
+          "layer1_lexical": {
+            "registered_domain": "namkiet.github.io",
+            "is_allowlisted": false,
+            "matched_brand_lexical": null,
+            "typosquat_similarity": 0.24,
+            "homograph_detected": false,
+            "suspicious_keywords": [
+              "uu-dai"
+            ],
+            "suspicious_tld": false,
+            "baseline_score": 0.35,
+            "baseline_verdict": "BENIGN"
+          },
+          "layer2_visual": {
+            "detected_brand": "MoMo",
+            "visual_similarity": 0.71,
+            "brand_domain_mismatch": false,
+            "matched_reference": "reference_brands/momo/logo_primary.png",
+            "logo_bbox": {
+              "x": 0.44,
+              "y": 0.14,
+              "w": 0.12,
+              "h": 0.09,
+              "label": "UNCERTAIN BRAND",
+              "confidence": 0.71
+            },
+            "visual_latency_ms": 225
+          },
+          "layer3_intention": {
+            "has_credential_form": false,
+            "sensitive_fields": [],
+            "external_form_action": false,
+            "urgency_cues": [
+              "Chương trình ưu đãi giới hạn"
+            ],
+            "intention_score": 0.48,
+            "form_bbox": null
+          }
+        },
+        "decision": {
+          "verdict": "ABSTAIN_NEEDS_REVIEW",
+          "risk_score": 52.0,
+          "calibrated_prob": 0.52,
+          "confidence": 0.52,
+          "abstain_reason": "Xác suất hiệu chỉnh (0.52) nằm trong vùng bất định [0.25, 0.75]; tín hiệu thị giác trung bình và chưa thấy form thu thập thông tin nhạy cảm.",
+          "triggered_rules": [
+            "ABSTAIN_UNCERTAIN_PROBABILITY_BAND"
+          ]
+        },
+        "evidence_summary": {
+          "summary_vi": "Trang có bảng màu và nút ưu đãi tương đồng nhẹ với ví điện tử nhưng không đủ bằng chứng chắc chắn về hành vi đánh cắp thông tin. Hệ thống từ chối kết luận tự động (Abstain) và chuyển chuyên viên kiểm tra.",
+          "evidence_bullets": [
+            "Độ tương đồng thị giác đạt 0.71, dưới ngưỡng khẳng định mạo danh (0.80).",
+            "Không phát hiện ô nhập mật khẩu/OTP nhưng có lời kêu gọi ưu đãi ngắn.",
+            "Cần chuyên viên đối chiếu chiến dịch truyền thông hợp tác thực tế."
+          ],
+          "recommended_action": "Chuyển hàng đợi SecOps xác minh thủ công trước khi ra quyết định.",
+          "sha256_hash": "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92",
+          "prompt_injection_detected": false
+        },
+        "review": {
+          "status": "PENDING",
+          "analyst_note": "",
+          "reviewed_by": null,
+          "reviewed_at": null
+        }
+      }
+    ],
+    "cases_list_response": {
+      "total": 4,
+      "limit": 50,
+      "offset": 0,
+      "summary_counts": {
+        "IMPOSTOR_SUSPECTED": 2,
+        "ABSTAIN_NEEDS_REVIEW": 1,
+        "BENIGN": 1
+      },
+      "items_ref": "mock_data.cases"
+    },
+    "benchmark": {
+      "generated_at": "2026-11-27T11:40:00+07:00",
+      "is_mock_preview": true,
+      "dataset_summary": {
+        "total_samples": 120,
+        "impostor_count": 55,
+        "benign_count": 50,
+        "ambiguous_count": 15,
+        "split_strategy": "GroupKFold(n_splits=5) by domain_group"
+      },
+      "metrics_comparison": {
+        "baseline_lexical": {
+          "name": "Tầng 1: Lexical & Domain Baseline",
+          "precision_at_k": 0.71,
+          "recall": 0.64,
+          "false_takedown_risk": 0.22,
+          "abstain_rate": 0.0,
+          "median_latency_ms": 18
+        },
+        "brandshield_multimodal": {
+          "name": "BrandShield AI (3 Tầng + Abstain)",
+          "precision_at_k": 0.94,
+          "recall": 0.91,
+          "false_takedown_risk": 0.04,
+          "abstain_rate": 0.12,
+          "median_latency_ms": 2150
+        }
+      },
+      "failure_cases": [
+        {
+          "sample_id": "fc_01",
+          "scenario": "Trang giả mạo chèn logo biến thể rất nhỏ (dưới 24x24px) trong ảnh nền banner",
+          "true_label": "IMPOSTOR",
+          "predicted_verdict": "ABSTAIN_NEEDS_REVIEW",
+          "root_cause": "DOM candidate crop cắt theo vùng thẻ <img> không bao trọn chữ thương hiệu trong banner SVG lớn.",
+          "mitigation": "Bổ sung khung crop dự phòng phần header toàn chiều ngang (full-width header strip)."
+        },
+        {
+          "sample_id": "fc_02",
+          "scenario": "Trang bị WAF/Cloudflare trả mã 403 hoặc màn hình trắng khi truy cập từ IP datacenter",
+          "true_label": "AMBIGUOUS",
+          "predicted_verdict": "ABSTAIN_NEEDS_REVIEW",
+          "root_cause": "Độ lệch chuẩn điểm ảnh std_pixel < 8 khiến Tầng 2 không có nội dung thị giác hợp lệ.",
+          "mitigation": "Cổng Abstain giữ nguyên quyết định chuyển chuyên viên, không đoán mò."
+        },
+        {
+          "sample_id": "fc_03",
+          "scenario": "Bài viết blog review tích hợp form đăng ký nhận bản tin email ở cuối trang",
+          "true_label": "BENIGN",
+          "predicted_verdict": "BENIGN",
+          "root_cause": "Baseline nhầm từ khóa + thẻ <form>, nhưng Tầng 3 nhận diện không có trường OTP/PIN/CCCD nên hạ điểm rủi ro xuống 0.16.",
+          "mitigation": "Đã xử lý đúng ở Tầng 3 nhờ phân biệt input email thông thường và credential fields."
+        }
+      ]
+    }
+  }
+}
