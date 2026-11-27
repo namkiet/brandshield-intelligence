@@ -1,0 +1,217 @@
+from __future__ import annotations
+
+import json
+import logging
+import re
+import time
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+
+from .config import load_settings
+from .schemas import ReviewRequest, ScanRequest
+from .services.sandbox import BrowserManager
+from .services.scan_service import ScanRejectedError, ScanService
+from .services.url_guard import UrlGuard
+from .storage import CaseStore
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+logger = logging.getLogger("brandshield")
+
+settings = load_settings()
+_STARTED_AT = time.monotonic()
+_CASE_ID_RE = re.compile(r"^case_[0-9A-Za-z_]+$")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if settings.allow_private_targets:
+        logger.warning(
+            "BRANDSHIELD_ALLOW_PRIVATE=true — SSRF guard is disabled for private ranges. "
+            "Never use this on the public deployment."
+        )
+
+    store = CaseStore(settings.data_dir)
+    guard = UrlGuard(
+        max_url_length=settings.max_url_length,
+        allowed_ports=settings.allowed_ports,
+        allow_private=settings.allow_private_targets,
+    )
+    manager = BrowserManager(settings, guard)
+    service = ScanService(settings, manager, store, guard)
+
+    app.state.settings = settings
+    app.state.store = store
+    app.state.browser_manager = manager
+    app.state.scan_service = service
+
+    try:
+        await manager.start()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Sandbox browser is not ready at startup: %s", exc)
+
+    yield
+    await manager.stop()
+
+
+app = FastAPI(
+    title="BrandShield Intelligence API",
+    version=settings.version,
+    description="Pre-transaction Anti-Phishing & Brand Impersonation API (v1.0.0).",
+    lifespan=lifespan,
+    docs_url="/api/docs",
+    openapi_url="/api/openapi.json",
+)
+
+origins = list(settings.cors_origins) or ["*"]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+    allow_headers=["*"],
+)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    return response
+
+
+@app.get("/health")
+async def health() -> dict:
+    manager = getattr(app.state, "browser_manager", None)
+    return {
+        "status": "ok" if manager is not None and manager.ready else "degraded",
+        "service": "brandshield-backend",
+        "version": settings.version,
+        "chromium_ready": bool(manager is not None and manager.ready),
+        "onnx_ready": False,
+        "uptime_sec": round(time.monotonic() - _STARTED_AT, 1),
+    }
+
+
+@app.post("/api/v1/scan")
+async def scan(payload: ScanRequest):
+    service: ScanService = app.state.scan_service
+    try:
+        return await service.scan(
+            payload.url,
+            source=payload.source,
+            force_rescan=payload.force_rescan,
+        )
+    except ScanRejectedError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": exc.code,
+                "message": exc.message,
+                "detail": exc.detail,
+            },
+        ) from exc
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("Unhandled scan error for %s", payload.url)
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "code": "INTERNAL_ERROR",
+                "message": "Lỗi xử lý scan.",
+                "detail": str(exc)[:300],
+            },
+        ) from exc
+
+
+@app.get("/api/v1/cases")
+async def list_cases(
+    verdict: str | None = Query(default=None),
+    review_status: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> dict:
+    store: CaseStore = app.state.store
+    return store.list_cases(
+        verdict=verdict,
+        review_status=review_status,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@app.patch("/api/v1/cases/{case_id}/review")
+async def review_case(case_id: str, payload: ReviewRequest) -> dict:
+    if not _CASE_ID_RE.fullmatch(case_id):
+        raise HTTPException(status_code=404, detail="Case not found")
+    store: CaseStore = app.state.store
+    updated = store.update_review(
+        case_id,
+        status=payload.status,
+        analyst_note=payload.analyst_note,
+        reviewed_by=payload.reviewed_by,
+    )
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Case not found")
+    return updated
+
+
+@app.get("/api/v1/benchmark")
+async def get_benchmark():
+    results_path = settings.benchmark_dir / "benchmark_results.json"
+    if results_path.is_file():
+        return JSONResponse(json.loads(results_path.read_text(encoding="utf-8")))
+
+    contract_path = settings.shared_dir / "api_contract.json"
+    if contract_path.is_file():
+        contract = json.loads(contract_path.read_text(encoding="utf-8"))
+        benchmark = contract.get("mock_data", {}).get("benchmark")
+        if benchmark is not None:
+            return JSONResponse(benchmark)
+
+    raise HTTPException(status_code=404, detail="Benchmark data not found")
+
+
+@app.get("/api/v1/artifacts/{case_id}/screenshot")
+async def get_screenshot(case_id: str):
+    if not _CASE_ID_RE.fullmatch(case_id):
+        raise HTTPException(status_code=404, detail="Artifact not found")
+    store: CaseStore = app.state.store
+    path = store.screenshot_path(case_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Artifact not found")
+    return FileResponse(
+        path,
+        media_type="image/png",
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
+
+
+@app.get("/api/v1/artifacts/{case_id}/html")
+async def get_html(case_id: str):
+    if not _CASE_ID_RE.fullmatch(case_id):
+        raise HTTPException(status_code=404, detail="Artifact not found")
+    store: CaseStore = app.state.store
+    path = store.html_path(case_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Artifact not found")
+    return FileResponse(
+        path,
+        media_type="text/plain",
+        headers={
+            "Content-Disposition": f'attachment; filename="{case_id}.html"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run("app.main:app", host="0.0.0.0", port=settings.port, reload=False)
