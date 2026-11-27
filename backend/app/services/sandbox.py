@@ -317,17 +317,26 @@ class BrowserManager:
                     _first_line(exc),
                 ) from exc
 
-        async with self._slots:
-            try:
-                return await asyncio.wait_for(
-                    self._capture_locked(target),
-                    timeout=self.settings.scan_timeout_s,
-                )
-            except asyncio.TimeoutError as exc:
-                raise SandboxError(
-                    "SCAN_TIMEOUT",
-                    f"Quét vượt quá {self.settings.scan_timeout_s}s.",
-                ) from exc
+        try:
+            await asyncio.wait_for(self._slots.acquire(), timeout=10)
+        except asyncio.TimeoutError as exc:
+            raise SandboxError(
+                "SANDBOX_BUSY",
+                "Hệ thống quét đang bận, vui lòng thử lại sau ít giây.",
+            ) from exc
+
+        try:
+            return await asyncio.wait_for(
+                self._capture_locked(target),
+                timeout=self.settings.scan_timeout_s,
+            )
+        except asyncio.TimeoutError as exc:
+            raise SandboxError(
+                "SCAN_TIMEOUT",
+                f"Quét vượt quá {self.settings.scan_timeout_s}s.",
+            ) from exc
+        finally:
+            self._slots.release()
 
     async def _capture_locked(self, target: ParsedTarget) -> SandboxCapture:
         assert self._browser is not None
@@ -397,13 +406,13 @@ class BrowserManager:
                 parsed = self.guard.inspect_request(url)
                 async with dns_lock:
                     cached = dns_cache.get(parsed.host_ascii)
-                    if cached is None:
-                        checked = await asyncio.wait_for(
-                            asyncio.to_thread(self.guard.validate_target, parsed),
-                            timeout=5,
-                        )
-                        cached = checked.resolved_ips
-                        dns_cache[parsed.host_ascii] = cached
+                if cached is None:
+                    checked = await asyncio.wait_for(
+                        asyncio.to_thread(self.guard.validate_target, parsed),
+                        timeout=5,
+                    )
+                    async with dns_lock:
+                        dns_cache[parsed.host_ascii] = checked.resolved_ips
 
                 await route.continue_()
             except GuardError as exc:
@@ -478,11 +487,19 @@ class BrowserManager:
             timings["navigation_ms"] = round((time.perf_counter() - nav_started) * 1000, 1)
 
             if nav_error and page.url in {"about:blank", ""} and not doc_responses:
-                if blocked_requests:
+                if policy_blocked_count > 0:
+                    policy_entry = next(
+                        (
+                            item
+                            for item in blocked_requests
+                            if str(item.get("code", "")).startswith(("BLOCKED_", "DNS_FAILURE"))
+                        ),
+                        blocked_requests[0] if blocked_requests else {},
+                    )
                     raise SandboxError(
                         "REQUEST_BLOCKED",
                         "Trang bị chặn bởi SSRF guard trong sandbox.",
-                        blocked_requests[0].get("message"),
+                        policy_entry.get("message"),
                     )
                 raise SandboxError("NAVIGATION_FAILED", nav_error)
 

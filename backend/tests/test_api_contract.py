@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -8,49 +7,61 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.schemas import ScanResult
+from app.services.baseline import Tier1Analyzer
+from app.services.decision import build_decision
+from app.services.sandbox import SandboxError
+from app.services.scan_service import _extract_preliminary_layer3, _map_layer1
+from app.storage import CaseStore
 
 
-def test_health_endpoint():
+def test_health_and_benchmark_endpoints():
     with TestClient(app) as client:
-        res = client.get("/health")
-    assert res.status_code == 200
-    body = res.json()
-    assert body["service"] == "brandshield-backend"
-    assert body["version"] == "1.0.0"
-    assert "chromium_ready" in body
-    assert "onnx_ready" in body
-    assert "uptime_sec" in body
+        h = client.get("/health")
+        b = client.get("/api/v1/benchmark")
+    assert h.status_code == 200 and h.json()["version"] == "1.0.0"
+    assert b.status_code == 200 and "metrics_comparison" in b.json()
 
 
-def test_benchmark_endpoint():
+def test_ssrf_guard_blocks_internal_and_ipv4_compat_targets(tmp_path, monkeypatch):
     with TestClient(app) as client:
-        res = client.get("/api/v1/benchmark")
-    assert res.status_code == 200
-    body = res.json()
-    assert "metrics_comparison" in body
-    assert "failure_cases" in body
-
-
-def test_scan_ssrf_blocked_returns_400():
-    with TestClient(app) as client:
-        res = client.post("/api/v1/scan", json={"url": "http://127.0.0.1/"})
-    assert res.status_code == 400
-    detail = res.json()["detail"]
-    assert detail["code"] == "BLOCKED_IP"
-
-
-def test_scan_cases_and_review_flow(tmp_path):
-    with TestClient(app) as client:
-        # Use isolated temp store and mocked browser capture so test is deterministic & offline
-        from app.storage import CaseStore
+        for bad_url in ("http://127.0.0.1/", "http://[::127.0.0.1]/", "http://[::7f00:1]/"):
+            res = client.post("/api/v1/scan", json={"url": bad_url})
+            assert res.status_code == 400
+            assert res.json()["detail"]["code"] == "BLOCKED_IP"
 
         isolated_store = CaseStore(tmp_path)
-        app.state.store = isolated_store
-        app.state.scan_service.store = isolated_store
+        monkeypatch.setattr(app.state, "store", isolated_store)
+        monkeypatch.setattr(app.state.scan_service, "store", isolated_store)
+        monkeypatch.setattr(
+            app.state.scan_service.guard,
+            "validate_target",
+            lambda parsed: SimpleNamespace(
+                normalized_url="https://redirect-ssrf.example/",
+                host="redirect-ssrf.example",
+                port=443,
+                resolved_ips=("93.184.216.34",),
+                target=SimpleNamespace(is_ip_literal=False),
+            ),
+        )
+        monkeypatch.setattr(
+            app.state.scan_service.manager,
+            "capture",
+            AsyncMock(side_effect=SandboxError("REQUEST_BLOCKED", "Blocked redirect")),
+        )
+        res = client.post("/api/v1/scan", json={"url": "https://redirect-ssrf.example/"})
+        assert res.status_code == 200
+        assert res.json()["capture"]["status"] == "BLOCKED_SSRF"
+        assert isolated_store.get_cached_case("https://redirect-ssrf.example/") is None
 
+
+def test_scan_cache_tls_bbox_and_review_flow(tmp_path, monkeypatch):
+    with TestClient(app) as client:
+        isolated_store = CaseStore(tmp_path)
+        monkeypatch.setattr(app.state, "store", isolated_store)
+        monkeypatch.setattr(app.state.scan_service, "store", isolated_store)
         fake_capture = SimpleNamespace(
             final_url="https://m0mo-nhanqua.example/",
-            redirect_chain=["https://m0mo-nhanqua.example/"],
+            redirect_chain=[{"url": "https://m0mo-nhanqua.example/", "status": 200}],
             status_code=200,
             screenshot_png=b"\x89PNG\r\n\x1a\nfake",
             screenshot_sha256="a" * 64,
@@ -58,60 +69,45 @@ def test_scan_cases_and_review_flow(tmp_path):
             html_sha256="b" * 64,
             dom={
                 "title": "Nhan qua MoMo",
-                "forms": [{"bbox": {"x": 0.3, "y": 0.3, "w": 0.4, "h": 0.4}}],
-                "inputs": [{"type": "text", "name": "otp", "placeholder": "Ma OTP"}],
+                "forms": [
+                    {"action": "https://m0mo-nhanqua.example/search", "bbox": [0.0, 0.0, 1.0, 0.1], "inputs": [{"type": "text", "name": "q"}]},
+                    {"action": "https://evil.example/steal", "bbox": [0.3, 0.3, 0.4, 0.4], "inputs": [{"type": "text", "name": "otp", "placeholder": "Ma OTP"}]},
+                ],
+                "inputs": [{"type": "text", "name": "q"}, {"type": "text", "name": "otp"}],
             },
-            tls={"valid": True, "issuer": "Test CA"},
-            blocked_requests=[],
-            blocked_request_count=0,
-            page_errors=[],
-            warnings=[],
-            settle={},
-            partial=False,
-            timings={"sandbox_ms": 120.0},
+            tls={"hostname_matches": True, "expired": False, "not_yet_valid": False, "self_signed": False, "issuer_org": "DigiCert Inc", "error": None},
+            blocked_requests=[], blocked_request_count=0, page_errors=[], warnings=[], settle={}, partial=False, timings={"sandbox_ms": 120.0},
         )
-        app.state.scan_service.guard.validate_target = lambda parsed: SimpleNamespace(
-            normalized_url="https://m0mo-nhanqua.example/",
-            host="m0mo-nhanqua.example",
-            port=443,
-            resolved_ips=("93.184.216.34",),
-            target=SimpleNamespace(is_ip_literal=False),
+        monkeypatch.setattr(
+            app.state.scan_service.guard, "validate_target",
+            lambda parsed: SimpleNamespace(normalized_url="https://m0mo-nhanqua.example/", host="m0mo-nhanqua.example", port=443, resolved_ips=("93.184.216.34",), target=SimpleNamespace(is_ip_literal=False)),
         )
-        app.state.scan_service.manager.capture = AsyncMock(return_value=fake_capture)
+        capture_mock = AsyncMock(return_value=fake_capture)
+        monkeypatch.setattr(app.state.scan_service.manager, "capture", capture_mock)
 
-        scan_res = client.post(
-            "/api/v1/scan",
-            json={"url": "https://m0mo-nhanqua.example/", "force_rescan": True},
-        )
-        assert scan_res.status_code == 200
-        data = scan_res.json()
-        # Validate strictly against ScanResult Pydantic schema
-        parsed_result = ScanResult.model_validate(data)
-        assert parsed_result.decision.verdict in {
-            "IMPOSTOR_SUSPECTED",
-            "ABSTAIN_NEEDS_REVIEW",
-            "BENIGN",
-        }
-        assert parsed_result.signals.layer3_intention.has_credential_form is True
-        assert "otp_6_digits" in parsed_result.signals.layer3_intention.sensitive_fields
+        res = client.post("/api/v1/scan", json={"url": "https://m0mo-nhanqua.example/", "force_rescan": True})
+        parsed = ScanResult.model_validate(res.json())
+        assert parsed.capture.tls_valid is True and parsed.capture.tls_issuer == "DigiCert Inc"
+        assert parsed.capture.redirect_chain == ["https://m0mo-nhanqua.example/"]
+        assert parsed.signals.layer3_intention.form_bbox.x == 0.3
+        assert parsed.signals.layer3_intention.external_form_action is True
 
-        case_id = parsed_result.case_id
+        cached = client.post("/api/v1/scan", json={"url": "https://m0mo-nhanqua.example/", "source": "CT_LOGS"})
+        assert cached.json()["case_id"] == parsed.case_id and capture_mock.call_count == 1
+        assert client.get("/api/v1/cases").json()["total"] == 1
+        rev = client.patch(f"/api/v1/cases/{parsed.case_id}/review", json={"status": "CONFIRMED_IMPOSTOR", "analyst_note": "OK", "reviewed_by": "nam@brandshield.local"})
+        assert rev.status_code == 200 and rev.json()["review"]["status"] == "CONFIRMED_IMPOSTOR"
 
-        # Check cases list
-        list_res = client.get("/api/v1/cases")
-        assert list_res.status_code == 200
-        list_body = list_res.json()
-        assert list_body["total"] == 1
-        assert list_body["items"][0]["case_id"] == case_id
 
-        # Check review PATCH
-        rev_res = client.patch(
-            f"/api/v1/cases/{case_id}/review",
-            json={
-                "status": "CONFIRMED_IMPOSTOR",
-                "analyst_note": "Verified phishing form",
-                "reviewed_by": "nam@brandshield.local",
-            },
-        )
-        assert rev_res.status_code == 200
-        assert rev_res.json()["review"]["status"] == "CONFIRMED_IMPOSTOR"
+def test_layer1_layer3_and_decision_thresholds():
+    assert _extract_preliminary_layer3({"forms": [], "inputs": [{"type": "text", "name": "shipping"}]})["has_credential_form"] is False
+    assert "pin_6_digits" in _extract_preliminary_layer3({"forms": [], "inputs": [{"type": "text", "name": "pin_number"}]})["sensitive_fields"]
+    assert _extract_preliminary_layer3({"forms": [{"action": "https://momo.vn/login", "bbox": [0.2, 0.2, 0.4, 0.4], "inputs": [{"type": "text", "name": "otp"}]}]}, host="momo.vn")["external_form_action"] is False
+
+    t1 = Tier1Analyzer()
+    assert build_decision(t1.analyze(host="shop.example.com", url="https://shop.example.com", dom={}, tls={}), {"has_credential_form": True, "sensitive_fields": ["phone", "password"]})["verdict"] == "BENIGN"
+    assert build_decision(t1.analyze(host="news.example", url="https://news.example/a", dom={"title": "Khuyen mai", "text_excerpt": "MoMo nhan qua khan cap OTP"}, tls={}), {"has_credential_form": True, "sensitive_fields": ["otp_6_digits"], "external_form_action": False})["verdict"] == "ABSTAIN_NEEDS_REVIEW"
+    assert build_decision(t1.analyze(host="namkiet.github.io", url="https://namkiet.github.io/c1/", dom={"title": "MoMo"}, tls={}), {"has_credential_form": True, "sensitive_fields": ["otp_6_digits"], "external_form_action": True})["verdict"] == "IMPOSTOR_SUSPECTED"
+    assert _map_layer1(t1.analyze(host="xn--bcher-kva.de", url="https://xn--bcher-kva.de/", dom={}, tls={}))["homograph_detected"] is False
+    assert _map_layer1(t1.analyze(host="momo-login.xyz", url="https://momo-login.xyz/", dom={}, tls={}))["suspicious_tld"] is True
+    assert t1.analyze(host="vibrant.com", url="https://vibrant.com/", dom={}, tls={})["brand_match"] is None

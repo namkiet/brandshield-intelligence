@@ -11,22 +11,34 @@ def map_verdict(label: str) -> str:
     return _VERDICT_MAP.get(label, "ABSTAIN_NEEDS_REVIEW")
 
 
+_DOMAIN_MATCH_TYPES = {
+    "homograph",
+    "exact_brand_other_tld",
+    "typosquat",
+    "brand_in_domain",
+    "brand_in_subdomain",
+}
+_DOMAIN_SIGNAL_CODES = {
+    "HOMOGRAPH_BRAND",
+    "EXACT_BRAND_OTHER_TLD",
+    "TYPOSQUAT_LEET",
+    "TYPOSQUAT_HIGH",
+    "TYPOSQUAT_MEDIUM",
+    "BRAND_IN_DOMAIN",
+    "BRAND_IN_SUBDOMAIN",
+    "SUSPICIOUS_TLD",
+    "IP_LITERAL_HOST",
+    "PUNYCODE_HOST",
+    "MIXED_SCRIPT_HOST",
+}
+
+
 def build_decision(tier1: dict, tier3_intention: dict | None = None) -> dict:
-    """Build contract-compliant Decision from Tier 1 (+ preliminary Tier 3 DOM cues).
+    """Build contract-compliant Decision from Tier 1 + preliminary Tier 3 DOM cues.
 
     Tier 2 (Visual ONNX) and Tier 3 (Calibrated LightGBM) will plug into this
     in N2.1 and N2.2.
     """
-    raw_score = float(tier1.get("score", 0))
-    prob = round(min(max(raw_score / 100.0, 0.0), 1.0), 3)
-    verdict = map_verdict(tier1.get("label", "BENIGN"))
-
-    triggered_rules = [
-        sig["code"].upper()
-        for sig in tier1.get("signals", [])
-        if sig.get("severity") in {"high", "medium"}
-    ]
-
     if tier1.get("allowlisted"):
         return {
             "verdict": "BENIGN",
@@ -37,8 +49,53 @@ def build_decision(tier1: dict, tier3_intention: dict | None = None) -> dict:
             "triggered_rules": ["ALLOWLISTED_OFFICIAL_DOMAIN"],
         }
 
-    # If Tier 1 is ambiguous (ABSTAIN) or has credential harvesting signals without
-    # strong lexical match, keep in ABSTAIN_NEEDS_REVIEW until Tier 2/3 are wired.
+    raw_score = float(tier1.get("score", 0))
+    triggered_rules = [
+        sig["code"].upper()
+        for sig in tier1.get("signals", [])
+        if sig.get("severity") in {"high", "medium"}
+    ]
+
+    t3 = tier3_intention or {}
+    has_form = bool(t3.get("has_credential_form"))
+    sensitive_fields = set(t3.get("sensitive_fields") or [])
+    external_action = bool(t3.get("external_form_action"))
+    intention_score = float(t3.get("intention_score", 0.0))
+
+    brand_match = tier1.get("brand_match") or {}
+    has_domain_cue = (
+        brand_match.get("match_type") in _DOMAIN_MATCH_TYPES
+        or any(code in _DOMAIN_SIGNAL_CODES for code in triggered_rules)
+    )
+    has_high_risk_field = bool(
+        sensitive_fields & {"otp_6_digits", "pin_6_digits", "cccd"}
+    )
+
+    if has_form or intention_score >= 0.5:
+        if has_high_risk_field:
+            if "CREDENTIAL_HARVESTING_OTP_FORM" not in triggered_rules:
+                triggered_rules.append("CREDENTIAL_HARVESTING_OTP_FORM")
+        elif has_domain_cue or external_action:
+            if "CREDENTIAL_HARVESTING_FORM" not in triggered_rules:
+                triggered_rules.append("CREDENTIAL_HARVESTING_FORM")
+
+        if has_high_risk_field and (has_domain_cue or external_action):
+            raw_score = max(raw_score + 45.0, 75.0)
+        elif has_high_risk_field:
+            raw_score = min(max(raw_score + 20.0, 40.0), 49.0)
+        elif has_domain_cue or external_action:
+            raw_score = max(raw_score + 20.0, 35.0)
+
+    raw_score = min(raw_score, 100.0)
+    prob = round(min(max(raw_score / 100.0, 0.0), 1.0), 3)
+
+    if raw_score >= 50.0:
+        verdict = "IMPOSTOR_SUSPECTED"
+    elif raw_score >= 30.0:
+        verdict = "ABSTAIN_NEEDS_REVIEW"
+    else:
+        verdict = "BENIGN"
+
     abstain_reason = None
     if verdict == "ABSTAIN_NEEDS_REVIEW":
         abstain_reason = (
@@ -48,7 +105,12 @@ def build_decision(tier1: dict, tier3_intention: dict | None = None) -> dict:
         if "ABSTAIN_UNCERTAIN_PROBABILITY_BAND" not in triggered_rules:
             triggered_rules.append("ABSTAIN_UNCERTAIN_PROBABILITY_BAND")
 
-    confidence = round(prob if verdict == "IMPOSTOR_SUSPECTED" else (1.0 - prob if verdict == "BENIGN" else 0.5), 3)
+    confidence = round(
+        prob
+        if verdict == "IMPOSTOR_SUSPECTED"
+        else (1.0 - prob if verdict == "BENIGN" else 0.5),
+        3,
+    )
 
     return {
         "verdict": verdict,

@@ -9,8 +9,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
-from .config import load_settings
+from .config import APP_DIR, load_settings
 from .schemas import ReviewRequest, ScanRequest
 from .services.sandbox import BrowserManager
 from .services.scan_service import ScanRejectedError, ScanService
@@ -85,6 +86,19 @@ async def security_headers(request: Request, call_next):
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     return response
+
+
+_LAB_UI_DIR = APP_DIR / "lab_ui"
+if _LAB_UI_DIR.is_dir():
+    app.mount("/lab", StaticFiles(directory=str(_LAB_UI_DIR), html=True), name="lab_ui")
+
+
+@app.get("/", include_in_schema=False)
+async def root_lab_ui():
+    index_path = _LAB_UI_DIR / "index.html"
+    if index_path.is_file():
+        return FileResponse(index_path)
+    return {"service": "brandshield-backend", "docs": "/api/docs"}
 
 
 @app.get("/health")

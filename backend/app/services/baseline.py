@@ -228,6 +228,7 @@ class Tier1Analyzer:
             "labels": len(labels),
             "is_punycode": any(label.startswith("xn--") for label in labels),
             "has_mixed_scripts": any(has_mixed_scripts(label) for label in decoded_labels),
+            "suspicious_tld": tld in self.suspicious_tlds,
             "decoded_labels": decoded_labels,
             "https": https,
             "host_length": len(host),
@@ -489,7 +490,17 @@ class Tier1Analyzer:
             )
             match_type = "typosquat"
             match_similarity = 1.0
-        elif brand_skeleton and brand_skeleton in sk_sld:
+        elif brand_skeleton and (
+            (len(brand_skeleton) > 4 and brand_skeleton in sk_sld)
+            or (
+                len(brand_skeleton) <= 4
+                and any(
+                    skeleton(part) == brand_skeleton
+                    for part in re.split(r"[-_0-9]+", sld.lower())
+                    if part
+                )
+            )
+        ):
             signals.append(
                 _signal(
                     "BRAND_IN_DOMAIN",

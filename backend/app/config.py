@@ -76,7 +76,7 @@ def load_settings() -> Settings:
     )
     scan_timeout_s = _env_int(
         "SCAN_TIMEOUT_SEC",
-        _env_int("BRANDSHIELD_SCAN_TIMEOUT_S", 15),
+        _env_int("BRANDSHIELD_SCAN_TIMEOUT_S", 25),
     )
     max_concurrent = _env_int(
         "MAX_CONCURRENT_BROWSERS",

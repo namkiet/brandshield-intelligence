@@ -66,6 +66,7 @@ _BLOCKED_V4 = tuple(
 _BLOCKED_V6 = tuple(
     ipaddress.ip_network(net)
     for net in (
+        "::/96",  # IPv4-compatible IPv6 (includes ::/128, ::127.0.0.1, ::10.0.0.1)
         "::/128",
         "::1/128",
         "100::/64",
