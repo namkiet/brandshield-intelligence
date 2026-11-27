@@ -12,7 +12,7 @@ Momo-Tech-Contest/
 │   ├── api_contract.json        # Hợp đồng dữ liệu JSON chuẩn + Mock data (Single Source of Truth)
 │   └── API_CONTRACT.md          # Tài liệu đặc tả chi tiết 5 endpoints & 3 tầng AI
 ├── frontend/                    # Next.js 15 + Tailwind + shadcn/ui (Vercel Free) — Kiệt
-├── backend/                     # FastAPI + Playwright + ONNX + LightGBM (HF Spaces 16GB) — Nam
+├── backend/                     # FastAPI + Playwright + ONNX + LightGBM (HF Spaces Gradio 16GB) — Nam
 ├── mock-sites/                  # 8 trang Mock Phishing & Benign tĩnh (GitHub Pages) — Kiệt & Quang
 ├── benchmark/                   # ground_truth.csv, reference_brands/, evaluate.py — Quang & Nam
 └── docs/                        # Đề xuất dự án & Thể lệ cuộc thi
@@ -36,10 +36,10 @@ Momo-Tech-Contest/
 
 | Dịch vụ | Mục đích | Hướng dẫn thiết lập nhanh |
 | :--- | :--- | :--- |
-| **1. Vercel (Hobby Free)** | Host Next.js Frontend | Kết nối repo GitHub `namkiet/brandshield-intelligence`, chọn **Root Directory** = `frontend`, thêm biến môi trường từ `frontend/.env.example`. *(Nhớ tắt Auto-Deploy trước khi nộp bài `03/12`)* |
-| **2. Hugging Face Spaces** | Host Backend Docker (2 vCPU, 16GB RAM) | Tạo Space mới -> SDK **Docker** -> Template **Blank** -> Port `7860` -> Thêm Secrets (`GEMINI_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ALLOWED_ORIGINS`). |
-| **3. Supabase (Free Tier)** | PostgreSQL + Storage ảnh chụp (`1GB`) | Tạo Project mới -> Chạy script SQL bên dưới trong **SQL Editor** -> Tạo Storage Bucket **Public** tên `scan-screenshots` -> Lấy `URL`, `ANON_KEY`, `SERVICE_ROLE_KEY`. |
-| **4. Google AI Studio** | Gemini 2.5 Flash Free (`P6`) | Truy cập `aistudio.google.com` -> Tạo API Key -> Lưu vào `GEMINI_API_KEY` ở Backend Secrets (tuyệt đối không đặt ở Frontend). |
+| **1. Vercel (Hobby Free)** | Host Next.js Frontend | `https://brandshield-intelligence.vercel.app` — Kết nối repo GitHub `namkiet/brandshield-intelligence`, Root Directory = `frontend`, thêm biến môi trường từ `frontend/.env.example`. *(Nhớ tắt Auto-Deploy trước khi nộp bài `03/12`)* |
+| **2. Hugging Face Spaces** | Host Backend (2 vCPU, 16GB RAM) | Space `namkiett/brandshield-backend` (`https://namkiett-brandshield-backend.hf.space`) — SDK **Gradio** -> Template **Blank** -> Hardware **ZeroGPU Free** (vẫn cấp 2 vCPU, 16GB RAM; do SDK Docker hiện yêu cầu gói trả phí). Gắn FastAPI qua `gr.mount_gradio_app`, cài thư viện Chromium qua `packages.txt`, port `7860`. |
+| **3. Supabase (Free Tier)** | PostgreSQL + Storage (`1GB`) | Project URL: `https://ltnjtmlfrdyaalutrvyn.supabase.co` — Bật **RLS**, chạy script SQL tạo bảng `scan_cases`, tạo Storage Bucket **Public** tên `scan-screenshots`. |
+| **4. Google AI Studio** | Gemini 2.5 Flash Free (`P6`) | Lấy `GEMINI_API_KEY` tại `aistudio.google.com` -> lưu vào HF Space Secrets (tuyệt đối không đặt ở Frontend). |
 
 ---
 

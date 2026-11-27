@@ -1,6 +1,8 @@
 # Backend — BrandShield Intelligence (Nam)
 
-Dịch vụ REST API bằng **Python 3.11 + FastAPI + Playwright Chromium + ONNX Runtime (CPU) + LightGBM + Gemini 2.5 Flash**, đóng gói Docker chạy trên **Hugging Face Spaces (2 vCPU, 16GB RAM, port 7860)**.
+Dịch vụ REST API bằng **Python 3.12 + FastAPI + Playwright Chromium + ONNX Runtime (CPU) + LightGBM + Gemini 2.5 Flash**, triển khai miễn phí trên **Hugging Face Spaces (SDK Gradio · ZeroGPU Free — 2 vCPU, 16GB RAM, port 7860)** tại `https://namkiett-brandshield-backend.hf.space`.
+
+*(Lưu ý: SDK Docker trên HF Spaces hiện yêu cầu gói trả phí, nên Backend sử dụng `app.py` gắn FastAPI qua `gr.mount_gradio_app(app, demo, path="/")` kèm `packages.txt` để cài thư viện Linux cho Playwright Chromium và `requirements.txt`).*
 
 ## 5 Endpoints bắt buộc
 Tuân thủ tuyệt đối schema trong `../shared/api_contract.json` và tài liệu [../shared/API_CONTRACT.md](../shared/API_CONTRACT.md):
