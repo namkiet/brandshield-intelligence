@@ -1,0 +1,126 @@
+{
+  "schema_version": "1.0.0-draft",
+  "packet_metadata": {
+    "packet_id": "660e8400-e29b-41d4-a716-446655440004",
+    "packet_version": "1.0",
+    "packet_generated_at": "2026-11-28T10:40:00Z",
+    "packet_mode": "SINGLE_URL",
+    "target_recipient_type": "NONE",
+    "recipient_reference": null,
+    "requested_action": "CLOSE_AS_FALSE_POSITIVE",
+    "included_case_ids": ["550e8400-e29b-41d4-a716-446655440007"],
+    "included_evidence_ids": ["EV-SYN-07-HTML"],
+    "packet_status": "REJECTED",
+    "submission_status": "NOT_SENT",
+    "packet_checksum": null
+  },
+  "case_identity": {
+    "case_id": "550e8400-e29b-41d4-a716-446655440007",
+    "alert_id": "550e8400-e29b-41d4-a716-446655440107",
+    "scan_id": "550e8400-e29b-41d4-a716-446655440207",
+    "source_type": "SYNTHETIC_FIXTURE",
+    "source_reference": "MS07 (/demo/ms07-merchant)",
+    "first_seen_at": "2026-11-28T10:35:00Z",
+    "last_seen_at": "2026-11-28T10:35:02Z",
+    "is_synthetic": true
+  },
+  "url_and_network": {
+    "raw_url": "https://coffeehouse-partner.example/payments/finflow-info",
+    "normalized_url": "https://coffeehouse-partner.example/payments/finflow-info",
+    "final_url": "https://coffeehouse-partner.example/payments/finflow-info",
+    "hostname": "coffeehouse-partner.example",
+    "registered_domain": "coffeehouse-partner.example",
+    "hosting_category": "SYNTHETIC_TEST_DOMAIN",
+    "redirect_chain": [],
+    "http_status_code": 200,
+    "fetch_status": "AVAILABLE",
+    "fetch_error": null,
+    "observed_ip": null,
+    "dns_observations": null,
+    "tls_observations": null
+  },
+  "detection_m1": {
+    "evidence_classification": "DERIVED",
+    "url_risk_score": 0.52,
+    "routing_decision": "ESCALATE_M2",
+    "routing_reason": null,
+    "model_version": "m1-lgbm-v1.4-proto-illustrative",
+    "url_inference_latency_ms": 0.30,
+    "html_fetch_required": true,
+    "html_fetch_performed": true
+  },
+  "detection_m2": {
+    "availability": "AVAILABLE",
+    "html_fetch_timestamp": "2026-11-28T10:35:01Z",
+    "html_artifact_reference": "fixture://MS07/static_html",
+    "html_content_hash": null,
+    "page_title": "CoffeeHouse Partner — Hướng dẫn Thanh toán tại Cửa hàng với FinFlow Pay",
+    "observed_indicator_references": ["EV-SYN-07-HTML"],
+    "m2_verdict": "DEFER_SOC",
+    "m2_risk_score": 0.28,
+    "conformal_output": { "q_low": 0.12, "q_high": 0.74 },
+    "defer_reason": "URL chứa token payments + finflow nhưng nội dung HTML là trang giới thiệu merchant hợp pháp",
+    "model_version": "m2-lgbm-aci-v1.4-proto-illustrative"
+  },
+  "kit_clustering_m3": {
+    "availability": "NOT_APPLICABLE",
+    "kit_cluster_id": null,
+    "simhash_64": null,
+    "cluster_member_count": 0,
+    "benign_template_guard_status": "NOT_RUN",
+    "cluster_members": []
+  },
+  "brand_attribution_m4a": {
+    "target_brand": "SYN_BRAND_FINFLOW",
+    "candidate_brands": ["SYN_BRAND_FINFLOW"],
+    "brand_confidence_score": 0.72,
+    "brand_dictionary_version": "1.0.0-synthetic",
+    "brand_signal_source": ["url", "title"],
+    "matched_evidence_references": ["EV-SYN-07-HTML"],
+    "attribution_status": "ATTRIBUTED",
+    "verified_brand": null
+  },
+  "rdap_infrastructure": {
+    "rdap_lookup_status": "NOT_APPLICABLE",
+    "rdap_lookup_timestamp": null,
+    "registrar_name": null,
+    "registration_date": null,
+    "abuse_contact_reference": null,
+    "asn": null,
+    "network_provider": null
+  },
+  "evidence_integrity": {
+    "artifacts": [
+      {
+        "evidence_id": "EV-SYN-07-HTML",
+        "evidence_source": "Static HTML Fixture (MS07)",
+        "evidence_classification": "OBSERVED",
+        "evidence_collected_at": "2026-11-28T10:35:01Z",
+        "artifact_reference": "fixture://MS07/static_html",
+        "artifact_hash": null,
+        "hash_algorithm": "SHA-256"
+      }
+    ],
+    "screenshot_availability": "NOT_COLLECTED",
+    "screenshot_reference": null,
+    "screenshot_hash": null
+  },
+  "technical_summary": {
+    "summary_template_version": "tpl-vi-det-1.0",
+    "summary_text_vi": "[SIMULATION] URL https://coffeehouse-partner.example/payments/finflow-info là trang giới thiệu đối tác bán lẻ hợp pháp (EV-SYN-07-HTML), chỉ nhắc FinFlow Pay trong vai trò đối tác chấp nhận thanh toán tại quầy. Chuyên viên SOC bác bỏ (REJECTED_FP) và trả nhãn benign về vòng hiệu chuẩn Delayed Online ACI.",
+    "referenced_evidence_ids": ["EV-SYN-07-HTML"],
+    "missing_evidence_list": []
+  },
+  "human_review": {
+    "review_status": "COMPLETED",
+    "analyst_decision": "CONFIRMED_BENIGN",
+    "analyst_reference": "SOC-ANALYST-DEMO-01",
+    "reviewed_at": "2026-11-28T10:38:00Z",
+    "review_reason": "Trang đối tác bán lẻ hợp pháp; không giả mạo thương hiệu, không thu thập dữ liệu.",
+    "verified_evidence_references": ["EV-SYN-07-HTML"],
+    "approval_status": "REJECTED_FP",
+    "approved_at": null,
+    "rejection_reason": "False Positive — Merchant hợp pháp nhắc tên đối tác thanh toán",
+    "requested_additional_evidence": null
+  }
+}
