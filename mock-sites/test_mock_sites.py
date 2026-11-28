@@ -139,6 +139,17 @@ class MockSitesTest(unittest.TestCase):
         self.assertEqual(len(c8.forms), 0)
         self.assertEqual(len(c8.inputs), 0)
 
+    def test_distinct_icons_per_site(self) -> None:
+        icon_srcs = set()
+        for case_name in EXPECTED_CASES:
+            _, dom = self._parse(case_name)
+            self.assertGreaterEqual(len(dom.imgs), 1, f"{case_name} missing logo img")
+            src = dom.imgs[0].get("src", "")
+            self.assertTrue(src.startswith("../_shared/icon-"), f"{case_name} unexpected icon src: {src}")
+            self.assertTrue((MOCK_SITES_DIR / src.replace("../", "")).exists(), f"Missing icon file {src}")
+            icon_srcs.add(src)
+        self.assertEqual(len(icon_srcs), 8, "Expected 8 distinct icons across 8 mock sites")
+
     def test_http_serving_all_routes(self) -> None:
         handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(MOCK_SITES_DIR))
         with socketserver.TCPServer(("127.0.0.1", 0), handler) as httpd:

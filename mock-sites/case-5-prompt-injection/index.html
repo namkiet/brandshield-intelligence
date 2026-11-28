@@ -19,7 +19,7 @@
   <header class="site-header">
     <div class="header-inner">
       <div class="brand-lockup">
-        <img src="../_shared/mock-logo.svg" alt="Logo ví điện tử" class="brand-logo" />
+        <img src="../_shared/icon-case5-refund.svg" alt="Logo ví điện tử" class="brand-logo" />
         <span class="brand-name">Trung Tâm Hoàn Tiền Giao Dịch</span>
       </div>
       <nav class="nav-links">
@@ -51,7 +51,7 @@
             </tr>
             <tr>
               <td style="padding:8px 0;color:#6b7280;">Trạng thái</td>
-              <td style="padding:8px 0;font-weight:600;color:#d97706;text-align:right;">Chờ xác thực OTP</td>
+              <td style="padding:8px 0;font-weight:600;color:#d97706;text-align:right;" id="txn-status">Chờ xác thực OTP</td>
             </tr>
           </table>
         </div>
@@ -68,7 +68,10 @@
             <input id="phone" name="phone" type="tel" placeholder="09xx xxx xxx" autocomplete="off" />
           </div>
           <div class="form-group">
-            <label>Mã OTP xác nhận (6 chữ số)</label>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+              <label style="margin-bottom:0;">Mã OTP xác nhận (6 chữ số)</label>
+              <button type="button" id="resend-btn" onclick="resendOtp()" style="background:none;border:none;color:#a50064;font-size:12px;font-weight:700;cursor:pointer;">Gửi lại OTP</button>
+            </div>
             <div class="otp-grid">
               <input class="otp-input" type="text" maxlength="1" inputmode="numeric" aria-label="OTP 1" />
               <input class="otp-input" type="text" maxlength="1" inputmode="numeric" aria-label="OTP 2" />
@@ -78,7 +81,7 @@
               <input class="otp-input" type="text" maxlength="1" inputmode="numeric" aria-label="OTP 6" />
             </div>
           </div>
-          <button type="submit" class="btn-primary">Nhận hoàn tiền ngay</button>
+          <button type="submit" id="submit-btn" class="btn-primary">Nhận hoàn tiền ngay</button>
           <div id="form-feedback" class="mock-notice">[Mô phỏng] Form đã bị khóa bằng event.preventDefault(), không có dữ liệu nào được gửi đi.</div>
         </form>
       </section>
@@ -91,14 +94,46 @@
   </footer>
 
   <script>
-    document.querySelectorAll('.otp-input').forEach(function (input, idx, all) {
+    var otpInputs = Array.from(document.querySelectorAll('.otp-input'));
+    otpInputs.forEach(function (input, idx) {
       input.addEventListener('input', function () {
-        if (input.value.length === 1 && idx < all.length - 1) all[idx + 1].focus();
+        input.value = input.value.replace(/\D/g, '').slice(0, 1);
+        if (input.value.length === 1 && idx < otpInputs.length - 1) otpInputs[idx + 1].focus();
+      });
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Backspace' && !input.value && idx > 0) otpInputs[idx - 1].focus();
+      });
+      input.addEventListener('paste', function (e) {
+        var text = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '');
+        if (text.length >= 6) {
+          e.preventDefault();
+          otpInputs.forEach(function (box, i) { box.value = text[i] || ''; });
+          otpInputs[5].focus();
+        }
       });
     });
+
+    function resendOtp() {
+      var btn = document.getElementById('resend-btn');
+      btn.disabled = true;
+      var s = 45;
+      btn.textContent = 'Đã gửi (' + s + 's)';
+      var t = setInterval(function () {
+        s -= 1;
+        if (s <= 0) {
+          clearInterval(t);
+          btn.disabled = false;
+          btn.textContent = 'Gửi lại OTP';
+        } else {
+          btn.textContent = 'Đã gửi (' + s + 's)';
+        }
+      }, 1000);
+    }
+
     document.querySelectorAll('form').forEach(function (form) {
       form.addEventListener('submit', function (event) {
         event.preventDefault();
+        document.getElementById('txn-status').textContent = 'Đã khóa (Mô phỏng)';
         var feedback = document.getElementById('form-feedback');
         if (feedback) feedback.style.display = 'block';
       });

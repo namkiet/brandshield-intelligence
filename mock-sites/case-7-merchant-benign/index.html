@@ -12,8 +12,8 @@
   <header class="site-header">
     <div class="header-inner">
       <div class="brand-lockup">
-        <img src="../_shared/mock-logo.svg" alt="Đối tác chấp nhận thanh toán MoMo" class="brand-logo" />
-        <span class="brand-name">Bếp Phở Hà Nội • Đối tác MoMo</span>
+        <img src="../_shared/icon-case7-pho.svg" alt="Bếp Phở Hà Nội" class="brand-logo" />
+        <span class="brand-name" style="color:#065f46;">Bếp Phở Hà Nội • Đối tác MoMo</span>
       </div>
       <nav class="nav-links">
         <a href="#thuc-don">Thực đơn</a>
@@ -29,22 +29,22 @@
         <div class="hero-panel" style="background:linear-gradient(135deg,#065f46 0%,#047857 100%);">
           <span class="badge" style="background:rgba(255,255,255,0.18);color:#fff;border-color:rgba(255,255,255,0.35);">Chấp nhận thanh toán Ví MoMo / QR Pay</span>
           <h2>Hương vị Phở truyền thống chuẩn vị Bắc</h2>
-          <p>Mở cửa hàng ngày từ 06:30 – 22:00. Hỗ trợ thanh toán không tiền mặt qua ví MoMo trực tiếp tại quầy thu ngân.</p>
+          <p>Mở cửa hàng ngày từ 06:30 – 22:00. Bấm vào món ăn bên dưới để thêm nhanh vào ghi chú đặt bàn.</p>
         </div>
 
         <div class="card" style="padding:20px;">
-          <strong style="font-size:15px;">Món nổi bật hôm nay</strong>
+          <strong style="font-size:15px;">Món nổi bật hôm nay (Bấm để chọn trước)</strong>
           <table style="width:100%;border-collapse:collapse;margin-top:10px;font-size:14px;">
-            <tr style="border-bottom:1px solid #e5e7eb;">
-              <td style="padding:9px 0;">Phở Bò Tái Lăn Đặc Biệt</td>
+            <tr style="border-bottom:1px solid #e5e7eb;cursor:pointer;" onclick="addDish('Phở Bò Tái Lăn')">
+              <td style="padding:9px 0;">+ Phở Bò Tái Lăn Đặc Biệt</td>
               <td style="padding:9px 0;font-weight:700;text-align:right;">65.000đ</td>
             </tr>
-            <tr style="border-bottom:1px solid #e5e7eb;">
-              <td style="padding:9px 0;">Bún Chả Hà Nội Truyền Thống</td>
+            <tr style="border-bottom:1px solid #e5e7eb;cursor:pointer;" onclick="addDish('Bún Chả Hà Nội')">
+              <td style="padding:9px 0;">+ Bún Chả Hà Nội Truyền Thống</td>
               <td style="padding:9px 0;font-weight:700;text-align:right;">60.000đ</td>
             </tr>
-            <tr>
-              <td style="padding:9px 0;">Nem Rán Giòn (4 chiếc)</td>
+            <tr style="cursor:pointer;" onclick="addDish('Nem Rán Giòn')">
+              <td style="padding:9px 0;">+ Nem Rán Giòn (4 chiếc)</td>
               <td style="padding:9px 0;font-weight:700;text-align:right;">45.000đ</td>
             </tr>
           </table>
@@ -82,6 +82,10 @@
   </footer>
 
   <script>
+    function addDish(name) {
+      var note = document.getElementById('booking_note');
+      note.value = note.value ? note.value + ', ' + name : name;
+    }
     document.querySelectorAll('form').forEach(function (form) {
       form.addEventListener('submit', function (event) {
         event.preventDefault();
