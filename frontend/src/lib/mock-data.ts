@@ -107,19 +107,19 @@ export const SIMULATED_FEED_PRESETS: Array<{
   source: ScanSource;
 }> = [
   {
-    url: "https://namkiet.github.io/brandshield-mocks/case-2-typosquat-m0mo/",
+    url: "https://namkiet.github.io/brandshield-intelligence/case-2-typosquat-m0mo/",
     source: "CT_LOGS",
   },
   {
-    url: "https://namkiet.github.io/brandshield-mocks/case-3-paylater-urgency/",
+    url: "https://namkiet.github.io/brandshield-intelligence/case-3-paylater-urgency/",
     source: "CSKH_REPORT",
   },
   {
-    url: "https://namkiet.github.io/brandshield-mocks/case-4-partner-bank-biometric/",
+    url: "https://namkiet.github.io/brandshield-intelligence/case-4-partner-bank-biometric/",
     source: "QR_GATEWAY",
   },
   {
-    url: "https://namkiet.github.io/brandshield-mocks/case-7-merchant-benign/",
+    url: "https://namkiet.github.io/brandshield-intelligence/case-7-merchant-benign/",
     source: "QR_GATEWAY",
   },
 ];

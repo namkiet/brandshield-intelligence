@@ -12,7 +12,7 @@ export function parseUrlParts(rawUrl: string): {
 } {
   try {
     const parsed = new URL(rawUrl);
-    const shortPath = parsed.pathname.replace(/^\/brandshield-mocks/, "") || "/";
+    const shortPath = parsed.pathname.replace(/^\/brandshield-(mocks|intelligence)/, "") || "/";
     return {
       host: parsed.hostname,
       path: shortPath,
