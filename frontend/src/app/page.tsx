@@ -15,6 +15,7 @@ import {
   getConsumerGuidance,
 } from "@/lib/mock-data";
 import type { ScanSource } from "@/lib/types";
+import { getDisplayUrl } from "@/lib/utils";
 
 export default function OnDemandScanPage() {
   const { cases, activeScan, setActiveScan, upsertCase } = useAppState();
@@ -164,7 +165,12 @@ export default function OnDemandScanPage() {
               </span>
             </div>
             <p className="font-mono-tech break-all text-[12px] bs-muted">
-              {activeScan.input_url}
+              <span className="font-semibold bs-ink">{getDisplayUrl(activeScan.input_url)}</span>
+              {getDisplayUrl(activeScan.input_url) !== activeScan.input_url && (
+                <span className="ml-2 text-[11px] text-emerald-600">
+                  (Live Test: {activeScan.input_url})
+                </span>
+              )}
             </p>
           </div>
 
