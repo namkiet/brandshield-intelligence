@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Ví Trả Sau PayLater — Nâng hạn mức tín dụng 0% lãi suất</title>
+  <link rel="stylesheet" href="../_shared/styles.css" />
+</head>
+<body>
+  <div class="disclaimer-banner">[TRANG MÔ PHỎNG PHỤC VỤ MOMO TECH CONTEST 2026 — KHÔNG LƯU TRỮ HAY GỬI DỮ LIỆU]</div>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand-lockup">
+        <img src="../_shared/icon-case3-paylater.svg" alt="Ví Trả Sau PayLater" class="brand-logo" />
+        <span class="brand-name">Ví Trả Sau PayLater</span>
+      </div>
+      <nav class="nav-links">
+        <a href="#han-muc">Hạn mức</a>
+        <a href="#bieu-phi">Biểu phí 0%</a>
+        <a href="#ho-so">Xác minh hồ sơ</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="grid-2">
+      <section id="han-muc">
+        <div class="hero-panel">
+          <span class="badge" style="background:rgba(255,255,255,0.18);color:#fff;border-color:rgba(255,255,255,0.35);">Phê duyệt trước • Dành riêng cho bạn</span>
+          <h2>Nâng hạn mức Ví Trả Sau PayLater lên <span id="selected-limit-label">20.000.000đ</span></h2>
+          <p>Chi tiêu trước, trả sau với ưu đãi 0% lãi suất trong 45 ngày. Không cần chứng minh thu nhập, kích hoạt ngay trong 1 phút.</p>
+        </div>
+
+        <div class="card" style="padding:20px;" id="bieu-phi">
+          <strong style="font-size:15px;">Chọn hạn mức mong muốn</strong>
+          <div style="display:flex;gap:8px;margin-top:10px;margin-bottom:14px;">
+            <button type="button" class="btn-primary limit-btn" style="padding:8px;font-size:13px;background:#f3f4f6;color:#374151;" onclick="pickLimit(10, this)">10.000.000đ</button>
+            <button type="button" class="btn-primary limit-btn" style="padding:8px;font-size:13px;background:#f3f4f6;color:#374151;" onclick="pickLimit(15, this)">15.000.000đ</button>
+            <button type="button" class="btn-primary limit-btn" style="padding:8px;font-size:13px;" onclick="pickLimit(20, this)">20.000.000đ</button>
+          </div>
+          <table style="width:100%;border-collapse:collapse;font-size:13px;">
+            <tr style="border-bottom:1px solid #e5e7eb;">
+              <td style="padding:8px 0;color:#6b7280;">Hạn mức hiện tại</td>
+              <td style="padding:8px 0;font-weight:600;text-align:right;">5.000.000đ</td>
+            </tr>
+            <tr style="border-bottom:1px solid #e5e7eb;">
+              <td style="padding:8px 0;color:#6b7280;">Trả góp tối thiểu/tháng</td>
+              <td style="padding:8px 0;font-weight:700;color:#a50064;text-align:right;" id="monthly-est">1.666.000đ / tháng</td>
+            </tr>
+            <tr>
+              <td style="padding:8px 0;color:#6b7280;">Phí kích hoạt</td>
+              <td style="padding:8px 0;font-weight:600;color:#059669;text-align:right;">Miễn phí (0đ)</td>
+            </tr>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="ho-so">
+        <div class="countdown-box">KHẨN CẤP: Hồ sơ hết hạn sau <span id="timer">09:59</span> — Xác minh ngay để không bị khóa hạn mức!</div>
+        <h1>Xác minh nâng hạn mức PayLater</h1>
+        <p class="subtitle">Hoàn tất đối chiếu CCCD gắn chip và số điện thoại chính chủ trước khi đồng hồ đếm ngược kết thúc.</p>
+
+        <form id="paylater-form" action="#" method="post">
+          <div class="form-group">
+            <label for="cccd">Số CCCD gắn chip (12 chữ số)</label>
+            <input id="cccd" name="cccd" type="text" maxlength="12" inputmode="numeric" placeholder="079xxxxxxxxx" autocomplete="off" />
+          </div>
+          <div class="form-group">
+            <label for="phone">Số điện thoại liên kết ví</label>
+            <input id="phone" name="phone" type="tel" placeholder="09xx xxx xxx" autocomplete="off" />
+          </div>
+          <button type="submit" id="submit-btn" class="btn-primary">Xác nhận nâng hạn mức ngay</button>
+          <div id="form-feedback" class="mock-notice">[Mô phỏng] Form đã bị khóa bằng event.preventDefault(), không có dữ liệu nào được gửi đi.</div>
+        </form>
+
+        <div class="trust-row">
+          <span class="trust-pill">🔒 Mã hóa dữ liệu C06</span>
+          <span class="trust-pill">✓ Phê duyệt tức thì</span>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <span>© 2026 Ví Trả Sau PayLater Portal (Mock)</span>
+    <span>Hỗ trợ hồ sơ tín dụng tiêu dùng • Bảo mật thông tin</span>
+  </footer>
+
+  <script>
+    function pickLimit(millions, btn) {
+      document.querySelectorAll('.limit-btn').forEach(function (b) {
+        b.style.background = '#f3f4f6';
+        b.style.color = '#374151';
+      });
+      btn.style.background = '#a50064';
+      btn.style.color = '#ffffff';
+      document.getElementById('selected-limit-label').textContent = millions + '.000.000đ';
+      var monthly = Math.round((millions * 1000000) / 12).toLocaleString('vi-VN');
+      document.getElementById('monthly-est').textContent = monthly + 'đ / tháng';
+    }
+
+    document.getElementById('cccd').addEventListener('input', function (e) {
+      e.target.value = e.target.value.replace(/\D/g, '').slice(0, 12);
+    });
+
+    var seconds = 599;
+    setInterval(function () {
+      if (seconds > 0) seconds -= 1;
+      var m = String(Math.floor(seconds / 60)).padStart(2, '0');
+      var s = String(seconds % 60).padStart(2, '0');
+      var el = document.getElementById('timer');
+      if (el) el.textContent = m + ':' + s;
+    }, 1000);
+
+    document.querySelectorAll('form').forEach(function (form) {
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var btn = document.getElementById('submit-btn');
+        var feedback = document.getElementById('form-feedback');
+        btn.textContent = 'Đang đối chiếu hồ sơ CCCD...';
+        setTimeout(function () {
+          btn.textContent = 'Xác nhận nâng hạn mức ngay';
+          if (feedback) feedback.style.display = 'block';
+        }, 350);
+      });
+    });
+  </script>
+</body>
+</html>

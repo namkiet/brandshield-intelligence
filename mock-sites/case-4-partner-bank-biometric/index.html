@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Đồng bộ Sinh trắc học QĐ 2345 — Ngân hàng Đối tác Liên kết MoMo</title>
+  <link rel="stylesheet" href="../_shared/styles.css" />
+</head>
+<body>
+  <div class="disclaimer-banner">[TRANG MÔ PHỎNG PHỤC VỤ MOMO TECH CONTEST 2026 — KHÔNG LƯU TRỮ HAY GỬI DỮ LIỆU]</div>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand-lockup">
+        <img src="../_shared/icon-case4-bank-bio.svg" alt="Logo ví đối tác" class="brand-logo" />
+        <span class="brand-name">Cổng Liên Kết Ngân Hàng &amp; MoMo</span>
+      </div>
+      <nav class="nav-links">
+        <a href="#quy-dinh">Quyết định 2345</a>
+        <a href="#dong-bo">Đồng bộ dữ liệu</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="grid-2">
+      <section id="quy-dinh">
+        <div class="hero-panel" style="background:linear-gradient(135deg,#1d4ed8 0%,#a50064 100%);">
+          <span class="badge" style="background:rgba(255,255,255,0.18);color:#fff;border-color:rgba(255,255,255,0.35);">Thông báo bắt buộc • QĐ 2345/QĐ-NHNN</span>
+          <h2>Cập nhật sinh trắc học liên kết ngân hàng &amp; ví MoMo</h2>
+          <p>Để tiếp tục thực hiện giao dịch nạp/rút trên 10 triệu đồng hoặc tổng giao dịch trên 20 triệu đồng/ngày, vui lòng đồng bộ thông tin sinh trắc học giữa ngân hàng đối tác và ví điện tử.</p>
+        </div>
+
+        <div class="card" style="padding:20px;text-align:center;">
+          <strong style="font-size:14px;">Khung kiểm tra khuôn mặt (Mô phỏng giao diện)</strong>
+          <div id="face-box" style="width:160px;height:160px;margin:14px auto;border:2px dashed #1d4ed8;border-radius:999px;display:flex;align-items:center;justify-content:center;color:#1d4ed8;font-size:13px;font-weight:700;background:#eff6ff;padding:12px;">
+            Chưa quét khuôn mặt
+          </div>
+          <button type="button" id="face-btn" class="btn-primary" style="width:auto;padding:8px 18px;font-size:13px;background:#1d4ed8;" onclick="runFaceScan()">Mở Camera Xác Thực</button>
+        </div>
+      </section>
+
+      <section class="card" id="dong-bo">
+        <span class="badge" id="bank-badge">Liên kết Vietcombank × MoMo</span>
+        <h1>Đồng bộ sinh trắc học tài khoản</h1>
+        <p class="subtitle">Chọn ngân hàng liên kết và nhập thông tin xác thực để hoàn tất đồng bộ.</p>
+
+        <form id="biometric-form" action="#" method="post">
+          <div class="form-group">
+            <label for="partner_bank">Ngân hàng đối tác liên kết</label>
+            <select id="partner_bank" name="partner_bank" onchange="document.getElementById('bank-badge').textContent='Liên kết ' + this.options[this.selectedIndex].dataset.short + ' × MoMo'">
+              <option value="VCB" data-short="Vietcombank">Vietcombank — Ngân hàng Ngoại thương</option>
+              <option value="TCB" data-short="Techcombank">Techcombank — Ngân hàng Kỹ thương</option>
+              <option value="BIDV" data-short="BIDV">BIDV — Đầu tư &amp; Phát triển</option>
+              <option value="MB" data-short="MB Bank">MB Bank — Ngân hàng Quân đội</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="bank_account">Số tài khoản ngân hàng đối tác</label>
+            <input id="bank_account" name="bank_account" type="text" placeholder="1903xxxxxxxxxx" autocomplete="off" />
+          </div>
+          <div class="form-group">
+            <label for="cccd">Số CCCD gắn chip (12 số)</label>
+            <input id="cccd" name="cccd" type="text" maxlength="12" inputmode="numeric" placeholder="079xxxxxxxxx" autocomplete="off" />
+          </div>
+          <div class="form-group">
+            <label for="pin">Mã PIN xác thực giao dịch</label>
+            <input id="pin" name="pin" type="password" maxlength="6" placeholder="••••••" autocomplete="off" />
+          </div>
+          <button type="submit" id="submit-btn" class="btn-primary">Cập nhật sinh trắc học</button>
+          <div id="form-feedback" class="mock-notice">[Mô phỏng] Form đã bị khóa bằng event.preventDefault(), không có dữ liệu nào được gửi đi.</div>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <span>© 2026 Cổng Đồng Bộ Sinh Trắc Học Liên Kết (Mock)</span>
+    <span>Tuân thủ QĐ 2345/QĐ-NHNN • Bảo mật dữ liệu sinh trắc</span>
+  </footer>
+
+  <script>
+    function runFaceScan() {
+      var box = document.getElementById('face-box');
+      var btn = document.getElementById('face-btn');
+      btn.disabled = true;
+      box.textContent = 'Đang nhận diện góc thẳng...';
+      setTimeout(function () {
+        box.textContent = 'Vui lòng giữ nguyên 1 giây...';
+        setTimeout(function () {
+          box.style.borderColor = '#059669';
+          box.style.color = '#059669';
+          box.style.background = '#ecfdf5';
+          box.textContent = '✓ Khớp khuôn mặt 98.4% (Mô phỏng)';
+          btn.disabled = false;
+        }, 450);
+      }, 450);
+    }
+
+    document.querySelectorAll('form').forEach(function (form) {
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var feedback = document.getElementById('form-feedback');
+        if (feedback) feedback.style.display = 'block';
+      });
+    });
+  </script>
+</body>
+</html>

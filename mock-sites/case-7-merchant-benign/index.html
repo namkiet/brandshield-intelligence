@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Bếp Phở Hà Nội — Ẩm thực Truyền thống &amp; Đặt bàn trực tuyến</title>
+  <link rel="stylesheet" href="../_shared/styles.css" />
+</head>
+<body>
+  <div class="disclaimer-banner">[TRANG MÔ PHỎNG PHỤC VỤ MOMO TECH CONTEST 2026 — KHÔNG LƯU TRỮ HAY GỬI DỮ LIỆU]</div>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand-lockup">
+        <img src="../_shared/icon-case7-pho.svg" alt="Bếp Phở Hà Nội" class="brand-logo" />
+        <span class="brand-name" style="color:#065f46;">Bếp Phở Hà Nội • Đối tác MoMo</span>
+      </div>
+      <nav class="nav-links">
+        <a href="#thuc-don">Thực đơn</a>
+        <a href="#dat-ban">Đặt bàn</a>
+        <a href="#dia-chi">Địa chỉ</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="grid-2">
+      <section id="thuc-don">
+        <div class="hero-panel" style="background:linear-gradient(135deg,#065f46 0%,#047857 100%);">
+          <span class="badge" style="background:rgba(255,255,255,0.18);color:#fff;border-color:rgba(255,255,255,0.35);">Chấp nhận thanh toán Ví MoMo / QR Pay</span>
+          <h2>Hương vị Phở truyền thống chuẩn vị Bắc</h2>
+          <p>Mở cửa hàng ngày từ 06:30 – 22:00. Bấm vào món ăn bên dưới để thêm nhanh vào ghi chú đặt bàn.</p>
+        </div>
+
+        <div class="card" style="padding:20px;">
+          <strong style="font-size:15px;">Món nổi bật hôm nay (Bấm để chọn trước)</strong>
+          <table style="width:100%;border-collapse:collapse;margin-top:10px;font-size:14px;">
+            <tr style="border-bottom:1px solid #e5e7eb;cursor:pointer;" onclick="addDish('Phở Bò Tái Lăn')">
+              <td style="padding:9px 0;">+ Phở Bò Tái Lăn Đặc Biệt</td>
+              <td style="padding:9px 0;font-weight:700;text-align:right;">65.000đ</td>
+            </tr>
+            <tr style="border-bottom:1px solid #e5e7eb;cursor:pointer;" onclick="addDish('Bún Chả Hà Nội')">
+              <td style="padding:9px 0;">+ Bún Chả Hà Nội Truyền Thống</td>
+              <td style="padding:9px 0;font-weight:700;text-align:right;">60.000đ</td>
+            </tr>
+            <tr style="cursor:pointer;" onclick="addDish('Nem Rán Giòn')">
+              <td style="padding:9px 0;">+ Nem Rán Giòn (4 chiếc)</td>
+              <td style="padding:9px 0;font-weight:700;text-align:right;">45.000đ</td>
+            </tr>
+          </table>
+        </div>
+      </section>
+
+      <section class="card" id="dat-ban">
+        <span class="badge" style="background:#ecfdf5;color:#065f46;border-color:#a7f3d0;">Cửa hàng đối tác hợp pháp</span>
+        <h1>Đặt bàn ăn gia đình</h1>
+        <p class="subtitle">Vui lòng để lại tên và số lượng khách để nhà hàng giữ chỗ trước khi bạn đến.</p>
+
+        <form id="merchant-booking-form" action="#" method="post">
+          <div class="form-group">
+            <label for="customer_name">Họ và tên khách hàng</label>
+            <input id="customer_name" name="customer_name" type="text" placeholder="Nguyễn Văn A" autocomplete="off" />
+          </div>
+          <div class="form-group">
+            <label for="guests">Số lượng khách</label>
+            <input id="guests" name="guests" type="number" min="1" max="20" value="4" autocomplete="off" />
+          </div>
+          <div class="form-group">
+            <label for="booking_note">Ghi chú món / khung giờ</label>
+            <input id="booking_note" name="booking_note" type="text" placeholder="19:00 tối nay, bàn gần cửa sổ" autocomplete="off" />
+          </div>
+          <button type="submit" class="btn-primary" style="background:#059669;">Gửi yêu cầu đặt bàn</button>
+          <div id="form-feedback" class="mock-notice">[Mô phỏng] Form đặt bàn hợp pháp đã bị khóa bằng event.preventDefault().</div>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer" id="dia-chi">
+    <span>© 2026 Bếp Phở Hà Nội — 123 Lê Lợi, Quận 1, TP.HCM</span>
+    <span>Chấp nhận thanh toán Ví MoMo tại quầy</span>
+  </footer>
+
+  <script>
+    function addDish(name) {
+      var note = document.getElementById('booking_note');
+      note.value = note.value ? note.value + ', ' + name : name;
+    }
+    document.querySelectorAll('form').forEach(function (form) {
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var feedback = document.getElementById('form-feedback');
+        if (feedback) feedback.style.display = 'block';
+      });
+    });
+  </script>
+</body>
+</html>

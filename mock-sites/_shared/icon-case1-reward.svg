@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Reward Wallet Logo">
+  <rect width="120" height="120" rx="28" fill="#a50064"/>
+  <circle cx="38" cy="42" r="13" fill="#ffffff"/>
+  <circle cx="82" cy="42" r="13" fill="#ffffff"/>
+  <path d="M24 72 C24 58, 52 58, 52 72 L52 94 L38 94 L38 76 C38 71, 34 71, 34 76 L34 94 L24 94 Z" fill="#ffffff"/>
+  <path d="M68 72 C68 58, 96 58, 96 72 L96 94 L82 94 L82 76 C82 71, 78 71, 78 76 L78 94 L68 94 Z" fill="#ffffff"/>
+</svg>

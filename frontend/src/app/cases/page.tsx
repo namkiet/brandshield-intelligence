@@ -32,7 +32,7 @@ import {
 import { scanUrl } from "@/lib/api";
 import { SIMULATED_FEED_PRESETS, SOURCE_META } from "@/lib/mock-data";
 import type { ReviewStatus, ScanSource, Verdict } from "@/lib/types";
-import { formatTimeUtc7, parseUrlParts } from "@/lib/utils";
+import { formatTimeUtc7, getDisplayUrl, parseUrlParts } from "@/lib/utils";
 
 const ALL_SOURCES: ScanSource[] = [
   "CT_LOGS",
@@ -77,6 +77,7 @@ export default function CasesPage() {
       return (
         item.case_id.toLowerCase().includes(q) ||
         item.input_url.toLowerCase().includes(q) ||
+        getDisplayUrl(item.input_url).toLowerCase().includes(q) ||
         item.signals.layer1_lexical.registered_domain.toLowerCase().includes(q)
       );
     }
