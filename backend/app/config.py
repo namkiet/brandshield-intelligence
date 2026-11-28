@@ -127,7 +127,7 @@ def load_settings() -> Settings:
                 if k.strip()
             )
         ),
-        gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-flash-latest"),
         summary_timeout_s=_env_int("BRANDSHIELD_SUMMARY_TIMEOUT_S", 8),
         visual_enabled=_env_bool("BRANDSHIELD_VISUAL_ENABLED", True),
         visual_model=os.getenv(
