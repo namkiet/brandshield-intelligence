@@ -25,7 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { reviewCase } from "@/lib/api";
 import { SOURCE_META } from "@/lib/mock-data";
 import type { BoundingBox, ReviewStatus } from "@/lib/types";
-import { formatTimeUtc7 } from "@/lib/utils";
+import { formatTimeUtc7, getDisplayUrl, parseUrlParts } from "@/lib/utils";
 
 function BboxOverlay({
   bbox,
@@ -144,7 +144,11 @@ export default function CaseDetailPage() {
             </Badge>
           </div>
           <p className="font-mono-tech break-all text-[12px] bs-muted">
-            {item.input_url} · Quét lúc {formatTimeUtc7(item.scanned_at)}
+            {getDisplayUrl(item.input_url)}
+            {getDisplayUrl(item.input_url) !== item.input_url && (
+              <span className="ml-2 opacity-75">(Live: {item.input_url})</span>
+            )}
+            {" · "}Quét lúc {formatTimeUtc7(item.scanned_at)}
           </p>
         </div>
 
@@ -189,7 +193,7 @@ export default function CaseDetailPage() {
                   Khung xem trước Sandbox (K2.1 sẽ gắn ảnh chụp Playwright thật)
                 </span>
                 <span className="font-mono-tech text-[12px] bs-ink">
-                  {l1.registered_domain}
+                  {parseUrlParts(item.input_url).host}
                 </span>
                 <span className="text-[11px] bs-muted">
                   TLS: {item.capture.tls_valid ? item.capture.tls_issuer ?? "Valid" : "Invalid"}
