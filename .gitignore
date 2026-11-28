@@ -35,6 +35,7 @@ ENV/
 *.safetensors
 backend/playwright_cache/
 backend/tmp/
+backend/data/
 
 # Local contest downloaded web assets
 docs/Đề thi*

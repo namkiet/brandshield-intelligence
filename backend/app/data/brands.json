@@ -1,0 +1,299 @@
+{
+  "version": "2026-11-27",
+  "note": "Starter brand kit for Tier 1. Quang will expand/verify official domains and keywords in Q2.",
+  "brands": [
+    {
+      "id": "momo",
+      "display_name": "MoMo",
+      "official_domains": [
+        "momo.vn"
+      ],
+      "keywords": [
+        "momo",
+        "ví momo",
+        "vi momo",
+        "paylater",
+        "momo paylater"
+      ]
+    },
+    {
+      "id": "vietcombank",
+      "display_name": "Vietcombank",
+      "official_domains": [
+        "vietcombank.com.vn"
+      ],
+      "keywords": [
+        "vietcombank",
+        "vcb",
+        "vcb neo",
+        "vcbneo"
+      ]
+    },
+    {
+      "id": "techcombank",
+      "display_name": "Techcombank",
+      "official_domains": [
+        "techcombank.com.vn"
+      ],
+      "keywords": [
+        "techcombank",
+        "tcb",
+        "techcom"
+      ]
+    },
+    {
+      "id": "bidv",
+      "display_name": "BIDV",
+      "official_domains": [
+        "bidv.com.vn"
+      ],
+      "keywords": [
+        "bidv",
+        "bidv smart banking"
+      ]
+    },
+    {
+      "id": "agribank",
+      "display_name": "Agribank",
+      "official_domains": [
+        "agribank.com.vn"
+      ],
+      "keywords": [
+        "agribank",
+        "agri bank"
+      ]
+    },
+    {
+      "id": "vpbank",
+      "display_name": "VPBank",
+      "official_domains": [
+        "vpbank.com.vn"
+      ],
+      "keywords": [
+        "vpbank",
+        "vp bank"
+      ]
+    },
+    {
+      "id": "tpbank",
+      "display_name": "TPBank",
+      "official_domains": [
+        "tpbank.vn",
+        "tpbank.com.vn"
+      ],
+      "keywords": [
+        "tpbank",
+        "tp bank"
+      ]
+    },
+    {
+      "id": "sacombank",
+      "display_name": "Sacombank",
+      "official_domains": [
+        "sacombank.com.vn"
+      ],
+      "keywords": [
+        "sacombank",
+        "sacom bank"
+      ]
+    },
+    {
+      "id": "mbbank",
+      "display_name": "MB Bank",
+      "official_domains": [
+        "mbbank.com.vn"
+      ],
+      "keywords": [
+        "mbbank",
+        "mb bank"
+      ]
+    },
+    {
+      "id": "acb",
+      "display_name": "ACB",
+      "official_domains": [
+        "acb.com.vn"
+      ],
+      "keywords": [
+        "acb",
+        "acb bank"
+      ]
+    },
+    {
+      "id": "vib",
+      "display_name": "VIB",
+      "official_domains": [
+        "vib.com.vn"
+      ],
+      "keywords": [
+        "vib",
+        "vib bank"
+      ]
+    },
+    {
+      "id": "shinhan",
+      "display_name": "Shinhan Bank",
+      "official_domains": [
+        "shinhan.com.vn"
+      ],
+      "keywords": [
+        "shinhan",
+        "shinhan bank"
+      ]
+    }
+  ],
+  "brand_keywords": [
+    "momo",
+    "ví momo",
+    "vi momo",
+    "paylater",
+    "vietcombank",
+    "techcombank",
+    "bidv",
+    "agribank",
+    "vpbank",
+    "tpbank",
+    "sacombank",
+    "mbbank",
+    "acb",
+    "vib",
+    "shinhan",
+    "ngân hàng",
+    "ví điện tử"
+  ],
+  "keyword_categories": {
+    "credential": [
+      "otp",
+      "mã otp",
+      "mã xác thực",
+      "xác thực",
+      "mật khẩu",
+      "pin",
+      "cccd",
+      "căn cước",
+      "cmnd",
+      "sinh trắc học",
+      "smart otp",
+      "số điện thoại",
+      "thông tin thẻ",
+      "cvv"
+    ],
+    "urgency": [
+      "khẩn cấp",
+      "hết hạn",
+      "nhanh tay",
+      "duy nhất",
+      "trong 24 giờ",
+      "trong 24h",
+      "ngay hôm nay",
+      "cuối cùng",
+      "đừng bỏ lỡ",
+      "khóa tài khoản"
+    ],
+    "reward": [
+      "nhận thưởng",
+      "trúng thưởng",
+      "quà tặng",
+      "quà tặng miễn phí",
+      "miễn phí",
+      "hoàn tiền",
+      "khuyến mãi",
+      "ưu đãi",
+      "tri ân",
+      "quà tặng đặc biệt",
+      "nhận quà",
+      "phần thưởng",
+      "voucher",
+      "nâng hạn mức"
+    ],
+    "banking": [
+      "ngân hàng",
+      "tài khoản ngân hàng",
+      "hạn mức",
+      "thẻ tín dụng",
+      "vay vốn",
+      "lãi suất",
+      "chuyển khoản",
+      "số dư",
+      "tài khoản bị khóa",
+      "xác minh tài khoản"
+    ]
+  },
+  "suspicious_tlds": [
+    "xyz",
+    "top",
+    "click",
+    "shop",
+    "site",
+    "online",
+    "info",
+    "vip",
+    "live",
+    "icu",
+    "buzz",
+    "cam",
+    "rest",
+    "fit",
+    "monster",
+    "cfd",
+    "support",
+    "help",
+    "ltd",
+    "gq",
+    "tk",
+    "ml",
+    "ga",
+    "cf",
+    "work",
+    "link",
+    "quest",
+    "lol",
+    "best",
+    "win",
+    "bid",
+    "loan",
+    "download",
+    "review",
+    "country",
+    "stream",
+    "science",
+    "party",
+    "trade",
+    "date",
+    "faith",
+    "zip",
+    "mov"
+  ],
+  "scoring": {
+    "impostor_threshold": 50,
+    "abstain_threshold": 30,
+    "allowlist_cap": 10
+  },
+  "weights": {
+    "exact_brand_other_tld": 50,
+    "brand_in_domain": 35,
+    "brand_in_subdomain": 35,
+    "typosquat_high": 45,
+    "typosquat_medium": 20,
+    "homograph": 40,
+    "punycode": 20,
+    "mixed_script": 15,
+    "suspicious_tld": 10,
+    "ip_literal": 30,
+    "no_https": 10,
+    "brand_in_path": 4,
+    "credential_keyword": 6,
+    "urgency_keyword": 6,
+    "reward_keyword": 6,
+    "banking_keyword": 4,
+    "brand_context": 8,
+    "title_brand": 8,
+    "many_hyphens": 6,
+    "many_digits": 6,
+    "many_labels": 4,
+    "long_host": 4,
+    "text_cap": 20,
+    "path_cap": 12,
+    "max_score": 100
+  }
+}

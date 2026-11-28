@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BrandShield Lab UI — Test Nội Bộ</title>
+  <link rel="stylesheet" href="/lab/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="badge">LAB UI</span>
+      <h1>BrandShield Intelligence</h1>
+      <span class="sub">API Contract v1.0.0 Testbed</span>
+    </div>
+    <div class="health-pill" id="health-pill">Checking backend…</div>
+  </header>
+
+  <main class="container">
+    <section class="card scan-card">
+      <form id="scan-form" class="scan-form">
+        <input
+          id="url-input"
+          type="text"
+          placeholder="Nhập URL cần quét (vd: https://momo.vn hoặc http://127.0.0.1/)"
+          autocomplete="off"
+          required
+        />
+        <label class="checkbox-inline">
+          <input type="checkbox" id="force-rescan" />
+          <span>Force rescan</span>
+        </label>
+        <button type="submit" id="scan-btn">Quét URL</button>
+      </form>
+      <div class="presets">
+        <span>Test nhanh:</span>
+        <button type="button" class="preset" data-url="https://momo.vn">momo.vn (Allowlist)</button>
+        <button type="button" class="preset" data-url="https://example.com">example.com</button>
+        <button type="button" class="preset" data-url="https://m0mo-nhanqua.example/xac-thuc">m0mo-nhanqua (Typosquat)</button>
+        <button type="button" class="preset" data-url="http://127.0.0.1/">127.0.0.1 (SSRF 400)</button>
+        <button type="button" class="preset" data-url="http://169.254.169.254/latest/meta-data/">169.254.169.254 (Metadata)</button>
+      </div>
+    </section>
+
+    <section id="loading-box" class="card hidden">
+      <div class="loading-row">
+        <div class="spinner"></div>
+        <div>
+          <strong id="loading-text">Đang kiểm tra SSRF Guard & mở Playwright Sandbox…</strong>
+          <div class="muted" id="loading-timer">0.0s</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="error-box" class="card error-card hidden">
+      <strong id="error-title">Yêu cầu bị chặn</strong>
+      <p id="error-msg"></p>
+    </section>
+
+    <section id="result-section" class="grid-main hidden">
+      <div class="card">
+        <div class="verdict-header">
+          <div>
+            <span id="verdict-badge" class="verdict-badge">—</span>
+            <h2 id="result-domain">—</h2>
+          </div>
+          <div class="score-box">
+            <div class="score-num" id="risk-score">0</div>
+            <div class="muted">Risk Score</div>
+          </div>
+        </div>
+
+        <p class="summary-vi" id="summary-vi"></p>
+        <ul class="bullets" id="evidence-bullets"></ul>
+
+        <div class="meta-grid">
+          <div><span class="muted">Case ID:</span> <code id="meta-case-id">—</code></div>
+          <div><span class="muted">Capture:</span> <span id="meta-capture">—</span></div>
+          <div><span class="muted">TLS:</span> <span id="meta-tls">—</span></div>
+          <div><span class="muted">SHA-256:</span> <code id="meta-sha" class="mono-cut">—</code></div>
+        </div>
+
+        <div class="tabs">
+          <button type="button" class="tab active" data-tab="tiers">3 Tầng AI</button>
+          <button type="button" class="tab" data-tab="review">SecOps Review</button>
+          <button type="button" class="tab" data-tab="json">Raw JSON</button>
+        </div>
+
+        <div id="tab-tiers" class="tab-panel">
+          <div class="tier-box">
+            <h4>Tầng 1 — Lexical Baseline</h4>
+            <div id="tier1-info" class="kv-list"></div>
+          </div>
+          <div class="tier-box">
+            <h4>Tầng 2 — Visual Brand Matching (N2.1)</h4>
+            <div id="tier2-info" class="kv-list"></div>
+          </div>
+          <div class="tier-box">
+            <h4>Tầng 3 — Credential Intention</h4>
+            <div id="tier3-info" class="kv-list"></div>
+          </div>
+        </div>
+
+        <div id="tab-review" class="tab-panel hidden">
+          <p class="muted">Trạng thái hiện tại: <strong id="review-current">PENDING</strong></p>
+          <textarea id="review-note" rows="3" placeholder="Ghi chú của chuyên viên SecOps…"></textarea>
+          <div class="review-actions">
+            <button type="button" class="btn-danger" data-review="CONFIRMED_IMPOSTOR">Xác nhận mạo danh</button>
+            <button type="button" class="btn-safe" data-review="MARKED_BENIGN">Không phải mạo danh</button>
+            <button type="button" class="btn-warn" data-review="FOLLOW_UP">Theo dõi thêm</button>
+          </div>
+          <div id="review-feedback" class="muted"></div>
+        </div>
+
+        <div id="tab-json" class="tab-panel hidden">
+          <pre id="raw-json"></pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="preview-header">
+          <h3>Ảnh chụp Sandbox (1280×720)</h3>
+          <a id="html-download" href="#" class="link-btn hidden">Tải HTML gốc</a>
+        </div>
+        <div class="viewport-wrap" id="viewport-wrap">
+          <img id="screenshot-img" alt="Screenshot 1280x720" />
+          <div id="bbox-layer"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="preview-header">
+        <h3>Lịch sử / Hàng đợi SecOps (<code>GET /api/v1/cases</code>)</h3>
+        <button type="button" id="refresh-cases" class="link-btn">Làm mới</button>
+      </div>
+      <div id="cases-list" class="cases-list"></div>
+    </section>
+  </main>
+
+  <script src="/lab/app.js"></script>
+</body>
+</html>
