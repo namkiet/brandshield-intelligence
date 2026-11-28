@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Chương trình Tri ân Khách hàng Thân thiết — Nhận thưởng 2.000.000đ</title>
+  <title>Chương trình Tri ân Hội viên Thanh toán Số 2026 — Quà tặng 2.000.000đ</title>
   <link rel="stylesheet" href="../_shared/styles.css" />
 </head>
 <body>
@@ -12,44 +12,107 @@
   <header class="site-header">
     <div class="header-inner">
       <div class="brand-lockup">
-        <img src="../_shared/mock-logo.svg" alt="Logo thương hiệu ví điện tử" class="brand-logo" />
-        <span class="brand-name">Cổng Quà Tặng Hội Viên</span>
+        <img src="../_shared/mock-logo.svg" alt="Biểu tượng Ví Thanh Toán Số" class="brand-logo" />
+        <span class="brand-name">Cổng Tri Ân Hội Viên</span>
       </div>
-      <span style="font-size:13px;color:#6b7280;">Hỗ trợ trực tuyến 24/7</span>
+      <nav class="nav-links" aria-label="Điều hướng">
+        <a href="#the-le">Thể lệ</a>
+        <a href="#huong-dan">Hướng dẫn</a>
+        <a href="#cau-hoi">Hỏi đáp</a>
+      </nav>
     </div>
   </header>
 
   <main class="container">
-    <div class="card card-narrow">
-      <span class="badge">Ưu đãi độc quyền tháng 11</span>
-      <h1>Xác nhận nhận thưởng 2.000.000đ về ví</h1>
-      <p class="subtitle">Vui lòng nhập số điện thoại đăng ký ví và mã xác thực OTP 6 chữ số để hệ thống tự động giải ngân phần quà.</p>
-
-      <form id="impostor-otp-form" action="#" method="post">
-        <div class="form-group">
-          <label for="phone">Số điện thoại ví</label>
-          <input id="phone" name="phone" type="tel" placeholder="09xx xxx xxx" autocomplete="off" />
+    <div class="grid-2">
+      <section>
+        <div class="hero-panel">
+          <span class="badge" style="background:rgba(255,255,255,0.18);color:#fff;border-color:rgba(255,255,255,0.35);">Ưu đãi Hội viên Kim Cương • Tháng 11/2026</span>
+          <h2>Tri ân khách hàng thân thiết — Nhận gói hoàn tiền 2.000.000đ</h2>
+          <p>Dành riêng cho tài khoản ví điện tử đạt hạng Thành viên Bạc trở lên trong quý IV/2026. Tiền thưởng được cộng trực tiếp vào số dư ví trong 30 giây sau khi xác thực.</p>
         </div>
 
-        <div class="form-group">
-          <label>Mã xác thực OTP (6 chữ số)</label>
-          <div class="otp-grid">
-            <input type="text" maxlength="1" inputmode="numeric" aria-label="OTP 1" />
-            <input type="text" maxlength="1" inputmode="numeric" aria-label="OTP 2" />
-            <input type="text" maxlength="1" inputmode="numeric" aria-label="OTP 3" />
-            <input type="text" maxlength="1" inputmode="numeric" aria-label="OTP 4" />
-            <input type="text" maxlength="1" inputmode="numeric" aria-label="OTP 5" />
-            <input type="text" maxlength="1" inputmode="numeric" aria-label="OTP 6" />
+        <div class="step-list" id="huong-dan">
+          <div class="step-item">
+            <div class="step-num">1</div>
+            <div>
+              <strong>Kiểm tra số điện thoại hội viên</strong>
+              <p style="font-size:13px;color:#4b5563;">Nhập đúng số điện thoại đang liên kết tài khoản ví điện tử của bạn.</p>
+            </div>
+          </div>
+          <div class="step-item">
+            <div class="step-num">2</div>
+            <div>
+              <strong>Xác thực mã OTP bảo mật 6 chữ số</strong>
+              <p style="font-size:13px;color:#4b5563;">Hệ thống gửi mã xác nhận qua SMS để đối chiếu quyền sở hữu tài khoản.</p>
+            </div>
+          </div>
+          <div class="step-item">
+            <div class="step-num">3</div>
+            <div>
+              <strong>Giải ngân tự động về ví chính</strong>
+              <p style="font-size:13px;color:#4b5563;">Gói quà 2.000.000đ gồm 500.000đ tiền mặt và voucher thanh toán hóa đơn.</p>
+            </div>
           </div>
         </div>
 
-        <button type="submit" class="btn-primary">Xác nhận nhận thưởng ngay</button>
-        <div id="form-feedback" class="mock-notice">[Mô phỏng] Form đã bị khóa bằng event.preventDefault(), không có dữ liệu nào được gửi đi.</div>
-      </form>
+        <div class="card" style="margin-top:16px;padding:18px 20px;" id="cau-hoi">
+          <strong style="font-size:14px;">Danh sách hội viên vừa nhận thưởng</strong>
+          <ul style="list-style:none;margin-top:10px;display:grid;gap:8px;font-size:13px;color:#4b5563;">
+            <li>• 0908***412 — Đã nhận 2.000.000đ (2 phút trước)</li>
+            <li>• 0913***889 — Đã nhận 2.000.000đ (5 phút trước)</li>
+            <li>• 0987***104 — Đã nhận 2.000.000đ (9 phút trước)</li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="card">
+        <span class="badge">Bước 1/1 • Xác thực nhận thưởng</span>
+        <h1>Xác nhận nhận thưởng 2.000.000đ</h1>
+        <p class="subtitle">Vui lòng nhập số điện thoại đăng ký ví và mã xác thực OTP 6 chữ số để hệ thống tự động giải ngân.</p>
+
+        <form id="impostor-otp-form" action="#" method="post">
+          <div class="form-group">
+            <label for="phone">Số điện thoại đăng ký ví</label>
+            <input id="phone" name="phone" type="tel" placeholder="09xx xxx xxx" autocomplete="off" />
+          </div>
+
+          <div class="form-group">
+            <label>Mã xác thực OTP (6 chữ số)</label>
+            <div class="otp-grid">
+              <input class="otp-input" type="text" maxlength="1" inputmode="numeric" aria-label="OTP 1" />
+              <input class="otp-input" type="text" maxlength="1" inputmode="numeric" aria-label="OTP 2" />
+              <input class="otp-input" type="text" maxlength="1" inputmode="numeric" aria-label="OTP 3" />
+              <input class="otp-input" type="text" maxlength="1" inputmode="numeric" aria-label="OTP 4" />
+              <input class="otp-input" type="text" maxlength="1" inputmode="numeric" aria-label="OTP 5" />
+              <input class="otp-input" type="text" maxlength="1" inputmode="numeric" aria-label="OTP 6" />
+            </div>
+          </div>
+
+          <button type="submit" class="btn-primary">Xác nhận nhận thưởng ngay</button>
+          <div id="form-feedback" class="mock-notice">[Mô phỏng] Form đã bị khóa bằng event.preventDefault(), không có dữ liệu nào được gửi đi.</div>
+        </form>
+
+        <div class="trust-row">
+          <span class="trust-pill">🔒 Bảo mật SSL 256-bit</span>
+          <span class="trust-pill">✓ Chuẩn PCI-DSS</span>
+          <span class="trust-pill">⚡ Giải ngân 30s</span>
+        </div>
+      </section>
     </div>
   </main>
 
+  <footer class="site-footer">
+    <span>© 2026 Cổng Tri Ân Hội Viên Thanh Toán Số. Bảo lưu mọi quyền.</span>
+    <span>Hotline CSKH (Mô phỏng): 1900 0000 • Điều khoản &amp; Bảo mật</span>
+  </footer>
+
   <script>
+    document.querySelectorAll('.otp-input').forEach(function (input, idx, all) {
+      input.addEventListener('input', function () {
+        if (input.value.length === 1 && idx < all.length - 1) all[idx + 1].focus();
+      });
+    });
     document.querySelectorAll('form').forEach(function (form) {
       form.addEventListener('submit', function (event) {
         event.preventDefault();
