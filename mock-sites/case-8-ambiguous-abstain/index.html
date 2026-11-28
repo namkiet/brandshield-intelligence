@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Chương trình Khuyến mãi Hội viên Thân thiết</title>
+  <link rel="stylesheet" href="../_shared/styles.css" />
+</head>
+<body>
+  <div class="disclaimer-banner">[TRANG MÔ PHỎNG PHỤC VỤ MOMO TECH CONTEST 2026 — KHÔNG LƯU TRỮ HAY GỬI DỮ LIỆU]</div>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand-lockup">
+        <img src="../_shared/mock-logo.svg" alt="Biểu tượng ưu đãi" class="brand-logo" />
+        <span class="brand-name">Cổng Thông Tin Ưu Đãi</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="card card-narrow" style="text-align:center;">
+      <span class="badge">Thông báo sự kiện</span>
+      <h1>Ưu đãi đặc biệt dành cho hội viên</h1>
+      <p class="subtitle">Khám phá các gói voucher mua sắm và tích điểm thành viên trong tháng 11. Thông tin chi tiết đang được cập nhật.</p>
+      <button type="button" class="btn-primary" onclick="document.getElementById('abstain-note').style.display='block'">Xem thể lệ chương trình</button>
+      <div id="abstain-note" class="mock-notice">Trang đích chưa có biểu mẫu thu thập thông tin nhạy cảm, cần chuyên viên rà soát thủ công (ABSTAIN_NEEDS_REVIEW).</div>
+    </div>
+  </main>
+
+  <script>
+    document.querySelectorAll('form').forEach(function (form) {
+      form.addEventListener('submit', function (event) { event.preventDefault(); });
+    });
+  </script>
+</body>
+</html>
