@@ -1,0 +1,11 @@
+# LICENSE — UNRESOLVED DECISION
+
+**Copyright (c) 2026 BrandShield Project Owners. All Rights Reserved.**
+
+> **Trạng thái pháp lý (License Status):** CHƯA CHỐT GIẤY PHÉP MÃ NGUỒN MỞ (`UNRESOLVED`).
+>
+> Theo chính sách quản trị tri thức của dự án, kho lưu trữ này **không** tự ý áp dụng giấy phép mã nguồn mở (MIT/Apache-2.0) khi chưa có quyết định phân phối chính thức từ chủ sở hữu dự án.
+>
+> Mọi quyền sao chép, phân phối hoặc sử dụng thương mại đều bị bảo lưu cho đến khi chủ sở hữu phê duyệt giấy phép chính thức.
+>
+> **Lưu ý về dữ liệu nghiên cứu bên thứ ba:** Các tập dữ liệu công khai dùng trong thực nghiệm tuân theo giấy phép gốc của từng nhà cung cấp (`DS-02-PHRESHPHISH`: CC-BY-4.0; `DS-01-PHIUSIIL`: CC-BY-4.0; `DS-07-TRANCO-TOP1M`: Open Research Data). Xem chi tiết tại `docs/data/01_DATASET_CATALOG.md`.

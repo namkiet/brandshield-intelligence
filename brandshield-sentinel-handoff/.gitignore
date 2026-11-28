@@ -1,0 +1,35 @@
+# Environment & Secrets (NEVER commit secrets)
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+*secret*
+*credential*
+
+# Raw Datasets & Untrusted Phishing HTML Samples (NEVER commit malicious HTML or large dumps)
+*.parquet
+*.zip
+*.gz
+*.tar
+*.arff
+data/raw/
+data/samples/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

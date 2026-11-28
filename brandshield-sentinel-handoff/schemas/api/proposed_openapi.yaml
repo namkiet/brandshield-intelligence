@@ -1,0 +1,58 @@
+openapi: 3.0.3
+info:
+  title: BrandShield Sentinel API (PROPOSED MVP CONTRACT)
+  version: 0.1.0-proposed
+  description: >
+    PROPOSED API specification for BrandShield Sentinel v1.4 MVP.
+    NOT YET IMPLEMENTED. Zero paid LLM API dependencies.
+paths:
+  /api/v1/urls/analyze:
+    post:
+      summary: Submit URLs to the M1 -> M2 -> M3 -> M4A cascade
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [urls]
+              properties:
+                urls:
+                  type: array
+                  items: { type: string, format: uri }
+      responses:
+        "200":
+          description: Triage verdict and optional kit/brand attribution
+  /api/v1/soc/queue:
+    get:
+      summary: Retrieve SOC triage queue (DEFER_SOC and pending 1-click takedown packets)
+      responses:
+        "200":
+          description: Paginated list of alerts awaiting human review
+  /api/v1/soc/alerts/{alert_id}/decision:
+    post:
+      summary: Mandatory Human 1-Click Approval or Rejection (feeds Delayed Online ACI)
+      parameters:
+        - name: alert_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ground_truth_label, approve_takedown]
+              properties:
+                ground_truth_label: { type: string, enum: [phish, benign] }
+                approve_takedown: { type: boolean }
+      responses:
+        "200":
+          description: Decision recorded and queued for ACI calibration
+  /api/v1/health/aci:
+    get:
+      summary: Monitor Online ACI thresholds, crawl rate, and SOC escalation rate
+      responses:
+        "200":
+          description: Current ACI telemetry

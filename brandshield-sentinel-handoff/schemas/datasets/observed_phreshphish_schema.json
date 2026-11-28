@@ -1,0 +1,23 @@
+{
+  "schema_category": "OBSERVED_SOURCE_SCHEMA",
+  "dataset_id": "DS-02-PHRESHPHISH",
+  "source": "https://huggingface.co/datasets/phreshphish/phreshphish",
+  "license": "cc-by-4.0",
+  "inspected_at": "2026-11-28T01:41:30Z",
+  "rows_inspected": 5000,
+  "date_range_observed": ["2024-07-02", "2025-09-08"],
+  "label_distribution_observed": {
+    "benign": 2811,
+    "phish": 2189
+  },
+  "fields": [
+    {"name": "sha256", "dtype": "string", "nullable": false, "description": "SHA-256 content identifier"},
+    {"name": "url", "dtype": "string", "nullable": false, "description": "Full observed webpage URL"},
+    {"name": "label", "dtype": "string", "nullable": false, "allowed_values": ["benign", "phish"]},
+    {"name": "target", "dtype": "string", "nullable": true, "null_pct": 56.2, "description": "Targeted brand name for phishing pages (null for benign; requires HTML entity unescape e.g. at&amp;t -> at&t)"},
+    {"name": "date", "dtype": "string (YYYY-MM-DD)", "nullable": false, "description": "Collection date enabling strict temporal split"},
+    {"name": "lang", "dtype": "string", "nullable": true, "description": "Detected ISO language code (83.7% 'en' in inspected 5k sample)"},
+    {"name": "lang_score", "dtype": "float64", "nullable": true, "description": "Language detection confidence score"},
+    {"name": "html", "dtype": "string", "nullable": false, "description": "Raw static webpage HTML snapshot (untrusted content — parse statically only, NEVER execute JS)"}
+  ]
+}

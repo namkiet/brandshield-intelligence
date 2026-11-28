@@ -1,0 +1,5 @@
+config_id,architecture,pr_auc,roc_auc,recall_at_fpr_1pct,crawl_rate_pct,crawl_avoidance_pct,human_escalation_pct,auto_decided_acc,auto_decided_fpr,auto_decided_fnr,est_infra_cost_per_10k_urls_usd
+CFG-1-SOLO-URL,Baseline: Solo URL-Only LightGBM,0.8299,0.8578,0.4857,0.0,100.0,0.0,0.8462,0.0372,0.3714,0.05
+CFG-2-FULL-CRAWL,Baseline: 100% Full-Crawl HTML+URL LightGBM,0.8267,0.8405,0.5265,100.0,0.0,0.0,0.8433,0.0241,0.4041,4.55
+CFG-3-ARCH-A,ARCH-A: Delayed-Feedback ACI Cascade (Lean),0.824,0.8505,0.5102,19.66,80.34,11.25,0.8668,0.027,0.3333,0.93
+CFG-4-ARCH-C-CORE,ARCH-C: Delayed ACI + Cloud Override + De-Obfuscation,0.8271,0.8528,0.4857,19.52,80.48,11.68,0.8661,0.0271,0.3364,0.93
