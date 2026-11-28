@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="PayLater Credit Logo">
+  <defs>
+    <linearGradient id="g3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#9333ea"/>
+      <stop offset="100%" stop-color="#a50064"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="28" fill="url(#g3)"/>
+  <rect x="20" y="34" width="80" height="52" rx="10" fill="#ffffff" opacity="0.95"/>
+  <rect x="20" y="46" width="80" height="10" fill="#a50064"/>
+  <path d="M68 60 L54 78 L63 78 L58 92 L76 72 L66 72 Z" fill="#9333ea"/>
+</svg>

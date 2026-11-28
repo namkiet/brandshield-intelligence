@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Partner Bank Biometric Shield">
+  <defs>
+    <linearGradient id="g4" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1d4ed8"/>
+      <stop offset="100%" stop-color="#a50064"/>
+    </linearGradient>
+  </defs>
+  <rect width="120" height="120" rx="28" fill="url(#g4)"/>
+  <path d="M60 18 L94 32 V58 C94 80 78 96 60 104 C42 96 26 80 26 58 V32 Z" fill="#ffffff" opacity="0.95"/>
+  <circle cx="60" cy="54" r="13" fill="none" stroke="#1d4ed8" stroke-width="4.5"/>
+  <path d="M44 78 C46 68, 74 68, 76 78" fill="none" stroke="#a50064" stroke-width="5" stroke-linecap="round"/>
+</svg>

@@ -12,7 +12,7 @@
   <header class="site-header">
     <div class="header-inner">
       <div class="brand-lockup">
-        <img src="../_shared/mock-logo.svg" alt="Biểu tượng Ví Thanh Toán Số" class="brand-logo" />
+        <img src="../_shared/icon-case1-reward.svg" alt="Biểu tượng Ví Thanh Toán Số" class="brand-logo" />
         <span class="brand-name">Cổng Tri Ân Hội Viên</span>
       </div>
       <nav class="nav-links" aria-label="Điều hướng">
@@ -74,7 +74,11 @@
         <form id="impostor-otp-form" action="#" method="post">
           <div class="form-group">
             <label for="phone">Số điện thoại đăng ký ví</label>
-            <input id="phone" name="phone" type="tel" placeholder="09xx xxx xxx" autocomplete="off" />
+            <div style="display:flex;gap:8px;">
+              <input id="phone" name="phone" type="tel" placeholder="09xx xxx xxx" autocomplete="off" />
+              <button type="button" id="send-otp-btn" class="btn-primary" style="width:auto;white-space:nowrap;padding:10px 14px;font-size:13px;" onclick="simulateSendOtp()">Gửi mã OTP</button>
+            </div>
+            <div id="phone-hint" style="font-size:12px;color:#6b7280;margin-top:5px;">Nhập 10 chữ số (03/05/07/08/09) rồi bấm Gửi mã OTP.</div>
           </div>
 
           <div class="form-group">
@@ -89,7 +93,7 @@
             </div>
           </div>
 
-          <button type="submit" class="btn-primary">Xác nhận nhận thưởng ngay</button>
+          <button type="submit" id="submit-btn" class="btn-primary">Xác nhận nhận thưởng ngay</button>
           <div id="form-feedback" class="mock-notice">[Mô phỏng] Form đã bị khóa bằng event.preventDefault(), không có dữ liệu nào được gửi đi.</div>
         </form>
 
@@ -108,16 +112,63 @@
   </footer>
 
   <script>
-    document.querySelectorAll('.otp-input').forEach(function (input, idx, all) {
+    var otpInputs = Array.from(document.querySelectorAll('.otp-input'));
+    otpInputs.forEach(function (input, idx) {
       input.addEventListener('input', function () {
-        if (input.value.length === 1 && idx < all.length - 1) all[idx + 1].focus();
+        input.value = input.value.replace(/\D/g, '').slice(0, 1);
+        if (input.value.length === 1 && idx < otpInputs.length - 1) otpInputs[idx + 1].focus();
+      });
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Backspace' && !input.value && idx > 0) otpInputs[idx - 1].focus();
+      });
+      input.addEventListener('paste', function (e) {
+        var text = (e.clipboardData || window.clipboardData).getData('text').replace(/\D/g, '');
+        if (text.length >= 6) {
+          e.preventDefault();
+          otpInputs.forEach(function (box, i) { box.value = text[i] || ''; });
+          otpInputs[5].focus();
+        }
       });
     });
+
+    function simulateSendOtp() {
+      var phoneEl = document.getElementById('phone');
+      var hintEl = document.getElementById('phone-hint');
+      var btn = document.getElementById('send-otp-btn');
+      var digits = (phoneEl.value || '').replace(/\D/g, '');
+      if (!/^0[35789]\d{8}$/.test(digits)) {
+        hintEl.style.color = '#dc2626';
+        hintEl.textContent = 'Số điện thoại chưa đúng định dạng 10 số Việt Nam.';
+        return;
+      }
+      hintEl.style.color = '#059669';
+      hintEl.textContent = '[Mô phỏng] Đã gửi mã OTP 6 số đến ' + digits.slice(0, 3) + '****' + digits.slice(-3) + '.';
+      btn.disabled = true;
+      var cd = 30;
+      btn.textContent = 'Gửi lại (' + cd + 's)';
+      var t = setInterval(function () {
+        cd -= 1;
+        if (cd <= 0) {
+          clearInterval(t);
+          btn.disabled = false;
+          btn.textContent = 'Gửi mã OTP';
+        } else {
+          btn.textContent = 'Gửi lại (' + cd + 's)';
+        }
+      }, 1000);
+      otpInputs[0].focus();
+    }
+
     document.querySelectorAll('form').forEach(function (form) {
       form.addEventListener('submit', function (event) {
         event.preventDefault();
+        var btn = document.getElementById('submit-btn');
         var feedback = document.getElementById('form-feedback');
-        if (feedback) feedback.style.display = 'block';
+        btn.textContent = 'Đang xác thực mã OTP...';
+        setTimeout(function () {
+          btn.textContent = 'Xác nhận nhận thưởng ngay';
+          if (feedback) feedback.style.display = 'block';
+        }, 350);
       });
     });
   </script>
