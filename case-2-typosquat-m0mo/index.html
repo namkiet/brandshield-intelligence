@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>m0mo-quatang — Đăng nhập nhận thưởng hội viên</title>
+  <link rel="stylesheet" href="../_shared/styles.css" />
+</head>
+<body>
+  <div class="disclaimer-banner">[TRANG MÔ PHỎNG PHỤC VỤ MOMO TECH CONTEST 2026 — KHÔNG LƯU TRỮ HAY GỬI DỮ LIỆU]</div>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand-lockup">
+        <img src="../_shared/mock-logo.svg" alt="m0mo-quatang" class="brand-logo" />
+        <span class="brand-name">m0mo-quatang.xyz (Mock)</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="card card-narrow">
+      <span class="badge">Sự kiện m0mo-quatang 2026</span>
+      <h1>Đăng nhập tài khoản để mở hộp quà</h1>
+      <p class="subtitle">Nhập số điện thoại và mật khẩu ví để kiểm tra phần thưởng dành riêng cho bạn.</p>
+
+      <form id="typosquat-form" action="#" method="post">
+        <div class="form-group">
+          <label for="phone">Số điện thoại</label>
+          <input id="phone" name="phone" type="tel" placeholder="0901 234 567" autocomplete="off" />
+        </div>
+        <div class="form-group">
+          <label for="password">Mật khẩu ví (6 số)</label>
+          <input id="password" name="password" type="password" maxlength="6" placeholder="••••••" autocomplete="off" />
+        </div>
+        <button type="submit" class="btn-primary">Đăng nhập &amp; Nhận quà</button>
+        <div id="form-feedback" class="mock-notice">[Mô phỏng] Form đã bị khóa bằng event.preventDefault(), không có dữ liệu nào được gửi đi.</div>
+      </form>
+    </div>
+  </main>
+
+  <script>
+    document.querySelectorAll('form').forEach(function (form) {
+      form.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var feedback = document.getElementById('form-feedback');
+        if (feedback) feedback.style.display = 'block';
+      });
+    });
+  </script>
+</body>
+</html>
