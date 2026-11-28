@@ -50,7 +50,7 @@ def make_result(label: str = "IMPOSTOR") -> dict:
 
 
 def test_template_summary_is_grounded_and_mentions_label() -> None:
-    settings = replace(load_settings(), gemini_api_key="")
+    settings = replace(load_settings(), gemini_api_key="", gemini_api_keys=(), groq_api_key=None)
     summary = asyncio.run(SummaryGenerator(settings).summarize(make_result()))
 
     assert summary["provider"] == "template"
@@ -63,7 +63,7 @@ def test_template_summary_is_grounded_and_mentions_label() -> None:
 
 
 def test_template_summary_for_benign() -> None:
-    settings = replace(load_settings(), gemini_api_key="", gemini_api_keys=())
+    settings = replace(load_settings(), gemini_api_key="", gemini_api_keys=(), groq_api_key=None)
     result = make_result(label="BENIGN")
     result["verdict"]["risk_score"] = 8
     summary = asyncio.run(SummaryGenerator(settings).summarize(result))

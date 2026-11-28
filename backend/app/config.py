@@ -62,6 +62,8 @@ class Settings:
     gemini_api_key: str | None
     gemini_api_keys: tuple[str, ...]
     gemini_model: str
+    groq_api_key: str | None
+    groq_model: str
     summary_timeout_s: int
     visual_enabled: bool
     visual_model: str
@@ -128,6 +130,8 @@ def load_settings() -> Settings:
             )
         ),
         gemini_model=os.getenv("GEMINI_MODEL", "gemini-flash-latest"),
+        groq_api_key=os.getenv("GROQ_API_KEY") or None,
+        groq_model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
         summary_timeout_s=_env_int("BRANDSHIELD_SUMMARY_TIMEOUT_S", 8),
         visual_enabled=_env_bool("BRANDSHIELD_VISUAL_ENABLED", True),
         visual_model=os.getenv(
