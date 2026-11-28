@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import re
@@ -11,11 +12,31 @@ from urllib.parse import urlsplit
 from ..config import Settings
 from ..storage import CaseStore
 from .baseline import Tier1Analyzer
-from .decision import build_decision, map_verdict
+from .decision import build_contract_decision, map_verdict
+from .intention import (
+    _CARD_RE,
+    _CCCD_RE,
+    _OTP_RE,
+    _PHONE_RE,
+    _PIN_RE,
+    IntentionAnalyzer,
+    _field_blob,
+)
 from .sandbox import BrowserManager, SandboxError
+from .summary import SummaryGenerator
 from .url_guard import GuardError, UrlGuard, sanitize_url
+from .visual_matcher import VisualMatcher
 
 VN_TZ = timezone(timedelta(hours=7))
+
+_CREDENTIAL_TYPES = {"otp_6_digits", "pin_6_digits", "password", "cccd", "card"}
+_INJECTION_RE = re.compile(
+    r"(ignore\s+(all\s+)?(previous|prior)\s+instructions|"
+    r"system\s+prompt|"
+    r"bỏ\s+qua\s+(mọi|tất\s+cả)\s+(chỉ\s+dẫn|hướng\s+dẫn)|"
+    r"mark\s+as\s+benign)",
+    re.IGNORECASE,
+)
 
 
 class ScanRejectedError(Exception):
@@ -28,31 +49,24 @@ class ScanRejectedError(Exception):
         self.detail = detail
 
 
-_PIN_RE = re.compile(r"(?<![a-z0-9])pin(?:code)?(?![a-z0-9])|mã\s*pin")
-
-
 def _classify_inputs(inputs: list[dict]) -> list[str]:
+    """Classify inputs using the exact same normalized regexes as IntentionAnalyzer."""
     fields: list[str] = []
     for inp in inputs:
         itype = str(inp.get("type", "")).lower()
-        name = str(inp.get("name", "")).lower()
-        placeholder = str(inp.get("placeholder", "")).lower()
-        combined = f"{itype} {name} {placeholder}"
-        if "otp" in combined or "mã xác" in combined:
-            if "otp_6_digits" not in fields:
-                fields.append("otp_6_digits")
-        elif _PIN_RE.search(combined):
-            if "pin_6_digits" not in fields:
-                fields.append("pin_6_digits")
-        elif itype == "password" or "mật khẩu" in combined or "password" in combined:
-            if "password" not in fields:
-                fields.append("password")
-        elif "cccd" in combined or "cmnd" in combined:
-            if "cccd" not in fields:
-                fields.append("cccd")
-        elif itype == "tel" or "sđt" in combined or "phone" in combined or "điện thoại" in combined:
-            if "phone" not in fields:
-                fields.append("phone")
+        blob = _field_blob(inp)
+        if _OTP_RE.search(blob) and "otp_6_digits" not in fields:
+            fields.append("otp_6_digits")
+        if _PIN_RE.search(blob) and "pin_6_digits" not in fields:
+            fields.append("pin_6_digits")
+        if (itype == "password" or "mat khau" in blob or "password" in blob) and "password" not in fields:
+            fields.append("password")
+        if _CCCD_RE.search(blob) and "cccd" not in fields:
+            fields.append("cccd")
+        if _CARD_RE.search(blob) and "card" not in fields:
+            fields.append("card")
+        if (itype == "tel" or _PHONE_RE.search(blob)) and "phone" not in fields:
+            fields.append("phone")
     return fields
 
 
@@ -76,7 +90,7 @@ def _normalize_bbox(raw_bbox: object, label: str, confidence: float) -> dict | N
         "w": w_f,
         "h": h_f,
         "label": label,
-        "confidence": confidence,
+        "confidence": max(0.0, min(1.0, float(confidence))),
     }
 
 
@@ -85,8 +99,9 @@ def _extract_preliminary_layer3(
     *,
     host: str = "",
     tier1: dict | None = None,
+    tier3_raw: dict | None = None,
 ) -> dict:
-    """Extract per-form DOM credential signals until LightGBM (N2.2) is wired."""
+    """Build contract Layer3Intention from DOM + IntentionAnalyzer."""
     forms = dom.get("forms") or []
     flat_inputs = dom.get("inputs") or []
     sensitive_fields: list[str] = []
@@ -118,34 +133,54 @@ def _extract_preliminary_layer3(
 
     if not sensitive_fields and flat_inputs:
         sensitive_fields = _classify_inputs(flat_inputs)
-        if sensitive_fields and forms:
-            best_form = next((f for f in forms if f.get("bbox") is not None), forms[0])
-            best_fields = sensitive_fields
+        if sensitive_fields:
+            for inp in flat_inputs:
+                if set(_classify_inputs([inp])) & _CREDENTIAL_TYPES:
+                    if inp.get("bbox") is not None:
+                        best_form = {"bbox": inp.get("bbox"), "action": ""}
+                        best_fields = sensitive_fields
+                        break
 
-    has_credential_form = bool(sensitive_fields)
-    if best_form is not None and best_fields:
+    t3 = tier3_raw or {}
+    t3_features = t3.get("features") or {}
+    intention_prob = t3.get("probability")
+    if intention_prob is None:
+        intention_prob = min(1.0, float(t3.get("score", 0)) / 100.0)
+    confidence = float(t3.get("confidence", 0.75))
+
+    has_credential_form = bool(set(sensitive_fields) & _CREDENTIAL_TYPES) or bool(
+        t3_features.get("credential_form")
+    )
+    if best_form is not None and (set(best_fields) & _CREDENTIAL_TYPES):
         form_bbox = _normalize_bbox(
-            best_form.get("bbox"), label="CREDENTIAL FORM", confidence=0.75
+            best_form.get("bbox"), label="CREDENTIAL FORM", confidence=confidence
         )
-        action = str(best_form.get("action") or "").strip()
+    for form in forms:
+        action = str(form.get("action") or "").strip()
         if action.startswith(("http://", "https://")) and host:
             action_host = (urlsplit(action).hostname or "").lower().rstrip(".")
             page_host = host.lower().rstrip(".")
-            if action_host and action_host != page_host and not action_host.endswith("." + page_host):
+            same_site = (
+                action_host == page_host
+                or action_host.endswith("." + page_host)
+                or page_host.endswith("." + action_host)
+            )
+            if action_host and not same_site:
                 external_form_action = True
+                break
+    if t3_features.get("external_form_actions"):
+        external_form_action = True
 
     urgency_cues: list[str] = []
     if tier1:
         urgency_cues = list((tier1.get("keyword_hits") or {}).get("urgency") or [])
-
-    score = min(1.0, 0.25 * len(sensitive_fields) + (0.25 if external_form_action else 0.0))
 
     return {
         "has_credential_form": has_credential_form,
         "sensitive_fields": sensitive_fields,
         "external_form_action": external_form_action,
         "urgency_cues": urgency_cues[:8],
-        "intention_score": round(score, 3),
+        "intention_score": round(float(intention_prob), 3),
         "form_bbox": form_bbox,
     }
 
@@ -185,59 +220,24 @@ def _map_layer1(tier1: dict) -> dict:
     }
 
 
-def _build_template_summary(
-    *,
-    input_url: str,
-    decision: dict,
-    layer1: dict,
-    layer3: dict,
-    sha256_hash: str,
-) -> dict:
-    verdict = decision["verdict"]
-    bullets: list[str] = []
-    if layer1["is_allowlisted"]:
-        bullets.append(
-            f"Tên miền {layer1['registered_domain']} nằm trong Allowlist thương hiệu chính chủ."
-        )
-    else:
-        bullets.append(
-            f"Tầng 1 (Lexical Baseline): điểm {layer1['baseline_score']}, "
-            f"từ khóa nghi ngờ: {', '.join(layer1['suspicious_keywords']) or 'không có'}."
-        )
-
-    if layer3["has_credential_form"]:
-        bullets.append(
-            f"Phát hiện biểu mẫu có trường nhạy cảm: {', '.join(layer3['sensitive_fields'])}."
-        )
-    else:
-        bullets.append("Chưa phát hiện biểu mẫu thu thập OTP/PIN/CCCD trên trang.")
-
-    bullets.append("Lưu ý: Tầng 2 (Visual ONNX) và Tầng 3 (LightGBM) sẽ hoàn thiện ở N2.1/N2.2.")
-
-    if verdict == "IMPOSTOR_SUSPECTED":
-        summary_vi = (
-            f"Tên miền {layer1['registered_domain'] or input_url} có dấu hiệu giả mạo "
-            f"từ Tầng 1 (risk_score = {decision['risk_score']})."
-        )
-        action = "Chuyển chuyên viên SecOps xác nhận cảnh báo sớm và lập hồ sơ kiểm tra."
-    elif verdict == "ABSTAIN_NEEDS_REVIEW":
-        summary_vi = (
-            f"Trang {layer1['registered_domain'] or input_url} có tín hiệu mập mờ ở Tầng 1 "
-            f"(risk_score = {decision['risk_score']}), hệ thống từ chối kết luận tự động (Abstain)."
-        )
-        action = "Chuyển hàng đợi SecOps xác minh thủ công trước khi ra quyết định."
-    else:
-        summary_vi = (
-            f"Chưa phát hiện dấu hiệu giả mạo thương hiệu đối với {layer1['registered_domain'] or input_url}."
-        )
-        action = "Không cần gỡ trang; đánh dấu Không phải mạo danh (MARKED_BENIGN) nếu cần xác nhận."
+def _map_layer2(tier2: dict | None, *, allowlisted: bool) -> dict:
+    t2 = tier2 or {}
+    brand_match = t2.get("brand_match") or {}
+    detected_brand = brand_match.get("display_name")
+    sim = float(brand_match.get("similarity") or t2.get("best_similarity") or 0.0)
+    mismatch = bool(detected_brand and not allowlisted)
+    logo_bbox = None
+    if t2.get("logo_bbox") is not None:
+        label = "BRAND MISMATCH" if mismatch else "BRAND REFERENCE"
+        logo_bbox = _normalize_bbox(t2["logo_bbox"], label=label, confidence=sim)
 
     return {
-        "summary_vi": summary_vi,
-        "evidence_bullets": bullets,
-        "recommended_action": action,
-        "sha256_hash": sha256_hash,
-        "prompt_injection_detected": False,
+        "detected_brand": detected_brand,
+        "visual_similarity": round(sim, 3),
+        "brand_domain_mismatch": mismatch,
+        "matched_reference": f"reference_brands/{brand_match['brand_id']}.png" if brand_match.get("brand_id") else None,
+        "logo_bbox": logo_bbox,
+        "visual_latency_ms": int(round(float(t2.get("duration_ms", 0)))),
     }
 
 
@@ -268,6 +268,9 @@ class ScanService:
         self.store = store
         self.guard = guard
         self.tier1 = Tier1Analyzer()
+        self.visual_matcher = VisualMatcher(settings)
+        self.intention = IntentionAnalyzer(settings)
+        self.summary_gen = SummaryGenerator(settings)
 
     async def scan(
         self,
@@ -317,32 +320,71 @@ class ScanService:
                 capture_ms=int((time.perf_counter() - started) * 1000),
             )
 
+        warnings = list(capture.warnings or [])
+        degraded_dom = not (capture.dom or {}) or any(
+            "DOM EXTRACTION FAILED" in str(w).upper()
+            or "HTML CAPTURE FAILED" in str(w).upper()
+            for w in warnings
+        )
+        if degraded_dom:
+            cap_status = "TIMEOUT" if any("TIMEOUT" in str(w).upper() for w in warnings) else "UNREACHABLE"
+            return self._failed_capture_result(
+                case_id=case_id,
+                scanned_at=scanned_at,
+                input_url=sanitized_input_url,
+                source=source,
+                capture_status=cap_status,
+                reason="; ".join(warnings) or "Degraded capture with empty DOM",
+                capture_ms=int((time.perf_counter() - started) * 1000),
+            )
+
         self.store.save_screenshot(case_id, capture.screenshot_png)
         self.store.save_html(case_id, capture.html)
 
-        # Step 4: AI Core (Tier 1 + preliminary Tier 3 DOM extraction; Tier 2 stubbed for N2.1)
+        # Step 4: AI Core (Tier 1 + Tier 2 SigLIP 2 + Tier 3 Intention)
         raw_final_url = capture.final_url or normalized_url
         final_url = sanitize_url(raw_final_url)
+        final_host = (urlsplit(final_url).hostname or guard_result.host or "").lower()
+
         tier1_raw = self.tier1.analyze(
-            host=guard_result.host,
+            host=final_host or guard_result.host,
             url=final_url,
             dom=capture.dom,
             tls=capture.tls,
         )
+
+        if self.settings.visual_enabled and (self.visual_matcher.ready or self.visual_matcher.can_retry()):
+            try:
+                tier2_raw = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        self.visual_matcher.match,
+                        capture.screenshot_png,
+                        capture.dom,
+                        final_host or guard_result.host,
+                    ),
+                    timeout=5.0,
+                )
+            except Exception:  # noqa: BLE001 - vision failure/timeout must never fail a scan
+                tier2_raw = {"available": False, "score": 0, "brand_match": None, "duration_ms": 0}
+        else:
+            tier2_raw = {"available": False, "score": 0, "brand_match": None, "duration_ms": 0}
+
+        tier3_raw = self.intention.analyze(
+            host=final_host or guard_result.host,
+            dom=capture.dom,
+            url=final_url,
+            tls=capture.tls,
+            tier1=tier1_raw,
+            tier2=tier2_raw,
+        )
+
         layer1 = _map_layer1(tier1_raw)
-        layer2 = {
-            "detected_brand": None,
-            "visual_similarity": 0.0,
-            "brand_domain_mismatch": False,
-            "matched_reference": None,
-            "logo_bbox": None,
-            "visual_latency_ms": 0,
-        }
-        final_host = (urlsplit(final_url).hostname or guard_result.host or "").lower()
+        layer2 = _map_layer2(tier2_raw, allowlisted=layer1["is_allowlisted"])
         layer3 = _extract_preliminary_layer3(
             capture.dom,
             host=final_host,
             tier1=tier1_raw,
+            tier3_raw=tier3_raw,
         )
         signals = {
             "layer1_lexical": layer1,
@@ -350,23 +392,69 @@ class ScanService:
             "layer3_intention": layer3,
         }
 
-        # Step 5: Decision Layer
-        decision = build_decision(tier1_raw, layer3)
+        # Step 5: 3-Tier Decision Layer
+        decision = build_contract_decision(tier1_raw, tier2_raw, tier3_raw)
 
-        # Step 6: Canonical SHA-256 & Grounded Summary
+        # Step 6: Canonical SHA-256 & Grounded Summary (Gemini + template fallback)
         sha256_hash = compute_canonical_sha256(
             final_url=final_url,
             scanned_at=scanned_at,
             screenshot_sha256=capture.screenshot_sha256,
             signals=signals,
         )
-        evidence_summary = _build_template_summary(
-            input_url=sanitized_input_url,
-            decision=decision,
-            layer1=layer1,
-            layer3=layer3,
-            sha256_hash=sha256_hash,
-        )
+        page_text = str((capture.dom or {}).get("text_excerpt") or "")
+        injection_detected = bool(_INJECTION_RE.search(page_text))
+
+        summary_input = {
+            "url": sanitized_input_url,
+            "final_url": final_url,
+            "verdict": {
+                "label": "IMPOSTOR" if decision["verdict"] == "IMPOSTOR_SUSPECTED" else ("ABSTAIN" if decision["verdict"] == "ABSTAIN_NEEDS_REVIEW" else "BENIGN"),
+                "risk_score": decision["risk_score"],
+                "confidence": decision["confidence"],
+                "policy": decision["triggered_rules"][0] if decision["triggered_rules"] else "",
+                "tier_scores": {
+                    "tier1": tier1_raw.get("score", 0),
+                    "tier2": tier2_raw.get("score", 0),
+                    "tier3": tier3_raw.get("score", 0),
+                },
+                "brand_match": tier2_raw.get("brand_match") or tier1_raw.get("brand_match"),
+            },
+            "tier1": tier1_raw,
+            "tier2": tier2_raw,
+            "tier3": tier3_raw,
+            "dom": capture.dom,
+        }
+        summary_out = await self.summary_gen.summarize(summary_input)
+
+        bullets = [
+            f"Tầng 1 (Lexical): điểm {layer1['baseline_score']}, từ khóa: {', '.join(layer1['suspicious_keywords']) or 'không có'}.",
+            (
+                f"Tầng 2 (Visual): khớp logo {layer2['detected_brand']} ({layer2['visual_similarity']})."
+                if layer2["detected_brand"]
+                else "Tầng 2 (Visual): chưa phát hiện logo thương hiệu vượt ngưỡng."
+            ),
+            (
+                f"Tầng 3 (Intention): phát hiện form nhạy cảm ({', '.join(layer3['sensitive_fields']) or 'credential'})."
+                if layer3["has_credential_form"]
+                else "Tầng 3 (Intention): chưa phát hiện biểu mẫu thu thập OTP/PIN/CCCD."
+            ),
+        ]
+        if injection_detected:
+            bullets.append("Phát hiện chuỗi chỉ thị nghi ngờ Prompt Injection trong HTML — đã vô hiệu hóa.")
+
+        action_map = {
+            "IMPOSTOR_SUSPECTED": "Chuyển chuyên viên SecOps xác nhận cảnh báo sớm và lập hồ sơ yêu cầu chặn tên miền.",
+            "ABSTAIN_NEEDS_REVIEW": "Chuyển hàng đợi SecOps xác minh thủ công trước khi ra quyết định.",
+            "BENIGN": "Không cần gỡ trang; đánh dấu Không phải mạo danh (MARKED_BENIGN) nếu cần xác nhận.",
+        }
+        evidence_summary = {
+            "summary_vi": summary_out["text"],
+            "evidence_bullets": bullets,
+            "recommended_action": action_map[decision["verdict"]],
+            "sha256_hash": sha256_hash,
+            "prompt_injection_detected": injection_detected,
+        }
 
         raw_chain = capture.redirect_chain or []
         redirect_chain = [

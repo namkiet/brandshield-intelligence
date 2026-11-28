@@ -56,9 +56,11 @@
       el.tagName === "INPUT" ? (el.type || "text").toLowerCase() : el.tagName.toLowerCase();
     return {
       type,
+      id: (el.id || "").slice(0, 80),
       name: (el.name || "").slice(0, 80),
       placeholder: (el.placeholder || "").slice(0, 120),
       autocomplete: (el.autocomplete || "").slice(0, 80),
+      aria_label: (el.getAttribute("aria-label") || "").slice(0, 80),
       required: !!el.required,
       in_form: !!el.form,
       ...box(el)
@@ -155,6 +157,7 @@
       buttons: buttons.length,
       password_fields: passwordFields,
       otp_like_fields: otpLike,
+      iframes: document.querySelectorAll("iframe").length,
       links: document.links ? document.links.length : 0
     },
     images,

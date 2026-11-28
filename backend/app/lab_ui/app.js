@@ -103,6 +103,8 @@
       ["Allowlisted", l1.is_allowlisted],
       ["Matched Brand", l1.matched_brand_lexical],
       ["Typosquat Sim", l1.typosquat_similarity],
+      ["Homograph", l1.homograph_detected],
+      ["Suspicious TLD", l1.suspicious_tld],
       ["Baseline Score", l1.baseline_score],
       ["Keywords", (l1.suspicious_keywords || []).join(", ") || "—"],
     ]);
@@ -112,6 +114,7 @@
       ["Detected Brand", l2.detected_brand],
       ["Visual Similarity", l2.visual_similarity],
       ["Domain Mismatch", l2.brand_domain_mismatch],
+      ["Reference", l2.matched_reference],
       ["Latency", `${l2.visual_latency_ms} ms`],
     ]);
 
@@ -119,7 +122,10 @@
     renderKV($("tier3-info"), [
       ["Has Credential Form", l3.has_credential_form],
       ["Sensitive Fields", (l3.sensitive_fields || []).join(", ") || "—"],
+      ["External Action", l3.external_form_action],
+      ["Urgency Cues", (l3.urgency_cues || []).join(", ") || "—"],
       ["Intention Score", l3.intention_score],
+      ["Prompt Injection", data.evidence_summary.prompt_injection_detected],
     ]);
 
     $("review-current").textContent = data.review.status;
@@ -151,7 +157,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           url,
-          source: "QUICK_CHECK",
+          source: $("source-select") ? $("source-select").value : "QUICK_CHECK",
           force_rescan: $("force-rescan").checked,
         }),
       });

@@ -384,7 +384,22 @@ class Tier1Analyzer:
                     )
                 )
 
-            signals.extend(self._text_signals(keyword_hits, title_norm, text_norm, path_norm))
+            text_signals = self._text_signals(keyword_hits, title_norm, text_norm, path_norm)
+            text_cap = self._weight("text_cap", 20)
+            path_cap = self._weight("path_cap", 12)
+            # Apply configured caps for path & text-only signals
+            capped_text: list[dict] = []
+            text_used = 0
+            for sig in text_signals:
+                pts = int(sig.get("points", 0))
+                if sig.get("code") == "BRAND_IN_PATH":
+                    pts = min(pts, path_cap)
+                if text_used + pts > text_cap:
+                    pts = max(0, text_cap - text_used)
+                text_used += pts
+                if pts > 0:
+                    capped_text.append({**sig, "points": pts})
+            signals.extend(capped_text)
 
         score = min(self._weight("max_score", 100), sum(s["points"] for s in signals))
         allowlist_cap = self._weight("allowlist_cap", 10)
