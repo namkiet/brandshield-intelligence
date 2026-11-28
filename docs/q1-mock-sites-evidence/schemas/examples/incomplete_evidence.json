@@ -1,0 +1,141 @@
+{
+  "schema_version": "1.0.0-draft",
+  "packet_metadata": {
+    "packet_id": "660e8400-e29b-41d4-a716-446655440003",
+    "packet_version": "1.0",
+    "packet_generated_at": "2026-11-28T10:30:00Z",
+    "packet_mode": "SINGLE_URL",
+    "target_recipient_type": "NONE",
+    "recipient_reference": null,
+    "requested_action": "HOLD_FOR_SOC_INVESTIGATION",
+    "included_case_ids": ["550e8400-e29b-41d4-a716-446655440005"],
+    "included_evidence_ids": ["EV-SYN-05-HTML"],
+    "packet_status": "ADDITIONAL_EVIDENCE_REQUIRED",
+    "submission_status": "NOT_SENT",
+    "packet_checksum": null
+  },
+  "case_identity": {
+    "case_id": "550e8400-e29b-41d4-a716-446655440005",
+    "alert_id": "550e8400-e29b-41d4-a716-446655440105",
+    "scan_id": "550e8400-e29b-41d4-a716-446655440205",
+    "source_type": "SYNTHETIC_FIXTURE",
+    "source_reference": "MS05 (/demo/ms05-attribution-study)",
+    "first_seen_at": "2026-11-28T10:25:00Z",
+    "last_seen_at": "2026-11-28T10:25:04Z",
+    "is_synthetic": true
+  },
+  "url_and_network": {
+    "raw_url": "https://portal-node-8472.example/step-one",
+    "normalized_url": "https://portal-node-8472.example/step-one",
+    "final_url": "https://portal-node-8472.example/step-one",
+    "hostname": "portal-node-8472.example",
+    "registered_domain": "portal-node-8472.example",
+    "hosting_category": "SYNTHETIC_TEST_DOMAIN",
+    "redirect_chain": [],
+    "http_status_code": 200,
+    "fetch_status": "AVAILABLE",
+    "fetch_error": null,
+    "observed_ip": null,
+    "dns_observations": null,
+    "tls_observations": null
+  },
+  "detection_m1": {
+    "evidence_classification": "DERIVED",
+    "url_risk_score": 0.41,
+    "routing_decision": "ESCALATE_M2",
+    "routing_reason": null,
+    "model_version": "m1-lgbm-v1.4-proto-illustrative",
+    "url_inference_latency_ms": 0.29,
+    "html_fetch_required": true,
+    "html_fetch_performed": true
+  },
+  "detection_m2": {
+    "availability": "AVAILABLE",
+    "html_fetch_timestamp": "2026-11-28T10:25:01Z",
+    "html_artifact_reference": "fixture://MS05/static_html",
+    "html_content_hash": null,
+    "page_title": "Cổng Trạng thái Trực tuyến — Phiên Mô phỏng 8472 (Trang Kiểm thử)",
+    "observed_indicator_references": ["EV-SYN-05-HTML"],
+    "m2_verdict": "DEFER_SOC",
+    "m2_risk_score": 0.54,
+    "conformal_output": { "q_low": 0.12, "q_high": 0.74 },
+    "defer_reason": "Score nằm trong vùng bất định Conformal [0.12, 0.74] và thiếu tín hiệu thương hiệu văn bản",
+    "model_version": "m2-lgbm-aci-v1.4-proto-illustrative"
+  },
+  "kit_clustering_m3": {
+    "availability": "AVAILABLE",
+    "kit_cluster_id": "KIT_BUCKET_SYN_B",
+    "simhash_64": "9f8e7d6c5b4a3210",
+    "cluster_member_count": 2,
+    "benign_template_guard_status": "CLEAR",
+    "cluster_members": [
+      {
+        "case_id": "550e8400-e29b-41d4-a716-446655440004",
+        "url": "https://finfl0w-secure-login.example/auth-step",
+        "member_verdict": "AUTO_PHISH",
+        "member_verification_status": "CONFIRMED_PHISH",
+        "eligible_for_takedown": false
+      },
+      {
+        "case_id": "550e8400-e29b-41d4-a716-446655440005",
+        "url": "https://portal-node-8472.example/step-one",
+        "member_verdict": "DEFER_SOC",
+        "member_verification_status": "NEEDS_MORE_EVIDENCE",
+        "eligible_for_takedown": false
+      }
+    ]
+  },
+  "brand_attribution_m4a": {
+    "target_brand": "UNKNOWN",
+    "candidate_brands": [],
+    "brand_confidence_score": 0.0,
+    "brand_dictionary_version": "1.0.0-synthetic",
+    "brand_signal_source": [],
+    "matched_evidence_references": [],
+    "attribution_status": "UNATTRIBUTED",
+    "verified_brand": null
+  },
+  "rdap_infrastructure": {
+    "rdap_lookup_status": "NOT_APPLICABLE",
+    "rdap_lookup_timestamp": null,
+    "registrar_name": null,
+    "registration_date": null,
+    "abuse_contact_reference": null,
+    "asn": null,
+    "network_provider": null
+  },
+  "evidence_integrity": {
+    "artifacts": [
+      {
+        "evidence_id": "EV-SYN-05-HTML",
+        "evidence_source": "Static HTML Fixture (MS05)",
+        "evidence_classification": "OBSERVED",
+        "evidence_collected_at": "2026-11-28T10:25:01Z",
+        "artifact_reference": "fixture://MS05/static_html",
+        "artifact_hash": null,
+        "hash_algorithm": "SHA-256"
+      }
+    ],
+    "screenshot_availability": "NOT_COLLECTED",
+    "screenshot_reference": null,
+    "screenshot_hash": null
+  },
+  "technical_summary": {
+    "summary_template_version": "tpl-vi-det-1.0",
+    "summary_text_vi": "[SIMULATION] URL https://portal-node-8472.example/step-one được M2 chuyển DEFER_SOC (score 0.54 trong [0.12, 0.74]). M4A trả UNATTRIBUTED do không có tín hiệu thương hiệu văn bản (biểu tượng hình ảnh không thuộc phạm vi quan sát của M4A). Dù M3 ghi nhận trùng khung DOM KIT_BUCKET_SYN_B với MS04, hồ sơ giữ trạng thái ADDITIONAL_EVIDENCE_REQUIRED và NOT_SENT.",
+    "referenced_evidence_ids": ["EV-SYN-05-HTML"],
+    "missing_evidence_list": ["textual_brand_signal (NOT_PRESENT)", "verified_brand (PENDING)", "screenshot (NOT_COLLECTED)"]
+  },
+  "human_review": {
+    "review_status": "IN_REVIEW",
+    "analyst_decision": "NEEDS_MORE_EVIDENCE",
+    "analyst_reference": "SOC-ANALYST-DEMO-01",
+    "reviewed_at": "2026-11-28T10:28:00Z",
+    "review_reason": "Thiếu bằng chứng thương hiệu dạng văn bản; cần chuyên viên kiểm tra trực quan thủ công trong sandbox cô lập.",
+    "verified_evidence_references": ["EV-SYN-05-HTML"],
+    "approval_status": "PENDING_HUMAN_REVIEW",
+    "approved_at": null,
+    "rejection_reason": null,
+    "requested_additional_evidence": "Xác minh thương hiệu mục tiêu thủ công vì M4A không hỗ trợ nhận diện hình ảnh"
+  }
+}

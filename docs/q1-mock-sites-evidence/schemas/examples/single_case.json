@@ -1,0 +1,143 @@
+{
+  "schema_version": "1.0.0-draft",
+  "packet_metadata": {
+    "packet_id": "660e8400-e29b-41d4-a716-446655440001",
+    "packet_version": "1.0",
+    "packet_generated_at": "2026-11-28T10:10:00Z",
+    "packet_mode": "SINGLE_URL",
+    "target_recipient_type": "VNNIC",
+    "recipient_reference": "SIMULATION_RECIPIENT_PLACEHOLDER",
+    "requested_action": "REVIEW_FOR_DISABLING",
+    "included_case_ids": ["550e8400-e29b-41d4-a716-446655440001"],
+    "included_evidence_ids": ["EV-SYN-01-URL", "EV-SYN-01-HTML"],
+    "packet_status": "PENDING_REVIEW",
+    "submission_status": "SIMULATION_ONLY",
+    "packet_checksum": null
+  },
+  "case_identity": {
+    "case_id": "550e8400-e29b-41d4-a716-446655440001",
+    "alert_id": "550e8400-e29b-41d4-a716-446655440101",
+    "scan_id": "550e8400-e29b-41d4-a716-446655440201",
+    "source_type": "SYNTHETIC_FIXTURE",
+    "source_reference": "MS01 (/demo/ms01-reward-study)",
+    "first_seen_at": "2026-11-28T10:00:00Z",
+    "last_seen_at": "2026-11-28T10:00:05Z",
+    "is_synthetic": true
+  },
+  "url_and_network": {
+    "raw_url": "https://promo-finflow-reward.example/claim-2026",
+    "normalized_url": "https://promo-finflow-reward.example/claim-2026",
+    "final_url": "https://promo-finflow-reward.example/claim-2026",
+    "hostname": "promo-finflow-reward.example",
+    "registered_domain": "promo-finflow-reward.example",
+    "hosting_category": "SYNTHETIC_TEST_DOMAIN",
+    "redirect_chain": [],
+    "http_status_code": 200,
+    "fetch_status": "AVAILABLE",
+    "fetch_error": null,
+    "observed_ip": null,
+    "dns_observations": null,
+    "tls_observations": null
+  },
+  "detection_m1": {
+    "evidence_classification": "DERIVED",
+    "url_risk_score": 0.82,
+    "routing_decision": "ESCALATE_M2",
+    "routing_reason": null,
+    "model_version": "m1-lgbm-v1.4-proto-illustrative",
+    "url_inference_latency_ms": 0.35,
+    "html_fetch_required": true,
+    "html_fetch_performed": true
+  },
+  "detection_m2": {
+    "availability": "AVAILABLE",
+    "html_fetch_timestamp": "2026-11-28T10:00:01Z",
+    "html_artifact_reference": "fixture://MS01/static_html",
+    "html_content_hash": null,
+    "page_title": "FinFlow Pay — Thông tin Chương trình Ưu đãi Mô phỏng 2026 (Trang Kiểm thử)",
+    "observed_indicator_references": ["EV-SYN-01-URL", "EV-SYN-01-HTML"],
+    "m2_verdict": "AUTO_PHISH",
+    "m2_risk_score": 0.89,
+    "conformal_output": { "q_low": 0.12, "q_high": 0.74 },
+    "defer_reason": null,
+    "model_version": "m2-lgbm-aci-v1.4-proto-illustrative"
+  },
+  "kit_clustering_m3": {
+    "availability": "AVAILABLE",
+    "kit_cluster_id": "KIT_BUCKET_SYN_A",
+    "simhash_64": "a1b2c3d4e5f60708",
+    "cluster_member_count": 1,
+    "benign_template_guard_status": "CLEAR",
+    "cluster_members": [
+      {
+        "case_id": "550e8400-e29b-41d4-a716-446655440001",
+        "url": "https://promo-finflow-reward.example/claim-2026",
+        "member_verdict": "AUTO_PHISH",
+        "member_verification_status": "CONFIRMED_PHISH",
+        "eligible_for_takedown": false
+      }
+    ]
+  },
+  "brand_attribution_m4a": {
+    "target_brand": "SYN_BRAND_FINFLOW",
+    "candidate_brands": ["SYN_BRAND_FINFLOW"],
+    "brand_confidence_score": 0.91,
+    "brand_dictionary_version": "1.0.0-synthetic",
+    "brand_signal_source": ["url", "title", "html_body"],
+    "matched_evidence_references": ["EV-SYN-01-URL", "EV-SYN-01-HTML"],
+    "attribution_status": "ATTRIBUTED",
+    "verified_brand": "SYN_BRAND_FINFLOW"
+  },
+  "rdap_infrastructure": {
+    "rdap_lookup_status": "NOT_APPLICABLE",
+    "rdap_lookup_timestamp": null,
+    "registrar_name": null,
+    "registration_date": null,
+    "abuse_contact_reference": null,
+    "asn": null,
+    "network_provider": null
+  },
+  "evidence_integrity": {
+    "artifacts": [
+      {
+        "evidence_id": "EV-SYN-01-URL",
+        "evidence_source": "Synthetic Fixture Input (MS01)",
+        "evidence_classification": "OBSERVED",
+        "evidence_collected_at": "2026-11-28T10:00:00Z",
+        "artifact_reference": "fixture://MS01/url",
+        "artifact_hash": null,
+        "hash_algorithm": "SHA-256"
+      },
+      {
+        "evidence_id": "EV-SYN-01-HTML",
+        "evidence_source": "Static HTML Fixture (MS01 — NOT_BUILT yet, hash null)",
+        "evidence_classification": "OBSERVED",
+        "evidence_collected_at": "2026-11-28T10:00:01Z",
+        "artifact_reference": "fixture://MS01/static_html",
+        "artifact_hash": null,
+        "hash_algorithm": "SHA-256"
+      }
+    ],
+    "screenshot_availability": "NOT_COLLECTED",
+    "screenshot_reference": null,
+    "screenshot_hash": null
+  },
+  "technical_summary": {
+    "summary_template_version": "tpl-vi-det-1.0",
+    "summary_text_vi": "[SIMULATION] URL https://promo-finflow-reward.example/claim-2026 (EV-SYN-01-URL) được M1 chuyển sang M2; HTML tĩnh (EV-SYN-01-HTML) tham chiếu thương hiệu hư cấu FinFlow Pay ngoài danh sách chính chủ. Dữ liệu RDAP/Screenshot không áp dụng/chưa thu thập. Trạng thái: SIMULATION_ONLY.",
+    "referenced_evidence_ids": ["EV-SYN-01-URL", "EV-SYN-01-HTML"],
+    "missing_evidence_list": ["rdap_infrastructure (NOT_APPLICABLE)", "screenshot (NOT_COLLECTED)", "html_content_hash (FIXTURE_NOT_BUILT)"]
+  },
+  "human_review": {
+    "review_status": "COMPLETED",
+    "analyst_decision": "CONFIRMED_PHISH",
+    "analyst_reference": "SOC-ANALYST-DEMO-01",
+    "reviewed_at": "2026-11-28T10:05:00Z",
+    "review_reason": "Xác nhận kịch bản mô phỏng đơn lẻ MS01; khóa gửi thật vì is_synthetic=true.",
+    "verified_evidence_references": ["EV-SYN-01-URL", "EV-SYN-01-HTML"],
+    "approval_status": "PENDING_HUMAN_REVIEW",
+    "approved_at": null,
+    "rejection_reason": null,
+    "requested_additional_evidence": null
+  }
+}
