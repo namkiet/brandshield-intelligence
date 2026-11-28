@@ -227,6 +227,8 @@ class SandboxCapture:
     partial: bool
     settle: dict
     timings: dict[str, float] = field(default_factory=dict)
+    dialogs: list[dict] = field(default_factory=list)
+    opened_pages: list[dict] = field(default_factory=list)
 
 
 class BrowserManager:
@@ -365,6 +367,9 @@ class BrowserManager:
         route_error_count = 0
         page_errors: list[str] = []
         doc_responses: list[dict] = []
+        dialogs: list[dict] = []
+        opened_pages: list[dict] = []
+        popup_tasks: list[asyncio.Task] = []
         dns_cache: dict[str, tuple[str, ...]] = {}
         dns_lock = asyncio.Lock()
         request_count = 0
@@ -451,6 +456,43 @@ class BrowserManager:
             await context.route("**/*", handle_route)
             page = await context.new_page()
             page.set_default_timeout(self.settings.nav_timeout_ms)
+
+            async def _capture_popup(new_page) -> None:  # type: ignore[no-untyped-def]
+                try:
+                    await new_page.wait_for_load_state("domcontentloaded", timeout=1500)
+                except Exception:  # noqa: BLE001
+                    pass
+                try:
+                    url = str(new_page.url or "")
+                    title = ""
+                    try:
+                        title = str(await new_page.title() or "")[:200]
+                    except Exception:  # noqa: BLE001
+                        pass
+                    if len(opened_pages) < 5 and url:
+                        opened_pages.append({"url": url[:500], "title": title})
+                finally:
+                    try:
+                        await new_page.close()
+                    except PlaywrightError:
+                        pass
+
+            def on_new_page(new_page) -> None:  # type: ignore[no-untyped-def]
+                if new_page != page and len(popup_tasks) < 5:
+                    popup_tasks.append(asyncio.create_task(_capture_popup(new_page)))
+
+            def on_dialog(dialog) -> None:  # type: ignore[no-untyped-def]
+                if len(dialogs) < 5:
+                    dialogs.append(
+                        {
+                            "type": str(dialog.type or "alert"),
+                            "message": str(dialog.message or "")[:300],
+                        }
+                    )
+                asyncio.create_task(dialog.dismiss())
+
+            context.on("page", on_new_page)
+            page.on("dialog", on_dialog)
 
             def on_response(response) -> None:  # type: ignore[no-untyped-def]
                 try:
@@ -686,6 +728,9 @@ class BrowserManager:
             html_sha256 = hashlib.sha256(html.encode("utf-8")).hexdigest()
             timings["sandbox_ms"] = round((time.perf_counter() - started) * 1000, 1)
 
+            if popup_tasks:
+                await asyncio.gather(*popup_tasks, return_exceptions=True)
+
             return SandboxCapture(
                 requested_url=target.normalized_url,
                 final_url=final_url,
@@ -704,6 +749,8 @@ class BrowserManager:
                 partial=bool(nav_error),
                 settle=settle,
                 timings=timings,
+                dialogs=dialogs,
+                opened_pages=opened_pages,
             )
         finally:
             if tls_task is not None and not tls_task.done():

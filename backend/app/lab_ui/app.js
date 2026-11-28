@@ -124,6 +124,9 @@
       ["Sensitive Fields", (l3.sensitive_fields || []).join(", ") || "—"],
       ["External Action", l3.external_form_action],
       ["Urgency Cues", (l3.urgency_cues || []).join(", ") || "—"],
+      ["Modal / Popup", `${l3.has_modal} (form: ${l3.modal_credential_form})`],
+      ["QR Codes", (data.capture.qr_codes || []).map((q) => `${q.type}: ${q.text}`).join("; ") || "—"],
+      ["JS Dialogs / Tabs", `${(data.capture.dialogs || []).length} dialogs / ${(data.capture.opened_pages || []).length} tabs`],
       ["Intention Score", l3.intention_score],
       ["Prompt Injection", data.evidence_summary.prompt_injection_detected],
     ]);
@@ -143,6 +146,9 @@
       dl.classList.remove("hidden");
       drawBbox(bboxLayer, l2.logo_bbox, "logo");
       drawBbox(bboxLayer, l3.form_bbox, "form");
+      (data.capture.qr_codes || []).forEach((q) => {
+        if (q.bbox) drawBbox(bboxLayer, q.bbox, "qr");
+      });
     } else {
       img.removeAttribute("src");
       dl.classList.add("hidden");

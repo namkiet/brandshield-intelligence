@@ -220,6 +220,7 @@ pre {
   background: rgba(239, 68, 68, 0.12);
 }
 .bbox.form { border-color: var(--warn); background: rgba(245, 158, 11, 0.12); }
+.bbox.qr { border-color: #22d3ee; border-style: dashed; background: rgba(34, 211, 238, 0.10); }
 .bbox-label {
   position: absolute;
   left: 0;
@@ -232,6 +233,7 @@ pre {
   white-space: nowrap;
 }
 .bbox.form .bbox-label { background: var(--warn); color: #111; }
+.bbox.qr .bbox-label { background: #22d3ee; color: #0b1020; }
 
 .cases-list { display: flex; flex-direction: column; gap: 8px; }
 .case-row {

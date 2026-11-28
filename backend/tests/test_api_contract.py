@@ -171,3 +171,20 @@ def test_layer1_layer3_and_decision_thresholds():
     assert _map_layer1(t1.analyze(host="xn--bcher-kva.de", url="https://xn--bcher-kva.de/", dom={}, tls={}))["homograph_detected"] is False
     assert _map_layer1(t1.analyze(host="momo-login.xyz", url="https://momo-login.xyz/", dom={}, tls={}))["suspicious_tld"] is True
     assert t1.analyze(host="vibrant.com", url="https://vibrant.com/", dom={}, tls={})["brand_match"] is None
+
+    # P0 Modal + QR decoding
+    modal_l3 = _extract_preliminary_layer3(
+        {
+            "forms": [],
+            "modals": [{"bbox": [0.25, 0.2, 0.5, 0.5], "inputs": [{"type": "text", "name": "otp"}]}],
+            "inputs": [{"type": "text", "name": "otp"}],
+        },
+        qr_codes=[{"text": "https://evil-qr.example/login?phone=0901234567", "type": "url", "bbox": None}],
+    )
+    assert modal_l3["has_modal"] is True and modal_l3["modal_credential_form"] is True
+    assert modal_l3["form_bbox"]["x"] == 0.25
+    assert modal_l3["qr_present"] is True and "0901234567" not in modal_l3["qr_urls"][0]
+
+    from app.services.qr_decoder import _classify_qr_text
+    assert _classify_qr_text("https://momo.vn") == "url"
+    assert _classify_qr_text("00020101021238570010A000000727") == "vietqr"

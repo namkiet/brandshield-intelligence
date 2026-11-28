@@ -63,10 +63,28 @@ def test_template_summary_is_grounded_and_mentions_label() -> None:
 
 
 def test_template_summary_for_benign() -> None:
-    settings = replace(load_settings(), gemini_api_key="")
+    settings = replace(load_settings(), gemini_api_key="", gemini_api_keys=())
     result = make_result(label="BENIGN")
     result["verdict"]["risk_score"] = 8
     summary = asyncio.run(SummaryGenerator(settings).summarize(result))
 
     assert summary["provider"] == "template"
     assert "Chưa phát hiện dấu hiệu giả mạo thương hiệu" in summary["text"]
+
+
+def test_gemini_key_rotation_falls_back_to_second_key(monkeypatch) -> None:
+    settings = replace(load_settings(), gemini_api_key="k1", gemini_api_keys=("k1", "k2"))
+    gen = SummaryGenerator(settings)
+    called_keys: list[str] = []
+
+    async def fake_gemini(facts: dict, *, api_key: str | None = None, timeout: float | None = None) -> str:
+        called_keys.append(str(api_key))
+        if api_key == "k1":
+            raise RuntimeError("429 Too Many Requests")
+        return "Trang giả mạo MoMo qua tên miền lạ."
+
+    monkeypatch.setattr(gen, "_gemini", fake_gemini)
+    summary = asyncio.run(gen.summarize(make_result()))
+    assert summary["provider"] == "gemini"
+    assert called_keys == ["k1", "k2"]
+    assert "k1" in gen._cooldown_until

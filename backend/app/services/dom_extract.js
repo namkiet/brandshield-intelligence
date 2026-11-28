@@ -135,6 +135,43 @@
     (el) => (el.type || "").toLowerCase() === "password"
   ).length;
 
+  const modalSelector =
+    '[role="dialog"], [aria-modal="true"], dialog[open], [class*="modal"], [class*="popup"], [class*="overlay"], [id*="modal"], [id*="popup"]';
+  const modalCandidates = Array.from(document.querySelectorAll(modalSelector)).filter((el) => {
+    if (!visible(el)) return false;
+    const rect = el.getBoundingClientRect();
+    return rect.width >= 160 && rect.height >= 90;
+  });
+  const topModals = [];
+  for (const el of modalCandidates) {
+    if (topModals.some((parent) => parent.contains(el))) continue;
+    topModals.push(el);
+    if (topModals.length >= 5) break;
+  }
+  const modals = topModals.map((el) => {
+    const mInputs = Array.from(el.querySelectorAll("input, select, textarea"))
+      .filter(visible)
+      .slice(0, 20)
+      .map(inputInfo);
+    const mButtons = Array.from(el.querySelectorAll("button, input[type=submit], a[role=button]"))
+      .filter(visible)
+      .slice(0, 10)
+      .map((b) => textOf(b, 80) || (b.value || "").slice(0, 80))
+      .filter(Boolean);
+    const mLinks = Array.from(el.querySelectorAll("a[href]"))
+      .filter(visible)
+      .slice(0, 10)
+      .map((a) => abs(a.getAttribute("href") || a.href))
+      .filter(Boolean);
+    return {
+      text: textOf(el, 400),
+      ...box(el),
+      inputs: mInputs,
+      buttons: mButtons,
+      links: mLinks,
+    };
+  });
+
   const bodyText = (document.body ? document.body.innerText || "" : "")
     .replace(/\r/g, "")
     .slice(0, 12000);
@@ -162,6 +199,7 @@
     },
     images,
     forms,
+    modals,
     inputs: visibleInputs.slice(0, 80).map(inputInfo),
     buttons,
     headings,

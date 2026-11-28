@@ -22,6 +22,7 @@ from .intention import (
     IntentionAnalyzer,
     _field_blob,
 )
+from .qr_decoder import decode_qr_codes
 from .sandbox import BrowserManager, SandboxError
 from .summary import SummaryGenerator
 from .url_guard import GuardError, UrlGuard, sanitize_url
@@ -100,13 +101,16 @@ def _extract_preliminary_layer3(
     host: str = "",
     tier1: dict | None = None,
     tier3_raw: dict | None = None,
+    qr_codes: list[dict] | None = None,
 ) -> dict:
-    """Build contract Layer3Intention from DOM + IntentionAnalyzer."""
+    """Build contract Layer3Intention from DOM, modals, QR codes & IntentionAnalyzer."""
     forms = dom.get("forms") or []
+    modals = dom.get("modals") or []
     flat_inputs = dom.get("inputs") or []
     sensitive_fields: list[str] = []
     form_bbox = None
     external_form_action = False
+    modal_credential_form = False
 
     best_form = None
     best_fields: list[str] = []
@@ -130,6 +134,18 @@ def _extract_preliminary_layer3(
             best_rank = rank
             best_form = form
             best_fields = f_fields
+
+    for modal in modals:
+        m_inputs = modal.get("inputs") or []
+        m_fields = _classify_inputs(m_inputs)
+        for f in m_fields:
+            if f not in sensitive_fields:
+                sensitive_fields.append(f)
+        if set(m_fields) & _CREDENTIAL_TYPES:
+            modal_credential_form = True
+            if best_form is None and modal.get("bbox") is not None:
+                best_form = modal
+                best_fields = m_fields
 
     if not sensitive_fields and flat_inputs:
         sensitive_fields = _classify_inputs(flat_inputs)
@@ -175,6 +191,9 @@ def _extract_preliminary_layer3(
     if tier1:
         urgency_cues = list((tier1.get("keyword_hits") or {}).get("urgency") or [])
 
+    qrs = qr_codes or []
+    qr_urls = [sanitize_url(q["text"]) for q in qrs if q.get("type") == "url" and q.get("text")]
+
     return {
         "has_credential_form": has_credential_form,
         "sensitive_fields": sensitive_fields,
@@ -182,6 +201,10 @@ def _extract_preliminary_layer3(
         "urgency_cues": urgency_cues[:8],
         "intention_score": round(float(intention_prob), 3),
         "form_bbox": form_bbox,
+        "has_modal": bool(modals),
+        "modal_credential_form": modal_credential_form,
+        "qr_present": bool(qrs),
+        "qr_urls": qr_urls[:5],
     }
 
 
@@ -378,6 +401,16 @@ class ScanService:
             tier2=tier2_raw,
         )
 
+        qr_codes = decode_qr_codes(capture.screenshot_png)
+        for q in qr_codes:
+            if q.get("type") == "url" and q.get("text"):
+                q["text"] = sanitize_url(q["text"])
+        dialogs = list(getattr(capture, "dialogs", None) or [])
+        opened_pages = [
+            {**p, "url": sanitize_url(p.get("url", ""))}
+            for p in (getattr(capture, "opened_pages", None) or [])
+        ]
+
         layer1 = _map_layer1(tier1_raw)
         layer2 = _map_layer2(tier2_raw, allowlisted=layer1["is_allowlisted"])
         layer3 = _extract_preliminary_layer3(
@@ -385,6 +418,7 @@ class ScanService:
             host=final_host,
             tier1=tier1_raw,
             tier3_raw=tier3_raw,
+            qr_codes=qr_codes,
         )
         signals = {
             "layer1_lexical": layer1,
@@ -442,6 +476,19 @@ class ScanService:
         ]
         if injection_detected:
             bullets.append("Phát hiện chuỗi chỉ thị nghi ngờ Prompt Injection trong HTML — đã vô hiệu hóa.")
+        if layer3.get("has_modal"):
+            bullets.append(
+                "Phát hiện hộp thoại/modal nổi trên trang"
+                + (" có chứa biểu mẫu nhạy cảm." if layer3.get("modal_credential_form") else ".")
+            )
+        if qr_codes:
+            bullets.append(
+                f"Giải mã được {len(qr_codes)} mã QR trên ảnh chụp (đích: {', '.join(q['text'][:80] for q in qr_codes)})."
+            )
+        if dialogs:
+            bullets.append(f"Ghi nhận {len(dialogs)} hộp thoại trình duyệt (alert/confirm) tự bật.")
+        if opened_pages:
+            bullets.append(f"Ghi nhận {len(opened_pages)} tab/cửa sổ mới tự mở ({opened_pages[0]['url']}).")
 
         action_map = {
             "IMPOSTOR_SUSPECTED": "Chuyển chuyên viên SecOps xác nhận cảnh báo sớm và lập hồ sơ yêu cầu chặn tên miền.",
@@ -488,6 +535,9 @@ class ScanService:
                 "screenshot_url": f"/api/v1/artifacts/{case_id}/screenshot",
                 "official_reference_url": None,
                 "capture_ms": int(capture.timings.get("sandbox_ms", 0)),
+                "dialogs": dialogs,
+                "opened_pages": opened_pages,
+                "qr_codes": qr_codes,
             },
             "signals": signals,
             "decision": decision,

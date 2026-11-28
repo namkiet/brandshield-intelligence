@@ -60,6 +60,7 @@ class Settings:
     supabase_service_role_key: str | None
     supabase_storage_bucket: str
     gemini_api_key: str | None
+    gemini_api_keys: tuple[str, ...]
     gemini_model: str
     summary_timeout_s: int
     visual_enabled: bool
@@ -117,6 +118,15 @@ def load_settings() -> Settings:
             "SUPABASE_STORAGE_BUCKET", "scan-screenshots"
         ),
         gemini_api_key=os.getenv("GEMINI_API_KEY") or None,
+        gemini_api_keys=tuple(
+            dict.fromkeys(
+                k.strip()
+                for k in (
+                    (os.getenv("GEMINI_API_KEYS", "") + "," + os.getenv("GEMINI_API_KEY", "")).split(",")
+                )
+                if k.strip()
+            )
+        ),
         gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
         summary_timeout_s=_env_int("BRANDSHIELD_SUMMARY_TIMEOUT_S", 8),
         visual_enabled=_env_bool("BRANDSHIELD_VISUAL_ENABLED", True),

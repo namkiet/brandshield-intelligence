@@ -34,15 +34,30 @@ class SummaryGenerator:
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
-        self.api_key = settings.gemini_api_key
+        keys = list(getattr(settings, "gemini_api_keys", ()) or ())
+        if not keys and settings.gemini_api_key:
+            keys = [settings.gemini_api_key]
+        self.api_keys = keys
+        self.api_key = keys[0] if keys else None
         self.model = settings.gemini_model
+        self._cooldown_until: dict[str, float] = {}
 
     async def summarize(self, result: dict) -> dict:
         started = time.perf_counter()
         facts = self._facts(result)
-        if self.api_key:
+        now = time.monotonic()
+        active_keys = [
+            k for k in self.api_keys if self._cooldown_until.get(k, 0.0) <= now
+        ]
+        last_error: str | None = None
+        deadline = now + float(self.settings.summary_timeout_s)
+
+        for key in active_keys:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.5:
+                break
             try:
-                text = await self._gemini(facts)
+                text = await self._gemini(facts, api_key=key, timeout=remaining)
                 if text:
                     return self._payload(
                         text=text,
@@ -50,21 +65,17 @@ class SummaryGenerator:
                         facts=facts,
                         started=started,
                     )
-            except Exception as exc:  # noqa: BLE001 - template is the safety net
-                logger.warning("Gemini summary failed, using template: %s", type(exc).__name__)
-                fallback_reason = type(exc).__name__
-                return self._payload(
-                    text=self._template(facts),
-                    provider="template",
-                    facts=facts,
-                    started=started,
-                    fallback_reason=fallback_reason,
-                )
+            except Exception as exc:  # noqa: BLE001 - rotate to next key or template
+                last_error = type(exc).__name__
+                self._cooldown_until[key] = time.monotonic() + 60.0
+                logger.warning("Gemini key failed (%s), rotating/falling back", last_error)
+
         return self._payload(
             text=self._template(facts),
             provider="template",
             facts=facts,
             started=started,
+            fallback_reason=last_error,
         )
 
     def _facts(self, result: dict) -> dict:
@@ -104,7 +115,10 @@ class SummaryGenerator:
             "page_text": _short(dom.get("text_excerpt"), _MAX_PAGE_TEXT),
         }
 
-    async def _gemini(self, facts: dict) -> str:
+    async def _gemini(self, facts: dict, *, api_key: str | None = None, timeout: float | None = None) -> str:
+        key = api_key or self.api_key
+        if not key:
+            raise RuntimeError("No Gemini API key configured")
         body = {
             "systemInstruction": {"parts": [{"text": _SYSTEM_PROMPT}]},
             "contents": [
@@ -131,13 +145,14 @@ class SummaryGenerator:
             },
         }
         url = _GEMINI_ENDPOINT.format(model=self.model)
-        async with httpx.AsyncClient(timeout=self.settings.summary_timeout_s) as client:
+        req_timeout = timeout if timeout is not None else self.settings.summary_timeout_s
+        async with httpx.AsyncClient(timeout=req_timeout) as client:
             response = await client.post(
                 url,
                 json=body,
                 headers={
                     "Content-Type": "application/json",
-                    "x-goog-api-key": self.api_key,
+                    "x-goog-api-key": key,
                 },
             )
             response.raise_for_status()
