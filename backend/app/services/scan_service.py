@@ -13,7 +13,7 @@ from ..storage import CaseStore
 from .baseline import Tier1Analyzer
 from .decision import build_decision, map_verdict
 from .sandbox import BrowserManager, SandboxError
-from .url_guard import GuardError, UrlGuard
+from .url_guard import GuardError, UrlGuard, sanitize_url
 
 VN_TZ = timezone(timedelta(hours=7))
 
@@ -228,9 +228,9 @@ def _build_template_summary(
         action = "Chuyển hàng đợi SecOps xác minh thủ công trước khi ra quyết định."
     else:
         summary_vi = (
-            f"Chưa ghi nhận dấu hiệu giả mạo rõ rệt từ Tầng 1 đối với {layer1['registered_domain'] or input_url}."
+            f"Chưa phát hiện dấu hiệu giả mạo thương hiệu đối với {layer1['registered_domain'] or input_url}."
         )
-        action = "Không cần gỡ trang; đánh dấu An toàn."
+        action = "Không cần gỡ trang; đánh dấu Không phải mạo danh (MARKED_BENIGN) nếu cần xác nhận."
 
     return {
         "summary_vi": summary_vi,
@@ -284,8 +284,9 @@ class ScanService:
             raise ScanRejectedError(exc.code, exc.message, exc.detail) from exc
 
         normalized_url = guard_result.normalized_url
+        sanitized_input_url = sanitize_url(normalized_url)
         if not force_rescan:
-            cached = self.store.get_cached_case(normalized_url)
+            cached = self.store.get_cached_case(sanitized_input_url)
             if cached is not None:
                 cached["source"] = source
                 return cached
@@ -309,7 +310,7 @@ class ScanService:
             return self._failed_capture_result(
                 case_id=case_id,
                 scanned_at=scanned_at,
-                input_url=normalized_url,
+                input_url=sanitized_input_url,
                 source=source,
                 capture_status=capture_status,
                 reason=f"{exc.code}: {exc.message}",
@@ -320,7 +321,8 @@ class ScanService:
         self.store.save_html(case_id, capture.html)
 
         # Step 4: AI Core (Tier 1 + preliminary Tier 3 DOM extraction; Tier 2 stubbed for N2.1)
-        final_url = capture.final_url or normalized_url
+        raw_final_url = capture.final_url or normalized_url
+        final_url = sanitize_url(raw_final_url)
         tier1_raw = self.tier1.analyze(
             host=guard_result.host,
             url=final_url,
@@ -359,7 +361,7 @@ class ScanService:
             signals=signals,
         )
         evidence_summary = _build_template_summary(
-            input_url=normalized_url,
+            input_url=sanitized_input_url,
             decision=decision,
             layer1=layer1,
             layer3=layer3,
@@ -368,7 +370,7 @@ class ScanService:
 
         raw_chain = capture.redirect_chain or []
         redirect_chain = [
-            item["url"] if isinstance(item, dict) else str(item)
+            sanitize_url(item["url"] if isinstance(item, dict) else str(item))
             for item in raw_chain
             if (isinstance(item, dict) and item.get("url")) or isinstance(item, str)
         ] or [final_url]
@@ -386,7 +388,7 @@ class ScanService:
         result = {
             "case_id": case_id,
             "scanned_at": scanned_at,
-            "input_url": normalized_url,
+            "input_url": sanitized_input_url,
             "source": source,
             "capture": {
                 "status": "OK",

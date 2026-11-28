@@ -9,7 +9,9 @@ CaptureStatusEnum = Literal["OK", "BLOCKED_SSRF", "TIMEOUT", "UNREACHABLE"]
 ReviewStatusEnum = Literal[
     "PENDING", "CONFIRMED_IMPOSTOR", "MARKED_BENIGN", "FOLLOW_UP"
 ]
-SourceEnum = Literal["QUICK_CHECK", "CT_LOGS", "THREAT_INTEL"]
+SourceEnum = Literal[
+    "QUICK_CHECK", "CT_LOGS", "CSKH_REPORT", "QR_GATEWAY", "THREAT_INTEL"
+]
 
 
 class ScanRequest(BaseModel):

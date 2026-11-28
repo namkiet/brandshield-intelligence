@@ -14,11 +14,12 @@ blocked, including IPv4-mapped IPv6, 6to4 and NAT64 forms.
 
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import re
 import socket
 from dataclasses import dataclass
-from urllib.parse import urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import idna
 
@@ -78,6 +79,44 @@ _BLOCKED_V6 = tuple(
     )
 )
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
+
+_SENSITIVE_QUERY_KEY_RE = re.compile(
+    r"(phone|sdt|tel|mobile|otp|pin|token|auth|session|sid|code|secret|key|"
+    r"password|passwd|pwd|cccd|cmnd|id_card|card|email|account|signature|sig)",
+    re.IGNORECASE,
+)
+_VN_PHONE_VALUE_RE = re.compile(r"^(?:\+?84|0)\d{9,10}$")
+
+
+def sanitize_url(raw_url: str) -> str:
+    """Redact/hash sensitive query params and drop fragments before DB/LLM/logs."""
+    raw = str(raw_url or "").strip()
+    if not raw:
+        return ""
+    try:
+        parts = urlsplit(raw)
+    except ValueError:
+        return raw
+
+    if not parts.query:
+        return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+
+    sanitized_pairs: list[tuple[str, str]] = []
+    for key, value in parse_qsl(parts.query, keep_blank_values=True):
+        is_sensitive_key = bool(_SENSITIVE_QUERY_KEY_RE.search(key))
+        is_phone_val = bool(_VN_PHONE_VALUE_RE.fullmatch(value.strip()))
+        is_long_token = len(value) >= 24 and re.fullmatch(r"[A-Za-z0-9\-_.=+/]+", value) is not None
+        if is_sensitive_key or is_phone_val or is_long_token:
+            if value:
+                digest = hashlib.sha256(value.encode("utf-8")).hexdigest()[:8]
+                sanitized_pairs.append((key, f"redacted_{digest}"))
+            else:
+                sanitized_pairs.append((key, "REDACTED"))
+        else:
+            sanitized_pairs.append((key, value))
+
+    clean_query = urlencode(sanitized_pairs, doseq=True)
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, clean_query, ""))
 
 
 class GuardError(ValueError):

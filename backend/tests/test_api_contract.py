@@ -80,20 +80,23 @@ def test_scan_cache_tls_bbox_and_review_flow(tmp_path, monkeypatch):
         )
         monkeypatch.setattr(
             app.state.scan_service.guard, "validate_target",
-            lambda parsed: SimpleNamespace(normalized_url="https://m0mo-nhanqua.example/", host="m0mo-nhanqua.example", port=443, resolved_ips=("93.184.216.34",), target=SimpleNamespace(is_ip_literal=False)),
+            lambda parsed: SimpleNamespace(normalized_url=parsed.normalized_url, host="m0mo-nhanqua.example", port=443, resolved_ips=("93.184.216.34",), target=SimpleNamespace(is_ip_literal=False)),
         )
         capture_mock = AsyncMock(return_value=fake_capture)
         monkeypatch.setattr(app.state.scan_service.manager, "capture", capture_mock)
 
-        res = client.post("/api/v1/scan", json={"url": "https://m0mo-nhanqua.example/", "force_rescan": True})
+        res = client.post("/api/v1/scan", json={"url": "https://m0mo-nhanqua.example/?phone=0901234567&token=secret123&tab=promo", "source": "CSKH_REPORT", "force_rescan": True})
         parsed = ScanResult.model_validate(res.json())
+        assert parsed.source == "CSKH_REPORT"
+        assert "0901234567" not in parsed.input_url and "secret123" not in parsed.input_url
+        assert "tab=promo" in parsed.input_url
         assert parsed.capture.tls_valid is True and parsed.capture.tls_issuer == "DigiCert Inc"
         assert parsed.capture.redirect_chain == ["https://m0mo-nhanqua.example/"]
         assert parsed.signals.layer3_intention.form_bbox.x == 0.3
         assert parsed.signals.layer3_intention.external_form_action is True
 
-        cached = client.post("/api/v1/scan", json={"url": "https://m0mo-nhanqua.example/", "source": "CT_LOGS"})
-        assert cached.json()["case_id"] == parsed.case_id and capture_mock.call_count == 1
+        cached = client.post("/api/v1/scan", json={"url": "https://m0mo-nhanqua.example/?phone=0901234567&token=secret123&tab=promo", "source": "QR_GATEWAY"})
+        assert cached.json()["case_id"] == parsed.case_id and cached.json()["source"] == "QR_GATEWAY" and capture_mock.call_count == 1
         assert client.get("/api/v1/cases").json()["total"] == 1
         rev = client.patch(f"/api/v1/cases/{parsed.case_id}/review", json={"status": "CONFIRMED_IMPOSTOR", "analyst_note": "OK", "reviewed_by": "nam@brandshield.local"})
         assert rev.status_code == 200 and rev.json()["review"]["status"] == "CONFIRMED_IMPOSTOR"
