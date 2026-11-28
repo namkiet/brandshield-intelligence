@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://brandshield.example/schemas/evidence_pack.schema.json",
+  "title": "BrandShield Sentinel v1.4 Evidence Pack Schema (DRAFT)",
+  "description": "Draft JSON Schema for BrandShield Sentinel v1.4 (ARCH-C) Takedown Evidence Pack supporting single-URL and multi-URL Kit Cluster cases, explicit missingness, evidence provenance, and mandatory human approval gate.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "packet_metadata",
+    "case_identity",
+    "url_and_network",
+    "detection_m1",
+    "detection_m2",
+    "kit_clustering_m3",
+    "brand_attribution_m4a",
+    "rdap_infrastructure",
+    "evidence_integrity",
+    "technical_summary",
+    "human_review"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0-draft" },
+    "packet_metadata": {
+      "type": "object",
+      "required": ["packet_id", "packet_version", "packet_generated_at", "packet_mode", "target_recipient_type", "requested_action", "included_case_ids", "packet_status", "submission_status"],
+      "properties": {
+        "packet_id": { "type": "string" },
+        "packet_version": { "type": "string" },
+        "packet_generated_at": { "type": "string" },
+        "packet_mode": { "type": "string", "enum": ["SINGLE_URL", "MULTI_URL_KIT_CLUSTER"] },
+        "target_recipient_type": { "type": "string", "enum": ["VNNIC", "REGISTRAR", "HOSTING", "GOOGLE_WEB_RISK", "NONE"] },
+        "recipient_reference": { "type": ["string", "null"] },
+        "requested_action": { "type": "string" },
+        "included_case_ids": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "included_evidence_ids": { "type": "array", "items": { "type": "string" } },
+        "packet_status": { "type": "string", "enum": ["DRAFT", "PENDING_REVIEW", "ADDITIONAL_EVIDENCE_REQUIRED", "APPROVED", "REJECTED"] },
+        "submission_status": { "type": "string", "enum": ["NOT_SENT", "SIMULATION_ONLY", "SUBMITTED_EXTERNAL"] },
+        "packet_checksum": { "type": ["string", "null"] }
+      }
+    },
+    "case_identity": {
+      "type": "object",
+      "required": ["case_id", "alert_id", "scan_id", "source_type", "first_seen_at", "is_synthetic"],
+      "properties": {
+        "case_id": { "type": "string" },
+        "alert_id": { "type": "string" },
+        "scan_id": { "type": "string" },
+        "source_type": { "type": "string", "enum": ["CT_LOG", "SOC_FEED", "USER_REPORT", "SYNTHETIC_FIXTURE"] },
+        "source_reference": { "type": ["string", "null"] },
+        "first_seen_at": { "type": "string" },
+        "last_seen_at": { "type": ["string", "null"] },
+        "is_synthetic": { "type": "boolean" }
+      }
+    },
+    "url_and_network": {
+      "type": "object",
+      "required": ["raw_url", "normalized_url", "hostname", "registered_domain", "fetch_status"],
+      "properties": {
+        "raw_url": { "type": "string" },
+        "normalized_url": { "type": "string" },
+        "final_url": { "type": ["string", "null"] },
+        "hostname": { "type": "string" },
+        "registered_domain": { "type": "string" },
+        "hosting_category": { "type": ["string", "null"] },
+        "redirect_chain": { "type": ["array", "null"], "items": { "type": "string" } },
+        "http_status_code": { "type": ["integer", "null"] },
+        "fetch_status": { "type": "string", "enum": ["AVAILABLE", "NOT_PRESENT", "NOT_COLLECTED", "UNAVAILABLE", "NOT_APPLICABLE", "ERROR"] },
+        "fetch_error": { "type": ["string", "null"] },
+        "observed_ip": { "type": ["string", "null"] },
+        "dns_observations": { "type": ["object", "null"] },
+        "tls_observations": { "type": ["object", "null"] }
+      }
+    },
+    "detection_m1": {
+      "type": "object",
+      "required": ["evidence_classification", "url_risk_score", "routing_decision", "model_version", "html_fetch_required", "html_fetch_performed"],
+      "properties": {
+        "evidence_classification": { "type": "string", "const": "DERIVED" },
+        "url_risk_score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "routing_decision": { "type": "string", "enum": ["AUTO_BENIGN", "AUTO_PHISH", "ESCALATE_M2"] },
+        "routing_reason": { "type": ["string", "null"] },
+        "model_version": { "type": "string" },
+        "url_inference_latency_ms": { "type": ["number", "null"] },
+        "html_fetch_required": { "type": "boolean" },
+        "html_fetch_performed": { "type": "boolean" }
+      }
+    },
+    "detection_m2": {
+      "type": "object",
+      "required": ["availability", "m2_verdict", "m2_risk_score", "observed_indicator_references"],
+      "properties": {
+        "availability": { "type": "string", "enum": ["AVAILABLE", "NOT_PRESENT", "NOT_COLLECTED", "UNAVAILABLE", "NOT_APPLICABLE", "ERROR"] },
+        "html_fetch_timestamp": { "type": ["string", "null"] },
+        "html_artifact_reference": { "type": ["string", "null"] },
+        "html_content_hash": { "type": ["string", "null"] },
+        "page_title": { "type": ["string", "null"] },
+        "observed_indicator_references": { "type": "array", "items": { "type": "string" } },
+        "m2_verdict": { "type": "string", "enum": ["AUTO_PHISH", "AUTO_BENIGN", "DEFER_SOC", "NOT_RUN"] },
+        "m2_risk_score": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "conformal_output": { "type": ["object", "null"] },
+        "defer_reason": { "type": ["string", "null"] },
+        "model_version": { "type": ["string", "null"] }
+      }
+    },
+    "kit_clustering_m3": {
+      "type": "object",
+      "required": ["availability", "kit_cluster_id", "simhash_64", "cluster_member_count", "cluster_members", "benign_template_guard_status"],
+      "properties": {
+        "availability": { "type": "string", "enum": ["AVAILABLE", "NOT_PRESENT", "NOT_COLLECTED", "UNAVAILABLE", "NOT_APPLICABLE", "ERROR"] },
+        "kit_cluster_id": { "type": ["string", "null"] },
+        "simhash_64": { "type": ["string", "null"] },
+        "cluster_member_count": { "type": "integer", "minimum": 0 },
+        "benign_template_guard_status": { "type": "string", "enum": ["CLEAR", "BLOCKED_BENIGN_TEMPLATE", "NOT_RUN"] },
+        "cluster_members": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["case_id", "url", "member_verdict", "member_verification_status", "eligible_for_takedown"],
+            "properties": {
+              "case_id": { "type": "string" },
+              "url": { "type": "string" },
+              "member_verdict": { "type": "string" },
+              "member_verification_status": { "type": "string", "enum": ["CONFIRMED_PHISH", "CONFIRMED_BENIGN", "PENDING_REVIEW", "NEEDS_MORE_EVIDENCE"] },
+              "eligible_for_takedown": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "brand_attribution_m4a": {
+      "type": "object",
+      "required": ["target_brand", "brand_confidence_score", "attribution_status", "verified_brand"],
+      "properties": {
+        "target_brand": { "type": "string" },
+        "candidate_brands": { "type": "array", "items": { "type": "string" } },
+        "brand_confidence_score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "brand_dictionary_version": { "type": ["string", "null"] },
+        "brand_signal_source": { "type": "array", "items": { "type": "string" } },
+        "matched_evidence_references": { "type": "array", "items": { "type": "string" } },
+        "attribution_status": { "type": "string", "enum": ["ATTRIBUTED", "UNATTRIBUTED", "CONFLICTING"] },
+        "verified_brand": { "type": ["string", "null"] }
+      }
+    },
+    "rdap_infrastructure": {
+      "type": "object",
+      "required": ["rdap_lookup_status", "registrar_name", "asn"],
+      "properties": {
+        "rdap_lookup_status": { "type": "string", "enum": ["AVAILABLE", "NOT_PRESENT", "NOT_COLLECTED", "UNAVAILABLE", "NOT_APPLICABLE", "ERROR"] },
+        "rdap_lookup_timestamp": { "type": ["string", "null"] },
+        "registrar_name": { "type": ["string", "null"] },
+        "registration_date": { "type": ["string", "null"] },
+        "abuse_contact_reference": { "type": ["string", "null"] },
+        "asn": { "type": ["string", "null"] },
+        "network_provider": { "type": ["string", "null"] }
+      }
+    },
+    "evidence_integrity": {
+      "type": "object",
+      "required": ["artifacts", "screenshot_availability"],
+      "properties": {
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["evidence_id", "evidence_source", "evidence_classification", "evidence_collected_at", "artifact_hash", "hash_algorithm"],
+            "properties": {
+              "evidence_id": { "type": "string" },
+              "evidence_source": { "type": "string" },
+              "evidence_classification": { "type": "string", "enum": ["OBSERVED", "DERIVED", "ANALYST_VERIFIED"] },
+              "evidence_collected_at": { "type": "string" },
+              "artifact_reference": { "type": ["string", "null"] },
+              "artifact_hash": { "type": ["string", "null"] },
+              "hash_algorithm": { "type": "string", "const": "SHA-256" }
+            }
+          }
+        },
+        "screenshot_availability": { "type": "string", "enum": ["AVAILABLE", "NOT_COLLECTED", "NOT_APPLICABLE"] },
+        "screenshot_reference": { "type": ["string", "null"] },
+        "screenshot_hash": { "type": ["string", "null"] }
+      }
+    },
+    "technical_summary": {
+      "type": "object",
+      "required": ["summary_template_version", "summary_text_vi", "referenced_evidence_ids", "missing_evidence_list"],
+      "properties": {
+        "summary_template_version": { "type": "string" },
+        "summary_text_vi": { "type": "string" },
+        "referenced_evidence_ids": { "type": "array", "items": { "type": "string" } },
+        "missing_evidence_list": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "human_review": {
+      "type": "object",
+      "required": ["review_status", "analyst_decision", "approval_status", "verified_evidence_references"],
+      "properties": {
+        "review_status": { "type": "string", "enum": ["PENDING_REVIEW", "IN_REVIEW", "COMPLETED"] },
+        "analyst_decision": { "type": "string", "enum": ["CONFIRMED_PHISH", "CONFIRMED_BENIGN", "NEEDS_MORE_EVIDENCE", "PENDING"] },
+        "analyst_reference": { "type": ["string", "null"] },
+        "reviewed_at": { "type": ["string", "null"] },
+        "review_reason": { "type": ["string", "null"] },
+        "verified_evidence_references": { "type": "array", "items": { "type": "string" } },
+        "approval_status": { "type": "string", "enum": ["PENDING_HUMAN_REVIEW", "APPROVED_SENT", "REJECTED_FP"] },
+        "approved_at": { "type": ["string", "null"] },
+        "rejection_reason": { "type": ["string", "null"] },
+        "requested_additional_evidence": { "type": ["string", "null"] }
+      }
+    }
+  }
+}
