@@ -11,10 +11,10 @@
 
 | Trường | Giá trị hợp lệ | Ý nghĩa |
 | :--- | :--- | :--- |
-| `decision.verdict` | `IMPOSTOR_SUSPECTED` \| `ABSTAIN_NEEDS_REVIEW` \| `BENIGN` | Kết luận cuối cùng từ cổng Abstain (P5). LLM **không** được phép ghi đè trường này. |
+| `decision.verdict` | `IMPOSTOR_SUSPECTED` \| `ABSTAIN_NEEDS_REVIEW` \| `BENIGN` | Kết luận cuối cùng từ cổng Abstain (P5). LLM **không** được phép ghi đè trường này. Lưu ý hiển thị UI/PDF: `BENIGN` luôn hiển thị là **"Chưa phát hiện dấu hiệu giả mạo thương hiệu"**, không khẳng định *"An toàn tuyệt đối"*. |
 | `capture.status` | `OK` \| `BLOCKED_SSRF` \| `TIMEOUT` \| `UNREACHABLE` | Trạng thái thu thập của Playwright Safe Sandbox (P1). |
-| `review.status` | `PENDING` \| `CONFIRMED_IMPOSTOR` \| `MARKED_BENIGN` \| `FOLLOW_UP` | Trạng thái phê duyệt thủ công (*Human-in-the-Loop*) của chuyên viên SecOps. |
-| `source` | `QUICK_CHECK` \| `CT_LOGS` \| `THREAT_INTEL` | Nguồn phát hiện URL đầu vào. |
+| `review.status` | `PENDING` \| `CONFIRMED_IMPOSTOR` \| `MARKED_BENIGN` \| `FOLLOW_UP` | Trạng thái phê duyệt thủ công (*Human-in-the-Loop*) của chuyên viên SecOps. Nhãn nút cho `MARKED_BENIGN` trên UI là **"Không phải mạo danh"**. |
+| `source` | `QUICK_CHECK` \| `CT_LOGS` \| `CSKH_REPORT` \| `QR_GATEWAY` \| `THREAT_INTEL` | Nguồn phát hiện URL đầu vào (`CT_LOGS`: SSL/Watchlist chủ động; `CSKH_REPORT`: Báo cáo lừa đảo / CSKH; `QR_GATEWAY`: QR Camera / Partner Redirect; `THREAT_INTEL`: Nguồn tình báo mở; `QUICK_CHECK`: On-Demand Scan / test BGK). |
 
 ### 1.2. Hệ Tọa Độ `BoundingBox` (Chuẩn Hóa `0.0 .. 1.0`)
 
@@ -78,10 +78,12 @@ Quét trực tiếp một URL qua Safe Sandbox (P1), chạy đủ 3 tầng AI (P
   - `detected_brand` (`string | null`), `visual_similarity` (`0..1`), `brand_domain_mismatch` (`bool`), `matched_reference` (`string | null`), `logo_bbox` (`BoundingBox | null`), `visual_latency_ms` (`int`).
 - **`signals.layer3_intention` (Tầng 3 — P4):**
   - `has_credential_form` (`bool`), `sensitive_fields` (`string[]`, ví dụ `["phone", "otp_6_digits", "pin_6_digits", "password", "cccd", "card"]`), `external_form_action` (`bool`), `urgency_cues` (`string[]`), `intention_score` (`0..1`), `form_bbox` (`BoundingBox | null`).
+  - *Lưu ý False-Positive Guard (P4/P5):* Phân biệt form thu thập tài chính rủi ro cao (`OTP/PIN 6 số`, `CCCD`, `card`, `PayLater`) với form đăng nhập shop thông thường (`generic_login_form`) để không gắn nhầm `IMPOSTOR_SUSPECTED` lên merchant hợp pháp.
 - **`decision` (Cổng hợp nhất & Abstain — P5):**
   - `verdict`, `risk_score` (`0..100`), `calibrated_prob` (`0..1`), `confidence` (`0..1`), `abstain_reason` (`string | null`), `triggered_rules` (`string[]`).
 - **`evidence_summary` (Tóm tắt có dẫn chứng & Toàn vẹn — P6):**
   - `summary_vi`, `evidence_bullets` (`string[]`), `recommended_action`, `sha256_hash`, `prompt_injection_detected` (`bool`).
+  - *URL Query Sanitization (NĐ 13/2023/NĐ-CP):* Backend tự động che/hash query parameters và fragment nhạy cảm (`?phone=`, `?token=`, `?otp=`) trước khi lưu Supabase và đưa vào prompt Gemini.
 - **`review` (Human-in-the-Loop — K4):**
   - `status`, `analyst_note`, `reviewed_by`, `reviewed_at`.
 
@@ -139,7 +141,7 @@ Trả về nội dung `benchmark_results.json` phục vụ trang **Benchmark Lab
 
 **Response `200 OK`:**
 - `generated_at`, `is_mock_preview` (`boolean`)
-- `dataset_summary`: `total_samples`, `impostor_count`, `benign_count`, `ambiguous_count`, `split_strategy`
+- `dataset_summary`: `total_samples`, `impostor_count`, `benign_count`, `ambiguous_count`, `split_strategy` *(tách theo `domain_group` chống leakage; khuyến nghị báo cáo cả lát cắt Cross-Domain Public Split lẫn VN Fintech Hard-Negative Stress-Test)*
 - `metrics_comparison`: `baseline_lexical` vs. `brandshield_multimodal` (gồm `precision_at_k`, `recall`, `false_takedown_risk`, `abstain_rate`, `median_latency_ms`)
 - `failure_cases`: Danh sách 3–4 ca phân tích lỗi thực tế (`sample_id`, `scenario`, `true_label`, `predicted_verdict`, `root_cause`, `mitigation`).
 

@@ -23,6 +23,8 @@
     "sources": [
       "QUICK_CHECK",
       "CT_LOGS",
+      "CSKH_REPORT",
+      "QR_GATEWAY",
       "THREAT_INTEL"
     ],
     "viewport": {
@@ -435,7 +437,7 @@
             "Tầng 3 xác nhận không có ô nhập mật khẩu, OTP, PIN hay CCCD (intention_score = 0.08).",
             "Nội dung trang mang cấu trúc bài báo thông tin hợp pháp."
           ],
-          "recommended_action": "Không cần gỡ trang; đánh dấu An toàn để giảm tỷ lệ False Takedown.",
+          "recommended_action": "Không cần gỡ trang; đánh dấu 'Không phải mạo danh' (Chưa phát hiện dấu hiệu giả mạo) để giảm tỷ lệ False Takedown.",
           "sha256_hash": "4b227777d4dd1fc61c6f884f48641d02b4d121d3fd328cb08b5531fcacdabf8a",
           "prompt_injection_detected": false
         },

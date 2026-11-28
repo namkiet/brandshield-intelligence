@@ -3,15 +3,26 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "sync-contract": "node -e \"const fs=require('fs'),p=require('path');const src=p.resolve(__dirname,'../shared/api_contract.json'),dst=p.resolve(__dirname,'src/data/api_contract.json');fs.mkdirSync(p.dirname(dst),{recursive:true});if(fs.existsSync(src))fs.copyFileSync(src,dst);\"",
+    "predev": "npm run sync-contract",
+    "prebuild": "npm run sync-contract",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "npm run sync-contract && node --test tests/k1-contract.test.mjs"
   },
   "dependencies": {
+    "@radix-ui/react-slot": "^1.5.0",
+    "@radix-ui/react-tabs": "^1.2.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.82.0",
     "next": "^15.2.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "recharts": "^3.11.1",
+    "tailwind-merge": "^3.7.1"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

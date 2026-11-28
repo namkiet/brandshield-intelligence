@@ -1,6 +1,13 @@
 # 🛡️ BrandShield Intelligence — MoMo Tech Contest 2026
 
-Hệ thống **Chống giả mạo thương hiệu & lừa đảo trực tuyến trước giao dịch (Pre-transaction Anti-Phishing & Brand Impersonation)** sử dụng AI đa phương thức (Lexical Baseline + Visual Brand Matching ONNX + DOM Credential Intention LightGBM) kèm cơ chế **Abstain** giảm *False Takedown Risk* và gói bằng chứng chuẩn hóa có mã toàn vẹn `SHA-256`.
+**AI Brand Protection & SecOps Workspace** bảo vệ mặt tiền thương hiệu số trong **hệ sinh thái MoMo** (MoMo, PayLater và các ngân hàng/đối tác liên kết thanh toán trực tiếp) ở tầng trước giao dịch (*Upstream Pre-Transaction*), sử dụng AI đa phương thức (Lexical Baseline + Visual Brand Matching ONNX + DOM Credential Intention LightGBM) kèm cổng **Abstain** giảm *False Takedown Risk* và gói bằng chứng chuẩn hóa có mã toàn vẹn `SHA-256`.
+
+- **Định vị & Phạm vi chi tiết:** Xem [`docs/BRANDSHIELD_POSITIONING.md`](docs/BRANDSHIELD_POSITIONING.md) *(In-Scope / Out-of-Scope, 4 hành động sau khi phát hiện domain xấu, và giải đáp 12 câu hỏi phản biện)*.
+- **Vai trò 3 màn hình:**
+  1. **SecOps Triage Workspace (`/cases`, `/cases/[id]`) — Primary:** Tiếp nhận URL từ `CT_LOGS`, `CSKH_REPORT`, `QR_GATEWAY`, `THREAT_INTEL`, duyệt *Human-in-the-Loop* (`Không phải mạo danh` / `Xác nhận giả mạo`) và xuất Evidence Pack `SHA-256` để chặn trong hệ sinh thái MoMo, nạp IOC cho Anti-Fraud, gửi Takedown/Safe Browsing và kích hoạt truyền thông cảnh báo sớm.
+  2. **On-Demand Scan / Report (`/`) — Secondary:** Công cụ tra cứu nhanh cho chuyên viên SecOps/CSKH & cổng test 8 mẫu 1-Click cho Ban Giám Khảo *(không định vị là app B2C bắt người dùng cuối copy-paste link)*.
+  3. **Benchmark Lab (`/benchmark`) — Validation:** Đối sánh Baseline vs. BrandShield AI trên `GroupKFold` + VN Fintech Hard Negatives kèm `Failure Cases`.
+- **An toàn & Quyền riêng tư:** Không đọc SMS/Zalo/trình duyệt ngoài; áp dụng **URL Query Sanitization** (NĐ 13/2023/NĐ-CP) trước khi lưu DB/gửi LLM; nhãn `BENIGN` hiển thị là *"Chưa phát hiện dấu hiệu giả mạo thương hiệu"*.
 
 ---
 
