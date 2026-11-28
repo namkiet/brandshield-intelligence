@@ -1,0 +1,148 @@
+import {
+  INITIAL_MOCK_CASES,
+  MOCK_BENCHMARK,
+  buildMockScanResult,
+} from "@/lib/mock-data";
+import type {
+  BenchmarkReport,
+  CasesListResponse,
+  HealthResponse,
+  ReviewPatchRequest,
+  ReviewStatus,
+  ScanRequest,
+  ScanResult,
+  Verdict,
+} from "@/lib/types";
+
+export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
+export const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  "https://namkiett-brandshield-backend.hf.space";
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function checkHealth(): Promise<HealthResponse> {
+  if (USE_MOCK) {
+    return {
+      status: "ok",
+      service: "brandshield-mock",
+      version: "1.0.0",
+      chromium_ready: true,
+      onnx_ready: true,
+      uptime_sec: 124.5,
+    };
+  }
+  const res = await fetch(`${API_BASE_URL}/health`, { cache: "no-store" });
+  if (!res.ok) throw new Error(`Health check failed: ${res.status}`);
+  return res.json();
+}
+
+export async function scanUrl(
+  payload: ScanRequest,
+  existingCases: ScanResult[] = INITIAL_MOCK_CASES
+): Promise<ScanResult> {
+  if (USE_MOCK) {
+    await delay(420);
+    return buildMockScanResult(
+      payload.url,
+      payload.source ?? "QUICK_CHECK",
+      existingCases
+    );
+  }
+  const res = await fetch(`${API_BASE_URL}/api/v1/scan`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(errText || `Scan failed with HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function getCases(params?: {
+  verdict?: Verdict | "ALL";
+  review_status?: ReviewStatus | "ALL";
+  limit?: number;
+  offset?: number;
+}): Promise<CasesListResponse> {
+  if (USE_MOCK) {
+    let items = [...INITIAL_MOCK_CASES];
+    if (params?.verdict && params.verdict !== "ALL") {
+      items = items.filter((c) => c.decision.verdict === params.verdict);
+    }
+    if (params?.review_status && params.review_status !== "ALL") {
+      items = items.filter((c) => c.review.status === params.review_status);
+    }
+    return {
+      total: items.length,
+      limit: params?.limit ?? 50,
+      offset: params?.offset ?? 0,
+      summary_counts: {
+        IMPOSTOR_SUSPECTED: INITIAL_MOCK_CASES.filter(
+          (c) => c.decision.verdict === "IMPOSTOR_SUSPECTED"
+        ).length,
+        ABSTAIN_NEEDS_REVIEW: INITIAL_MOCK_CASES.filter(
+          (c) => c.decision.verdict === "ABSTAIN_NEEDS_REVIEW"
+        ).length,
+        BENIGN: INITIAL_MOCK_CASES.filter(
+          (c) => c.decision.verdict === "BENIGN"
+        ).length,
+      },
+      items,
+    };
+  }
+
+  const query = new URLSearchParams();
+  if (params?.verdict && params.verdict !== "ALL") {
+    query.set("verdict", params.verdict);
+  }
+  if (params?.review_status && params.review_status !== "ALL") {
+    query.set("review_status", params.review_status);
+  }
+  if (params?.limit) query.set("limit", String(params.limit));
+  if (params?.offset) query.set("offset", String(params.offset));
+
+  const res = await fetch(`${API_BASE_URL}/api/v1/cases?${query.toString()}`, {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Failed to fetch cases: ${res.status}`);
+  return res.json();
+}
+
+export async function reviewCase(
+  caseId: string,
+  patch: ReviewPatchRequest
+): Promise<{ case_id: string; review: ScanResult["review"] }> {
+  if (USE_MOCK) {
+    await delay(150);
+    return {
+      case_id: caseId,
+      review: {
+        status: patch.status,
+        analyst_note: patch.analyst_note,
+        reviewed_by: patch.reviewed_by,
+        reviewed_at: new Date().toISOString(),
+      },
+    };
+  }
+  const res = await fetch(`${API_BASE_URL}/api/v1/cases/${caseId}/review`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) throw new Error(`Failed to review case: ${res.status}`);
+  return res.json();
+}
+
+export async function getBenchmark(): Promise<BenchmarkReport> {
+  if (USE_MOCK) {
+    return MOCK_BENCHMARK;
+  }
+  const res = await fetch(`${API_BASE_URL}/api/v1/benchmark`, {
+    cache: "no-store",
+  });
+  if (!res.ok) throw new Error(`Failed to fetch benchmark: ${res.status}`);
+  return res.json();
+}
