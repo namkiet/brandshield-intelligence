@@ -1,16 +1,27 @@
-brand_id,display_name,official_domain,domain_scope,verified_source_url,verified_date,verification_status
-momo,MoMo,momo.vn,ROOT_OFFICIAL,https://momo.vn,2026-11-29,VERIFIED
-momo,MoMo,paylater.momo.vn,SUBDOMAIN_SERVICE,https://momo.vn,2026-11-29,VERIFIED
-vietcombank,Vietcombank,vietcombank.com.vn,ROOT_OFFICIAL,https://www.vietcombank.com.vn,2026-11-29,VERIFIED
-vietcombank,Vietcombank,vcbdigibank.vietcombank.com.vn,DIGIBANK_PORTAL,https://vcbdigibank.vietcombank.com.vn,2026-11-29,VERIFIED
-techcombank,Techcombank,techcombank.com.vn,ROOT_OFFICIAL,https://techcombank.com.vn,2026-11-29,VERIFIED
-bidv,BIDV,bidv.com.vn,ROOT_OFFICIAL,https://bidv.com.vn,2026-11-29,VERIFIED
-agribank,Agribank,agribank.com.vn,ROOT_OFFICIAL,https://www.agribank.com.vn,2026-11-29,VERIFIED
-vpbank,VPBank,vpbank.com.vn,ROOT_OFFICIAL,https://www.vpbank.com.vn,2026-11-29,VERIFIED
-tpbank,TPBank,tpbank.vn,ROOT_OFFICIAL,https://tpbank.vn,2026-11-29,VERIFIED
-tpbank,TPBank,tpbank.com.vn,ALT_OFFICIAL,https://tpbank.com.vn,2026-11-29,VERIFIED
-sacombank,Sacombank,sacombank.com.vn,ROOT_OFFICIAL,https://www.sacombank.com.vn,2026-11-29,VERIFIED
-mbbank,MB Bank,mbbank.com.vn,ROOT_OFFICIAL,https://www.mbbank.com.vn,2026-11-29,VERIFIED
-acb,ACB,acb.com.vn,ROOT_OFFICIAL,https://acb.com.vn,2026-11-29,VERIFIED
-vib,VIB,vib.com.vn,ROOT_OFFICIAL,https://www.vib.com.vn,2026-11-29,VERIFIED
-shinhan,Shinhan Bank,shinhan.com.vn,ROOT_OFFICIAL,https://shinhan.com.vn,2026-11-29,VERIFIED
+brand_id,display_name,official_domain,domain_scope,verified_source_url,verified_date,verification_status,notes
+momo,MoMo,momo.vn,ROOT_OFFICIAL,https://momo.vn,2026-11-29,VERIFIED,DNS_OK; PayLater/Vi Tra Sau hosted at momo.vn/vi-tra-sau (paylater.momo.vn does not resolve)
+momo,MoMo,developers.momo.vn,SUBDOMAIN_DEVELOPER,https://developers.momo.vn,2026-11-29,VERIFIED,DNS_OK; official MoMo developer integration portal
+vietcombank,Vietcombank,vietcombank.com.vn,ROOT_OFFICIAL,https://www.vietcombank.com.vn,2026-11-29,VERIFIED,DNS_OK
+vietcombank,Vietcombank,vcbdigibank.vietcombank.com.vn,DIGIBANK_PORTAL,https://vcbdigibank.vietcombank.com.vn,2026-11-29,VERIFIED,DNS_OK
+vietcombank,Vietcombank,vcbneo.com.vn,SUBSIDIARY_OFFICIAL,https://vcbneo.com.vn,2026-11-29,VERIFIED,"DNS_OK; VCBNeo (Vietcombank Neo Bank Ltd, wholly-owned digital subsidiary of Vietcombank)"
+techcombank,Techcombank,techcombank.com.vn,ROOT_OFFICIAL,https://techcombank.com.vn,2026-11-29,VERIFIED,DNS_OK
+techcombank,Techcombank,techcombank.com,ALT_OFFICIAL,https://techcombank.com,2026-11-29,VERIFIED,DNS_OK; official corporate domain
+techcombank,Techcombank,onlinebanking.techcombank.com.vn,DIGIBANK_PORTAL,https://onlinebanking.techcombank.com.vn,2026-11-29,VERIFIED,DNS_OK
+bidv,BIDV,bidv.com.vn,ROOT_OFFICIAL,https://bidv.com.vn,2026-11-29,VERIFIED,DNS_OK
+bidv,BIDV,smartbanking.bidv.com.vn,DIGIBANK_PORTAL,https://smartbanking.bidv.com.vn,2026-11-29,VERIFIED,DNS_OK
+agribank,Agribank,agribank.com.vn,ROOT_OFFICIAL,https://www.agribank.com.vn,2026-11-29,VERIFIED,DNS_OK
+vpbank,VPBank,vpbank.com.vn,ROOT_OFFICIAL,https://www.vpbank.com.vn,2026-11-29,VERIFIED,DNS_OK
+vpbank,VPBank,neo.vpbank.com.vn,DIGIBANK_PORTAL,https://neo.vpbank.com.vn,2026-11-29,VERIFIED,DNS_OK
+tpbank,TPBank,tpbank.vn,ROOT_OFFICIAL,https://tpbank.vn,2026-11-29,VERIFIED,DNS_OK
+tpbank,TPBank,tpbank.com.vn,ALT_OFFICIAL,https://tpbank.com.vn,2026-11-29,VERIFIED,DNS_OK
+tpbank,TPBank,ebank.tpb.vn,DIGIBANK_PORTAL,https://ebank.tpb.vn,2026-11-29,VERIFIED,DNS_OK; corrected from non-resolving ebank.tpbank.vn
+sacombank,Sacombank,sacombank.com.vn,ROOT_OFFICIAL,https://www.sacombank.com.vn,2026-11-29,VERIFIED,DNS_OK
+sacombank,Sacombank,isacombank.com.vn,DIGIBANK_PORTAL,https://www.isacombank.com.vn,2026-11-29,VERIFIED,DNS_OK
+mbbank,MB Bank,mbbank.com.vn,ROOT_OFFICIAL,https://www.mbbank.com.vn,2026-11-29,VERIFIED,DNS_OK
+mbbank,MB Bank,online.mbbank.com.vn,DIGIBANK_PORTAL,https://online.mbbank.com.vn,2026-11-29,VERIFIED,DNS_OK
+acb,ACB,acb.com.vn,ROOT_OFFICIAL,https://acb.com.vn,2026-11-29,VERIFIED,DNS_OK
+acb,ACB,online.acb.com.vn,DIGIBANK_PORTAL,https://online.acb.com.vn,2026-11-29,VERIFIED,DNS_OK
+vib,VIB,vib.com.vn,ROOT_OFFICIAL,https://www.vib.com.vn,2026-11-29,VERIFIED,DNS_OK
+vib,VIB,ib.vib.com.vn,DIGIBANK_PORTAL,https://ib.vib.com.vn,2026-11-29,VERIFIED,DNS_OK; corrected from non-resolving myvib.vib.com.vn
+shinhan,Shinhan Bank,shinhan.com.vn,ROOT_OFFICIAL,https://shinhan.com.vn,2026-11-29,VERIFIED,DNS_OK
+shinhan,Shinhan Bank,online.shinhan.com.vn,DIGIBANK_PORTAL,https://online.shinhan.com.vn,2026-11-29,VERIFIED,DNS_OK

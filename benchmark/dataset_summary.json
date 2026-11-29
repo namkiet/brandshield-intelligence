@@ -1,35 +1,114 @@
 {
-  "dataset_version": "q2-v1.0.0",
-  "generated_at": "2026-11-29T07:13:00+07:00",
-  "total_samples": 123,
-  "ground_truth_distribution": {
-    "IMPOSTOR": 50,
-    "BENIGN": 72,
+  "dataset_name": "proposed_primary_ground_truth",
+  "dataset_version": "q2-v2.1.0",
+  "contract_version": "2.0.0",
+  "seed": 20261129,
+  "generated_at": "2026-11-29T00:57:42.089030+00:00",
+  "psl_metadata": {
+    "tldextract_version": "5.1.2",
+    "psl_snapshot_file": ".tld_set_snapshot",
+    "psl_snapshot_sha256_prefix": "4d5c9ad1b09c9912",
+    "psl_snapshot_mtime_utc": "2024-11-16T09:13:13.080191+00:00",
+    "include_psl_private_domains": true,
+    "network_fetch_disabled": true
+  },
+  "total_samples": 132,
+  "phishing_label_distribution": {
+    "BENIGN": 86,
+    "PHISHING": 45,
+    "UNKNOWN": 1
+  },
+  "brand_impersonation_label_distribution": {
+    "BENIGN": 86,
+    "UNKNOWN": 40,
+    "IMPOSTOR": 5,
     "AMBIGUOUS": 1
   },
+  "ground_truth_distribution": {
+    "BENIGN": 86,
+    "UNKNOWN": 40,
+    "IMPOSTOR": 5,
+    "AMBIGUOUS": 1
+  },
+  "label_status_distribution": {
+    "VERIFIED": 90,
+    "NEEDS_LABEL_CONFIRMATION": 42
+  },
+  "brand_mapping_status_distribution": {
+    "UNKNOWN": 115,
+    "IN_DICTIONARY": 16,
+    "NEEDS_MAPPING": 1
+  },
+  "hard_negative_type_distribution": {
+    "NOT_APPLICABLE": 105,
+    "OFFICIAL_DOMAIN_CONTROL": 12,
+    "UNVERIFIED_CANDIDATE": 13,
+    "CONTENT_HARD_NEGATIVE": 2
+  },
   "slice_distribution": {
-    "cross_domain_public": 90,
-    "vn_fintech_hard_negative": 25,
+    "archived_multimodal_lnu_phish": 99,
+    "vn_official_control": 12,
+    "vn_hard_negative_candidate": 13,
     "synthetic_mock_sites": 8
   },
   "synthetic_count": 8,
-  "real_data_count": 115,
+  "real_data_count": 124,
+  "ip_literal_count": 3,
   "tier_eligibility": {
-    "tier1_eligible": 123,
-    "tier2_eligible": 0,
-    "tier3_eligible": 98,
-    "full_pipeline_eligible": 0
+    "tier1_eligible": 132,
+    "tier2_eligible": 128,
+    "tier3_eligible": 107,
+    "multimodal_complete": 107,
+    "full_pipeline_runtime_ready": 8,
+    "offline_adapter_required": 99
   },
   "language_distribution": {
-    "en": 76,
-    "ru": 2,
-    "de": 1,
-    "ko": 2,
-    "ja": 5,
-    "th": 2,
-    "pt": 1,
-    "fr": 1,
+    "en": 48,
+    "fi": 1,
+    "tr": 1,
+    "unknown": 39,
+    "de": 2,
+    "da": 1,
+    "fr": 2,
+    "it": 1,
+    "es": 1,
+    "ro": 1,
+    "ru": 1,
+    "zh": 1,
     "vi": 33
   },
-  "critical_modality_gap": "Tier 2 SigLIP 2 requires webpage screenshots (1280x720). Public PhreshPhish provides URL+HTML only; live phishing URLs were NOT crawled for screenshots due to safety rules. Therefore tier2_eligible=0 and full_pipeline_eligible=0 until safe archived screenshots or controlled fixture captures are provided."
+  "leakage_audit": {
+    "duplicate_sample_ids": [],
+    "duplicate_source_record_ids": [],
+    "duplicate_url_references": [],
+    "duplicate_non_synthetic_registered_domains": [],
+    "duplicate_non_synthetic_domain_groups": [],
+    "duplicate_sha256_hashes": [],
+    "internal_leakage_clean": true,
+    "training_manifest_audit": {
+      "inspected_branch": "origin/feat/be-ai-tiers",
+      "training_manifest_present": false,
+      "external_independence_status": "INDEPENDENCE_UNVERIFIED",
+      "note": "Read-only git ls-tree of origin/feat/be-ai-tiers confirmed zero training dataset manifests; public evaluation rows retain leakage_check_status=INDEPENDENCE_UNVERIFIED."
+    }
+  },
+  "secondary_dataset_summary": {
+    "dataset_name": "corrected_secondary_manifest",
+    "total_samples": 123,
+    "slice_distribution": {
+      "cross_domain_public": 90,
+      "vn_official_control": 12,
+      "vn_hard_negative_candidate": 13,
+      "synthetic_mock_sites": 8
+    },
+    "tier_eligibility": {
+      "tier1_eligible": 123,
+      "tier2_eligible": 0,
+      "tier3_eligible": 98,
+      "multimodal_complete": 0,
+      "full_pipeline_runtime_ready": 0,
+      "offline_adapter_required": 90
+    },
+    "internal_leakage_clean": true
+  }
 }

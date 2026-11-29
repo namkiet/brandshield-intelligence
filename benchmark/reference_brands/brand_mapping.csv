@@ -1,0 +1,43 @@
+raw_brand_or_alias,canonical_brand_id,brand_mapping_status,mapping_type,notes
+MoMo,momo,IN_DICTIONARY,CANONICAL_NAME,Primary e-wallet brand (M_Service JSC)
+Ví MoMo,momo,IN_DICTIONARY,ALIAS_VI,Vietnamese common name
+Vi MoMo,momo,IN_DICTIONARY,ALIAS_NO_DIACRITIC,ASCII alias
+PayLater,momo,IN_DICTIONARY,PRODUCT_ALIAS,MoMo PayLater (Ví Trả Sau) embedded product on momo.vn; do NOT create separate runtime Brand ID
+MoMo PayLater,momo,IN_DICTIONARY,PRODUCT_ALIAS,MoMo PayLater product alias
+Ví Trả Sau,momo,IN_DICTIONARY,PRODUCT_ALIAS_VI,Vietnamese name for MoMo PayLater
+Túi Thần Tài,momo,IN_DICTIONARY,PRODUCT_ALIAS_VI,MoMo savings product alias
+Vietcombank,vietcombank,IN_DICTIONARY,CANONICAL_NAME,Joint Stock Commercial Bank for Foreign Trade of Vietnam
+VCB,vietcombank,IN_DICTIONARY,ABBREVIATION,Standard abbreviation
+VCB Digibank,vietcombank,IN_DICTIONARY,PRODUCT_ALIAS,Vietcombank digital banking portal
+VCBNeo,vietcombank,IN_DICTIONARY,SUBSIDIARY_ALIAS,"Vietcombank Neo Bank Ltd (vcbneo.com.vn), wholly-owned digital subsidiary of Vietcombank; mapped to vietcombank without creating a 13th runtime Brand ID"
+VCB Neo,vietcombank,IN_DICTIONARY,SUBSIDIARY_ALIAS,Spaced variant of VCBNeo
+Techcombank,techcombank,IN_DICTIONARY,CANONICAL_NAME,Vietnam Technological and Commercial JSB
+TCB,techcombank,IN_DICTIONARY,ABBREVIATION,Standard abbreviation
+Techcom,techcombank,IN_DICTIONARY,SHORT_ALIAS,Short alias
+BIDV,bidv,IN_DICTIONARY,CANONICAL_NAME,Bank for Investment and Development of Vietnam
+BIDV SmartBanking,bidv,IN_DICTIONARY,PRODUCT_ALIAS,BIDV digital banking app/portal
+Agribank,agribank,IN_DICTIONARY,CANONICAL_NAME,Vietnam Bank for Agriculture and Rural Development
+Agri Bank,agribank,IN_DICTIONARY,ALIAS_SPACED,Spaced variant
+Agribank Plus,agribank,IN_DICTIONARY,PRODUCT_ALIAS,Agribank mobile banking app
+VPBank,vpbank,IN_DICTIONARY,CANONICAL_NAME,Vietnam Prosperity JSB
+VP Bank,vpbank,IN_DICTIONARY,ALIAS_SPACED,Spaced variant
+VPBank NEO,vpbank,IN_DICTIONARY,PRODUCT_ALIAS,VPBank digital banking platform
+TPBank,tpbank,IN_DICTIONARY,CANONICAL_NAME,Tien Phong Commercial JSB
+TP Bank,tpbank,IN_DICTIONARY,ALIAS_SPACED,Spaced variant
+TPBank eBank,tpbank,IN_DICTIONARY,PRODUCT_ALIAS,TPBank internet banking (ebank.tpb.vn)
+Sacombank,sacombank,IN_DICTIONARY,CANONICAL_NAME,Saigon Thuong Tin Commercial JSB
+Sacom Bank,sacombank,IN_DICTIONARY,ALIAS_SPACED,Spaced variant
+iSacombank,sacombank,IN_DICTIONARY,PRODUCT_ALIAS,Sacombank internet banking portal
+MB Bank,mbbank,IN_DICTIONARY,CANONICAL_NAME,Military Commercial JSB
+MBBank,mbbank,IN_DICTIONARY,ALIAS_COMPACT,Compact variant
+Ngân hàng Quân đội,mbbank,IN_DICTIONARY,ALIAS_VI,Vietnamese full short name
+ACB,acb,IN_DICTIONARY,CANONICAL_NAME,Asia Commercial JSB
+ACB Bank,acb,IN_DICTIONARY,ALIAS_EXTENDED,Extended variant
+ACB ONE,acb,IN_DICTIONARY,PRODUCT_ALIAS,ACB digital banking app
+VIB,vib,IN_DICTIONARY,CANONICAL_NAME,Vietnam International Commercial JSB
+VIB Bank,vib,IN_DICTIONARY,ALIAS_EXTENDED,Extended variant
+MyVIB,vib,IN_DICTIONARY,PRODUCT_ALIAS,VIB mobile banking app
+Shinhan Bank,shinhan,IN_DICTIONARY,CANONICAL_NAME,Shinhan Bank Vietnam Ltd
+Shinhan,shinhan,IN_DICTIONARY,SHORT_ALIAS,Short alias
+Shinhan SOL,shinhan,IN_DICTIONARY,PRODUCT_ALIAS,Shinhan Vietnam mobile banking app
+partner_bank,,NEEDS_MAPPING,GENERIC_PLACEHOLDER,Generic multi-bank placeholder used in mock/contest specs; must be resolved to one of the 12 canonical Brand IDs per sample or marked OUT_OF_DICTIONARY
