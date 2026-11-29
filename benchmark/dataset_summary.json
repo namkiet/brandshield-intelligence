@@ -1,9 +1,9 @@
 {
   "dataset_name": "proposed_primary_ground_truth",
-  "dataset_version": "q2-v2.1.0",
+  "dataset_version": "q2-v2.1.0-final",
   "contract_version": "2.0.0",
   "seed": 20261129,
-  "generated_at": "2026-11-29T00:57:42.089030+00:00",
+  "generated_at": "2026-11-29T08:25:00+07:00",
   "psl_metadata": {
     "tldextract_version": "5.1.2",
     "psl_snapshot_file": ".tld_set_snapshot",
@@ -42,8 +42,8 @@
   "hard_negative_type_distribution": {
     "NOT_APPLICABLE": 105,
     "OFFICIAL_DOMAIN_CONTROL": 12,
-    "UNVERIFIED_CANDIDATE": 13,
-    "CONTENT_HARD_NEGATIVE": 2
+    "CONTENT_HARD_NEGATIVE": 13,
+    "UNVERIFIED_CANDIDATE": 2
   },
   "slice_distribution": {
     "archived_multimodal_lnu_phish": 99,
@@ -56,11 +56,13 @@
   "ip_literal_count": 3,
   "tier_eligibility": {
     "tier1_eligible": 132,
-    "tier2_eligible": 128,
-    "tier3_eligible": 107,
-    "multimodal_complete": 107,
+    "tier2_eligible": 131,
+    "tier3_eligible": 131,
+    "multimodal_complete": 131,
     "full_pipeline_runtime_ready": 8,
-    "offline_adapter_required": 99
+    "offline_adapter_required": 123,
+    "screenshot_available": 131,
+    "html_available": 131
   },
   "language_distribution": {
     "en": 48,
@@ -110,5 +112,22 @@
       "offline_adapter_required": 90
     },
     "internal_leakage_clean": true
+  },
+  "provisional_brand_annotation_summary": {
+    "manifest": "benchmark/brand_annotation.csv",
+    "total_annotated_lnu_phish": 40,
+    "ai_assisted_provisional_impostor": 32,
+    "human_review_required": 8,
+    "verified_source_label": 0,
+    "closed_set_eligible": 0,
+    "open_set_eligible": 32,
+    "note": "Provisional annotations are NOT promoted to verified ground_truth.csv until independent human confirmation."
+  },
+  "duplicate_image_groups": {
+    "total_groups": 1,
+    "manifest": "benchmark/duplicate_image_groups.csv",
+    "groups": [
+      "DUP-001 (MM-064, MM-067)"
+    ]
   }
 }

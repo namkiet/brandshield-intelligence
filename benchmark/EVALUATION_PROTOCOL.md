@@ -1,70 +1,38 @@
-# EVALUATION PROTOCOL — GIAO THỨC ĐÁNH GIÁ CHÍNH THỨC (Q2 v2.1)
+# EVALUATION PROTOCOL — BRANDSHIELD Q2 MULTIMODAL BENCHMARK (`v2.1.0`)
 
-**Phiên bản:** `2.1.0` (đồng bộ `AGENT_SHARED_CONTRACT.json` v2.0.0, tích hợp Agent 01 + Agent 02 + Agent 03)  
-**Nguyên tắc cốt lõi:** Không trộn lẫn bài toán, không bịa nhãn thương hiệu cho tập phishing thiếu target, không đánh tráo model verdict thành ground truth, không gộp dữ liệu tổng hợp vào chỉ số dữ liệu thật, và không truy cập URL phishing sống.
+**Ngày cập nhật:** 29/11/2026 | **Primary Manifest:** `benchmark/ground_truth.csv` (`132` mẫu) | **Secondary Manifest:** `benchmark/secondary_phreshphish_manifest.csv` (`123` mẫu)
 
----
+## 1. Quy tắc Đánh giá & Định nghĩa Chỉ số (Metrics)
+- **False Positive Rate (FPR):** `FP / (FP + TN)` trên các mẫu `BENIGN` đã xác minh. *(Lưu ý: Đã chuẩn hóa thuật ngữ thành **False Positive Rate**, không dùng "False Takedown Rate" vì tập benchmark không có dữ liệu quyết định/hành động gỡ bỏ thực tế.)*
+- **Precision / Recall / F1:** Tính riêng theo từng phạm vi Ground Truth — **không gộp chung** bài toán phát hiện phishing tổng quát với bài toán quy kết giả mạo thương hiệu.
+- **Abstain Rate & Selective Accuracy:** Đánh giá cơ chế `ABSTAIN_NEEDS_REVIEW` riêng biệt; `ABSTAIN` là quyết định của mô hình, **không phải** nhãn ground truth mặc định (`MOCK-008` mang nhãn `brand_impersonation_label = AMBIGUOUS`, `label_status = NEEDS_LABEL_CONFIRMATION`, loại khỏi mẫu số F1 nhị phân).
 
-## 1. Tách biệt Bài toán & Nhãn Ground Truth
+## 2. Phân tách Phạm vi Ground Truth & Provisional Annotation Policy
+1. **General Phishing Evaluation (`phishing_label`):**
+   - Hợp lệ trên `131 / 132` mẫu có `phishing_label ∈ {PHISHING, BENIGN}` (`45 PHISHING`, `86 BENIGN`; loại `MOCK-008` có `UNKNOWN`).
+2. **Verified Brand Impersonation (`brand_impersonation_label` trong `ground_truth.csv`):**
+   - Không tự động gán `PHISH -> IMPOSTOR`. `40` mẫu phishing LNU-Phish giữ nguyên `brand_impersonation_label = UNKNOWN`, `label_status = NEEDS_LABEL_CONFIRMATION` trong `ground_truth.csv`.
+3. **Provisional Brand Attribution (`benchmark/brand_annotation.csv`):**
+   - `32 / 40` mẫu phishing LNU-Phish được gán nhãn `AI_ASSISTED_PROVISIONAL` (`IMPOSTOR`, `open_set_eligible = true`, `closed_set_eligible = false` vì không nhắm 12 thương hiệu VN); `8 / 40` mẫu ở trạng thái `HUMAN_REVIEW_REQUIRED` (`benchmark/annotation_review_queue.csv`).
+   - **Chính sách bắt buộc:** Kết quả tính trên `32` nhãn `AI_ASSISTED_PROVISIONAL` phải báo cáo tách biệt dưới mục **Provisional Open-Set Attribution**, không gộp vào **Independently Verified Ground Truth**.
+4. **Closed-Set vs Open-Set:**
+   - **Closed-Set (12 thương hiệu VN trong `brands.verified.json`):** Chỉ áp dụng cho `synthetic_mock_sites` (`MOCK-001..003, MOCK-005` nhắm `momo`; `MOCK-004` `NEEDS_MAPPING`) và `12` `OFFICIAL_DOMAIN_CONTROL` VN.
+   - **Open-Set:** Áp dụng cho các thương hiệu quốc tế (`32` mẫu provisional LNU-Phish và `41` mẫu `OUT_OF_DICTIONARY` trong `secondary_phreshphish_manifest.csv`).
 
-| Cột | Tập giá trị hợp lệ | Phân bố Bộ Chính (132 mẫu) | Phân bố Bộ Thứ cấp (123 mẫu) |
-| :--- | :--- | :--- | :--- |
-| `phishing_label` | `PHISHING`, `BENIGN`, `UNKNOWN` | `BENIGN=86`, `PHISHING=45`, `UNKNOWN=1` | `BENIGN=72`, `PHISHING=50`, `UNKNOWN=1` |
-| `brand_impersonation_label` | `IMPOSTOR`, `BENIGN`, `AMBIGUOUS`, `UNKNOWN` | `BENIGN=86`, `UNKNOWN=40`, `IMPOSTOR=5`, `AMBIGUOUS=1` | `BENIGN=72`, `IMPOSTOR=46`, `UNKNOWN=4`, `AMBIGUOUS=1` |
-| `ground_truth_label` | `IMPOSTOR`, `BENIGN`, `AMBIGUOUS`, `UNKNOWN` | Khớp `brand_impersonation_label` (cấm `IMPOSTOR_SUSPECTED`, `ABSTAIN_NEEDS_REVIEW`) | Khớp `brand_impersonation_label` |
-| `label_status` | `VERIFIED`, `NEEDS_LABEL_CONFIRMATION`, `UNVERIFIED` | `VERIFIED=90`, `NEEDS_LABEL_CONFIRMATION=42` | `VERIFIED=117`, `NEEDS_LABEL_CONFIRMATION=6` |
+## 3. Mẫu số Đánh giá theo Tầng (Modality-Specific Denominators)
+| Khả năng đánh giá | Mẫu đủ điều kiện (Primary `132`) | Mẫu không đủ điều kiện | Điều kiện / Ghi chú |
+| :--- | :---: | :---: | :--- |
+| **Tier 1 — Lexical & Allowlist** | `132` | `0` | Chạy trực tiếp hoặc qua offline URL metadata |
+| **Tier 2 — Visual Brand Matcher (`SigLIP 2`)** | `131` | `1` (`VNB-007` `tpbank.vn` timeout) | `99` LNU-Phish + `24` VN live + `8` mocks (xử lý `RGBA->RGB` trong RAM, không lưu/chia sẻ ảnh derived LNU-Phish) |
+| **Tier 3 — Intention Analyzer** | `131` | `1` (`VNB-007`) | `99` LNU-Phish HTML + `24` VN same-session DOM + `8` mock HTML |
+| **Full Modality Complete (T1+T2+T3)** | `131` | `1` (`VNB-007`) | Có đủ URL/Metadata + Screenshot + HTML/DOM |
+| **Full Pipeline Runtime Ready (Live URL)** | `8` | `124` | `MOCK-001..008`; `99` LNU-Phish + `24` VN offline cần Offline Replay Adapter |
 
-- **Quy tắc chống ép nhãn (Anti-Conflation Rule):**
-  - Toàn bộ **40 mẫu `PHISHING`** trong `LNU-Phish-Snippet` (bộ chính) và **4 mẫu `PHISHING`** có `target` là `other`/`unknown` trong `DS-02-PHRESHPHISH` (bộ thứ cấp) **phải** giữ `brand_impersonation_label = UNKNOWN` và `label_status = NEEDS_LABEL_CONFIRMATION`.
-  - Do đó, trên bộ chính 132 mẫu: **LNU-Phish (99 mẫu)** dùng để chấm điểm **Multimodal Phishing Detection (T1+T2+T3)** theo `phishing_label`; chỉ các mẫu đã xác minh thương hiệu mới được chấm điểm **Brand Impersonation Attribution**.
+## 4. Chống Rò rỉ Dữ liệu (Domain & Visual Duplicate Grouping)
+- Sử dụng `GroupKFold` theo `domain_group` (chuẩn hóa PSL `tldextract==5.1.2`).
+- **Visual Duplicate Constraint (`benchmark/duplicate_image_groups.csv`):** Nhóm `DUP-001` (`MM-064` và `MM-067`, 2 host khác nhau dùng chung ảnh chụp lừa đảo Alibaba, SHA-256 trùng khớp) **bắt buộc phải nằm cùng một fold** khi chia train/val/test.
+- **Tách lát cắt (`evaluation_slice`):** Báo cáo riêng `synthetic_mock_sites` (`8`), `vn_official_control` (`12`), `vn_hard_negative_candidate` (`13`), và `archived_multimodal_lnu_phish` (`99`).
+- **Independence Warning:** Mọi mẫu công khai giữ `leakage_check_status = INDEPENDENCE_UNVERIFIED` cho tới khi Nam đối chiếu loại trùng `registered_domain` / hash với tập huấn luyện Tier 1.
 
----
-
-## 2. Đánh giá Closed-Set vs Open-Set
-
-Bộ từ điển chính thức gồm đúng **12 Brand ID** (`brands.verified.json`, 26 tên miền xác minh DNS, 42 ánh xạ bí danh/sản phẩm trong `brand_mapping.csv` + `brand_id_mapping.csv`):
-
-1. **Closed-Set Brand Impersonation (`brand_mapping_status == IN_DICTIONARY`):**
-   - Áp dụng cho 12 thương hiệu VN (`momo`, `vietcombank`, `techcombank`, `bidv`, `agribank`, `vpbank`, `tpbank`, `sacombank`, `mbbank`, `acb`, `vib`, `shinhan`).
-   - Báo cáo: Top-1 Brand Accuracy, Precision/Recall cho `IMPOSTOR`, và False Positive Rate trên 12 `OFFICIAL_DOMAIN_CONTROL` (9/12 có screenshot cho T2).
-   - `MOCK-004` (`partner_bank`, `brand_mapping_status = NEEDS_MAPPING`) bị loại khỏi Closed-Set cho tới khi ánh xạ xong 1 Brand ID cụ thể.
-2. **Open-Set / Cross-Domain Generalization (`brand_mapping_status == OUT_OF_DICTIONARY` hoặc `UNKNOWN`):**
-   - Bộ chính (`LNU-Phish`, 99 mẫu `multimodal_complete`): chấm điểm khả năng phát hiện phishing đa phương thức (`phishing_label`: 40 `PHISHING` vs 59 `BENIGN`) ngoài từ điển 12 thương hiệu VN.
-   - Bộ thứ cấp (`DS-02-PHRESHPHISH`, 90 mẫu T1+T3): chấm điểm tổng quát hóa cross-domain trên 41 mẫu `OUT_OF_DICTIONARY` có nhãn thương hiệu toàn cầu + 45 `BENIGN`.
-
----
-
-## 3. Phân tầng Hard Negatives (`hard_negative_type`)
-
-| `hard_negative_type` | Bộ Chính (132 mẫu) | Vai trò đánh giá |
-| :--- | :--- | :--- |
-| `OFFICIAL_DOMAIN_CONTROL` | **12** (9 có ảnh 1280x720) | Kiểm thử Allowlist (T1) & Zero-False-Positive trên trang chính chủ (T1+T2). |
-| `CONTENT_HARD_NEGATIVE` | **2** (`MOCK-006`, `MOCK-007`, đủ 3 tầng) | Đo giảm cảnh báo giả (**False Takedown Reduction**) của T2+T3 so với Baseline T1 trên trang hợp pháp có chứa logo/tên thương hiệu. |
-| `UNVERIFIED_CANDIDATE` | **13** (12 có ảnh 1280x720) | Stress-test T1+T2 trên các trang fintech/báo chí/cơ quan nhà nước VN; chỉ nâng hạng lên `CONTENT_HARD_NEGATIVE` sau khi thu thập & xác minh HTML có đề cập thương hiệu mục tiêu. |
-| `NOT_APPLICABLE` | **105** (99 LNU-Phish + 5 mock impostor + 1 mock ambiguous) | Không tính vào nhóm Hard Negative. |
-
----
-
-## 4. Quy tắc Đánh giá Cổng Abstain (`ABSTAIN_NEEDS_REVIEW`)
-
-- `ABSTAIN_NEEDS_REVIEW` là **đầu ra của mô hình (model verdict)**, tuyệt đối không dùng làm ground truth mặc định.
-- Mọi báo cáo benchmark bắt buộc xuất đồng thời:
-  1. **Coverage:** `1 - abstain_rate`.
-  2. **Selective Precision / Recall / F1:** Tính trên tập mẫu có `predicted != ABSTAIN_NEEDS_REVIEW` (tách riêng theo bài toán `phishing_label` và `brand_impersonation_label`).
-  3. **Abstain Breakdown:** Tỷ lệ abstain trên từng nhóm nhãn thật (`PHISHING`/`IMPOSTOR`, `BENIGN`, và lát cắt riêng `AMBIGUOUS` gồm `MOCK-008`).
-  4. **False Takedown Rate (FTR):** `FP / (FP + TN)` trên toàn bộ `BENIGN` và báo cáo riêng trên `OFFICIAL_DOMAIN_CONTROL` + `CONTENT_HARD_NEGATIVE`.
-
----
-
-## 5. Quy tắc Thực thi Offline Adapter vs Live Runtime & Chia tập Chống Rò rỉ
-
-| Cột điều kiện | Bộ Chính (132 mẫu) | Bộ Thứ cấp (123 mẫu) | Quy tắc thực thi |
-| :--- | :--- | :--- | :--- |
-| `tier1_eligible` | **132** | **123** | Chạy Tầng 1 (Lexical/Allowlist). |
-| `tier2_eligible` | **128** | **0** | Chạy Tầng 2 (SigLIP 2 Visual Matcher với 12 logo local-only). |
-| `tier3_eligible` | **107** | **98** | Chạy Tầng 3 (Intention/DOM Form Analyzer). |
-| `multimodal_complete` | **107** | **0** | Đủ cả 3 phương thức (99 LNU-Phish + 8 Mocks). |
-| `offline_adapter_required` | **99** | **90** | **Bắt buộc** chạy qua Offline Adapter (đọc HTML + screenshot cục bộ; **cấm** Playwright truy cập URL phishing sống). |
-| `full_pipeline_runtime_ready` | **8** | **0** | Chạy trực tiếp end-to-end qua `POST /api/v1/scan` (8 fixture tĩnh `MOCK-001..008`; 99 LNU-Phish giữ `false` vì yêu cầu offline adapter). |
-
-- **Chia tập chống rò rỉ:** Mọi đánh giá Cross-Validation phải dùng **`GroupKFold` theo `domain_group`** (`registered_domain` chuẩn PSL cho domain thật, `ip_literal:sha256/<12-hex>` cho 3 mẫu IPv4 literal, và tách riêng lát cắt `is_synthetic == true`). Không bao giờ gộp điểm của 8 fixture tổng hợp vào điểm headline của dữ liệu thật.
+## 5. Yêu cầu Offline Replay Adapter (Thuộc Nam — Không Sửa `backend/` trong Q2)
+- Vì không truy cập URL phishing sống, Nam cần adapter đọc `ground_truth.csv` + `artifact_manifest.csv` + thư mục cục bộ (`local_artifacts/` & `local_vn_captures/`) để cấp trực tiếp `(url_metadata, screenshot_bytes, dom_html)` vào `Tier1Analyzer`, `VisualMatcher`, `IntentionAnalyzer` khi chạy `benchmark/evaluate.py`.

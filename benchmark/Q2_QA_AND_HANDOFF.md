@@ -1,36 +1,40 @@
-# Q2 QA Validation & Developer Handoff (`docs/quang-q1-q2-alignment`)
+# Q2 QA VALIDATION & DEVELOPER HANDOFF (`v2.1.0-final`)
 
-**Ngày kiểm tra:** 29/11/2026 | **Base Commit:** `f983e8a` (`main`) | **Execution Mode:** Multi-Agent Parallel (Agent 00 Orchestrator + Agent 01, Agent 02, Agent 03)
+**Ngày cập nhật:** 29/11/2026 | **Branch:** `docs/quang-q1-q2-alignment` | **Trạng thái:** `QUANG_SCOPE_COMPLETE` | `DATA_READY` (T1/T2/T3) | `RUNTIME_READY = NOT_RUN` (chờ Nam)
 
-## 1. Kết quả Independent QA (Agent 00)
+## 1. Bàn giao cho Nam (AI & Backend — `N2.1` & `N3.1`)
+- **Dataset & Manifests:**
+  - Primary multimodal (`132` mẫu): `benchmark/ground_truth.csv`, `benchmark/evaluation_manifest.csv`, `benchmark/dataset_summary.json` (`T1=132`, `T2=131`, `T3=131`, `Multimodal=131`, `Runtime=8`, `OfflineAdapter=123`).
+  - Secondary T1/T3 (`123` mẫu): `benchmark/secondary_phreshphish_manifest.csv`.
+  - Annotations & Quality: `benchmark/brand_annotation.csv` (`32` provisional + `8` review), `benchmark/annotation_review_queue.csv`, `benchmark/screenshot_manifest.csv` (`131`), `benchmark/artifact_manifest.csv` (`132`), `benchmark/screenshot_quality_report.csv`, `benchmark/duplicate_image_groups.csv` (`DUP-001`: `MM-064` + `MM-067`), `benchmark/image_preprocessing_manifest.csv`.
+- **Scripts tái lập di động (0 đường dẫn cứng):**
+  - `python benchmark/prepare_dataset.py --help`
+  - `python benchmark/validate_dataset.py --manifest-csv benchmark/ground_truth.csv --secondary-manifest-csv benchmark/secondary_phreshphish_manifest.csv`
+  - `python benchmark/capture_benign_screenshots.py --help` (chụp đồng bộ `screenshot.png` + `dom.html` cùng phiên)
+  - `python benchmark/prepare_reference_assets.py --validation-only` (xác minh SHA-256 12 logo cục bộ & in hướng dẫn tải hợp lệ)
+- **Reference Brand Kit (`benchmark/reference_brands/`):**
+  - `brands.verified.json` (khớp 100% 8 top-level keys của `backend/app/data/brands.json`), `official_domains.csv` (`23` `OFFICIAL_OWNERSHIP_VERIFIED`, `1` `OFFICIAL_REFERENCE_VERIFIED`, `2` `DNS_ONLY`), `brand_mapping.csv` (`42` entries), `logo_manifest.csv` (`12/12` PNG `>= 512px`, `SOURCE_VERIFIED` + `RIGHTS_UNVERIFIED`, `redistribution_allowed = false`).
+- **Gói bàn giao cục bộ di động:** `BRANDSHIELD_Q2_DATA_HANDOFF/` (16+ file sạch, không kèm raw phishing hay logo chưa có quyền phân phối).
+- **Ví dụ Input an toàn cho Offline Replay Adapter (khớp `schemas.py`):**
+  ```json
+  {
+    "sample_id": "VNB-001",
+    "url": "https://momo.vn/",
+    "screenshot_path": "<LOCAL_DATA_DIR>/local_vn_captures/VNB-001/screenshot.png",
+    "dom_html_path": "<LOCAL_DATA_DIR>/local_vn_captures/VNB-001/dom.html",
+    "session_matched": true,
+    "viewport": "1280x720",
+    "expected": {"phishing_label": "BENIGN", "brand_impersonation_label": "BENIGN", "brand_id": "momo"}
+  }
+  ```
+- **Dependencies thuộc Nam:** (1) Viết offline replay adapter nạp `(url_metadata, screenshot, dom_html)` của `99` LNU-Phish & `24` VN captures vào `evaluate.py`; (2) Đối chiếu tập train Tier 1 để mở khóa `INDEPENDENCE_UNVERIFIED`; (3) Chép cục bộ 12 logo `>= 512px` (không commit công khai).
 
-| Hạng mục Kiểm tra | Trạng thái | Chi tiết xác minh thực tế |
-| :--- | :---: | :--- |
-| **Primary Multimodal Dataset (`benchmark/ground_truth.csv`)** | `PASS` | `132` mẫu (`99` LNU-Phish `CC-BY-NC-ND-4.0` + `25` VN benign/controls + `8` mock sites); 35 cột schema v2.0.0; `0` lỗi, `0` trùng lặp. |
-| **Secondary Dataset (`benchmark/secondary_phreshphish_manifest.csv`)** | `PASS` | `123` mẫu (`90` PhreshPhish + `25` VN + `8` mock sites), đã nâng cấp PSL `tldextract==5.1.2` và tách nhãn phishing/impostor. |
-| **Screenshots & HTML Pairing (`screenshot_manifest.csv`)** | `PASS` | `128 / 128` ảnh trên đĩa decode PIL thành công & khớp SHA-256 (`99` LNU-Phish + `21/25` VN live capture + `8/8` mocks); `107` HTML/DOM; `107` multimodal complete. |
-| **PSL Domain Normalization (`validate_dataset.py`)** | `PASS` | `19/19` PSL unit tests PASS (`tldextract==5.1.2`); sửa `od.ua`, `wixsite.com`, `blogspot.com`, 3 IPv4 literals. |
-| **Honest Ground Truth & Brand Labels** | `PASS` | Không bịa nhãn thương hiệu cho 40 mẫu phishing LNU-Phish (`brand_impersonation_label = UNKNOWN`, `label_status = NEEDS_LABEL_CONFIRMATION`); `MOCK-004` (`NEEDS_MAPPING`), `MOCK-008` (`AMBIGUOUS`). |
-| **Reference Brand Kit (`benchmark/reference_brands/`)** | `PASS` (Local-Only Assets) | `12/12` thương hiệu khớp 8 top-level keys của `backend/app/data/brands.json`; `26` official domains DNS-verified; `12/12` logo mới độ phân giải cao (`>= 512px`) PIL+SHA-256 verified, thay toàn bộ 5 favicon `32–48px` (`redistribution_allowed = false`, lưu local-only). |
-| **Data Leakage vs Nam Training Set** | `BLOCKED` | `0` trùng lặp nội bộ; chưa có training manifest trên `feat/be-ai-tiers` -> giữ `INDEPENDENCE_UNVERIFIED` cho dữ liệu công khai. |
-| **Full Pipeline Runtime Readiness** | `PARTIAL` | `8/132` (`MOCK-001..008`) chạy được trực tiếp qua URL; `99` mẫu LNU-Phish cần Nam bổ sung offline replay adapter (`offline_adapter_required = 99`). |
-| **Q1 Minimal Reconciliation** | `PASS` | Đã sửa tài liệu `BoundingBox` khớp `{x, y, w, h, label, confidence}` trong `schemas.py`; ghi rõ `mock_4`, `mock_8` và `8/8` mock screenshots. |
-| **Git Scope & Developer Protection** | `PASS` | **0** file thay đổi trong `frontend/`, `backend/`, `shared/`, `mock-sites/`, `.github/`, `benchmark/evaluate.py`, root `README.md`, `benchmark/README.md`. |
+## 2. Bàn giao cho Kiệt (Frontend — `K1.2` & `K2.1`)
+- Tham chiếu `docs/q1-mock-sites-evidence/Q1_RECONCILIATION.md` & `data/evidence_fields.csv` (`BoundingBox` chuẩn hóa `{x, y, w, h, label, confidence}` trong `[0.0, 1.0]`).
+- Chốt nhãn cuối cùng với Nam cho `mock_4` (`partner_bank` -> `NEEDS_MAPPING`) và `mock_8` (`AMBIGUOUS` / `NEEDS_LABEL_CONFIRMATION`).
+- Không cần sửa frontend code trong phạm vi Q2; dùng đoạn khai báo trong `benchmark/DATA_COMPLIANCE.md` cho README nộp bài.
 
-## 2. Bàn giao cho Nam (AI / Backend — `N3.1` & `N2.1`)
-1. **Dùng ngay cho Benchmark (`N3.1`):**
-   - Primary multimodal manifest: `benchmark/ground_truth.csv` (`132` mẫu: `tier1=132`, `tier2=128`, `tier3=107`, `multimodal_complete=107`).
-   - Secondary T1/T3 manifest: `benchmark/secondary_phreshphish_manifest.csv` (`123` mẫu PhreshPhish + VN + mock).
-   - Quy trình & luật chấm: `benchmark/EVALUATION_PROTOCOL.md` (tách closed-set vs open-set, tách `synthetic_mock_sites`, dùng `domain_group` cho `GroupKFold`).
-   - Tái lập dữ liệu: `python benchmark/prepare_dataset.py --help` (đã gỡ toàn bộ đường dẫn cục bộ cố định) và `python benchmark/capture_benign_screenshots.py`.
-2. **Dùng ngay cho Brand Kit (`N2.1`):**
-   - `benchmark/reference_brands/brands.verified.json` khớp 100% 8 top-level keys của `backend/app/data/brands.json` (26 official domains DNS-verified).
-   - `12/12` logo độ phân giải cao (`>= 512px`, `<brand_id>.png`) đã chuẩn bị sẵn tại local-only (`Q2_AGENT_STAGING/agent02_brandkit/local_logos/`, `redistribution_allowed = false`) — Nam chép cục bộ để thay 5 favicon `32–48px` (`agribank`, `vpbank`, `vietcombank`, `techcombank`, `sacombank`).
-3. **Dependencies thuộc Nam:**
-   - Bổ sung offline replay adapter để nạp `local_artifacts` (URL + HTML + Screenshot) của 99 mẫu LNU-Phish vào `Tier1/Tier2/Tier3`.
-   - Đối chiếu domain tập train Tier 1 với `benchmark/ground_truth.csv` & `secondary_phreshphish_manifest.csv` để mở khóa `INDEPENDENCE_UNVERIFIED`.
-
-## 3. Bàn giao cho Kiệt (Frontend — `K1.2` & `K2.1`)
-1. Đọc `docs/q1-mock-sites-evidence/Q1_RECONCILIATION.md` và `data/evidence_fields.csv` (`BoundingBox` dùng `{x, y, w, h, label, confidence}` trong `[0.0, 1.0]`).
-2. Chốt nhãn cuối cùng với Nam cho `mock_4` (`partner_bank`) và `mock_8` (`ABSTAIN_NEEDS_REVIEW`).
-3. Dùng đoạn khai báo sẵn trong `benchmark/DATA_COMPLIANCE.md` khi cập nhật README cuối cuộc thi.
+## 3. Hành động còn lại cho Quang (Human-Only Blockers)
+1. **Duyệt `8` mẫu trong `benchmark/annotation_review_queue.csv`** (`MM-082, MM-083, MM-085, MM-087, MM-089, MM-091, MM-098, MM-099`) nếu cần xác nhận nhãn cuối.
+2. **Xin quyền / ghi nhận giới hạn sử dụng 12 logo doanh nghiệp** (hiện `SOURCE_VERIFIED` + `RIGHTS_UNVERIFIED`, `redistribution_allowed = false`).
+3. **Mở Pull Request** từ `docs/quang-q1-q2-alignment` -> `main` sau khi Nam & Kiệt hoàn tất review/merge nhánh feature.
