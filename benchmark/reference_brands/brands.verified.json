@@ -1,0 +1,78 @@
+{
+  "version": "2026-11-29-q2-verified",
+  "note": "Verified Brand Dictionary & Official Allowlist candidate for Tier 1 (baseline.py) and Tier 2 (visual_matcher.py). Compatible with backend/app/data/brands.json schema. Nam reviews before copying to runtime.",
+  "brands": [
+    {
+      "id": "momo",
+      "display_name": "MoMo",
+      "official_domains": ["momo.vn", "paylater.momo.vn"],
+      "keywords": ["momo", "ví momo", "vi momo", "paylater", "momo paylater", "túi thần tài", "tui than tai"]
+    },
+    {
+      "id": "vietcombank",
+      "display_name": "Vietcombank",
+      "official_domains": ["vietcombank.com.vn", "vcbdigibank.vietcombank.com.vn"],
+      "keywords": ["vietcombank", "vcb", "vcb digibank", "vcb neo", "vcbneo"]
+    },
+    {
+      "id": "techcombank",
+      "display_name": "Techcombank",
+      "official_domains": ["techcombank.com.vn", "onlinebanking.techcombank.com.vn"],
+      "keywords": ["techcombank", "tcb", "techcom", "techcombank mobile"]
+    },
+    {
+      "id": "bidv",
+      "display_name": "BIDV",
+      "official_domains": ["bidv.com.vn", "smartbanking.bidv.com.vn"],
+      "keywords": ["bidv", "bidv smartbanking", "bidv smart banking"]
+    },
+    {
+      "id": "agribank",
+      "display_name": "Agribank",
+      "official_domains": ["agribank.com.vn"],
+      "keywords": ["agribank", "agri bank", "agribank plus"]
+    },
+    {
+      "id": "vpbank",
+      "display_name": "VPBank",
+      "official_domains": ["vpbank.com.vn", "neo.vpbank.com.vn"],
+      "keywords": ["vpbank", "vp bank", "vpbank neo"]
+    },
+    {
+      "id": "tpbank",
+      "display_name": "TPBank",
+      "official_domains": ["tpbank.vn", "tpbank.com.vn", "ebank.tpbank.vn"],
+      "keywords": ["tpbank", "tp bank", "tpbank ebank"]
+    },
+    {
+      "id": "sacombank",
+      "display_name": "Sacombank",
+      "official_domains": ["sacombank.com.vn", "isacombank.com.vn"],
+      "keywords": ["sacombank", "sacom bank", "sacombank pay"]
+    },
+    {
+      "id": "mbbank",
+      "display_name": "MB Bank",
+      "official_domains": ["mbbank.com.vn", "online.mbbank.com.vn"],
+      "keywords": ["mbbank", "mb bank", "ngan hang quan doi"]
+    },
+    {
+      "id": "acb",
+      "display_name": "ACB",
+      "official_domains": ["acb.com.vn", "online.acb.com.vn"],
+      "keywords": ["acb", "acb bank", "acb one"]
+    },
+    {
+      "id": "vib",
+      "display_name": "VIB",
+      "official_domains": ["vib.com.vn", "myvib.vib.com.vn"],
+      "keywords": ["vib", "vib bank", "myvib"]
+    },
+    {
+      "id": "shinhan",
+      "display_name": "Shinhan Bank",
+      "official_domains": ["shinhan.com.vn", "online.shinhan.com.vn"],
+      "keywords": ["shinhan", "shinhan bank", "shinhan sol"]
+    }
+  ]
+}

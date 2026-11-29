@@ -1,0 +1,16 @@
+brand_id,display_name,official_domain,domain_scope,verified_source_url,verified_date,verification_status
+momo,MoMo,momo.vn,ROOT_OFFICIAL,https://momo.vn,2026-11-29,VERIFIED
+momo,MoMo,paylater.momo.vn,SUBDOMAIN_SERVICE,https://momo.vn,2026-11-29,VERIFIED
+vietcombank,Vietcombank,vietcombank.com.vn,ROOT_OFFICIAL,https://www.vietcombank.com.vn,2026-11-29,VERIFIED
+vietcombank,Vietcombank,vcbdigibank.vietcombank.com.vn,DIGIBANK_PORTAL,https://vcbdigibank.vietcombank.com.vn,2026-11-29,VERIFIED
+techcombank,Techcombank,techcombank.com.vn,ROOT_OFFICIAL,https://techcombank.com.vn,2026-11-29,VERIFIED
+bidv,BIDV,bidv.com.vn,ROOT_OFFICIAL,https://bidv.com.vn,2026-11-29,VERIFIED
+agribank,Agribank,agribank.com.vn,ROOT_OFFICIAL,https://www.agribank.com.vn,2026-11-29,VERIFIED
+vpbank,VPBank,vpbank.com.vn,ROOT_OFFICIAL,https://www.vpbank.com.vn,2026-11-29,VERIFIED
+tpbank,TPBank,tpbank.vn,ROOT_OFFICIAL,https://tpbank.vn,2026-11-29,VERIFIED
+tpbank,TPBank,tpbank.com.vn,ALT_OFFICIAL,https://tpbank.com.vn,2026-11-29,VERIFIED
+sacombank,Sacombank,sacombank.com.vn,ROOT_OFFICIAL,https://www.sacombank.com.vn,2026-11-29,VERIFIED
+mbbank,MB Bank,mbbank.com.vn,ROOT_OFFICIAL,https://www.mbbank.com.vn,2026-11-29,VERIFIED
+acb,ACB,acb.com.vn,ROOT_OFFICIAL,https://acb.com.vn,2026-11-29,VERIFIED
+vib,VIB,vib.com.vn,ROOT_OFFICIAL,https://www.vib.com.vn,2026-11-29,VERIFIED
+shinhan,Shinhan Bank,shinhan.com.vn,ROOT_OFFICIAL,https://shinhan.com.vn,2026-11-29,VERIFIED

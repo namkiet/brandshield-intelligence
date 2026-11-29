@@ -1,0 +1,36 @@
+{
+  "dataset_version": "q2-v1.0.0",
+  "generated_at": "2026-11-29T07:13:00+07:00",
+  "total_samples": 123,
+  "ground_truth_distribution": {
+    "IMPOSTOR": 50,
+    "BENIGN": 72,
+    "AMBIGUOUS": 1
+  },
+  "slice_distribution": {
+    "cross_domain_public": 90,
+    "vn_fintech_hard_negative": 25,
+    "synthetic_mock_sites": 8
+  },
+  "synthetic_count": 8,
+  "real_data_count": 115,
+  "tier_eligibility": {
+    "tier1_eligible": 123,
+    "tier2_eligible": 0,
+    "tier3_eligible": 98,
+    "full_pipeline_eligible": 0
+  },
+  "language_distribution": {
+    "en": 73,
+    "ru": 2,
+    "de": 1,
+    "ko": 2,
+    "ja": 7,
+    "th": 2,
+    "pt": 1,
+    "tr": 1,
+    "it": 1,
+    "vi": 33
+  },
+  "critical_modality_gap": "Tier 2 SigLIP 2 requires webpage screenshots (1280x720). Public PhreshPhish provides URL+HTML only; live phishing URLs were NOT crawled for screenshots due to safety rules. Therefore tier2_eligible=0 and full_pipeline_eligible=0 until safe archived screenshots or controlled fixture captures are provided."
+}

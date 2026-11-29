@@ -1,0 +1,13 @@
+brand_id,brand_name,rights_holder,official_website,official_brand_kit_note,partnership_claim_status
+momo,MoMo,M_Service JSC,https://momo.vn,Primary contest target ecosystem (MoMo Tech Contest 2026),CONTEST_ECOSYSTEM_TARGET
+vietcombank,Vietcombank,Ngân hàng TMCP Ngoại thương Việt Nam,https://www.vietcombank.com.vn,Starter brand in backend/app/data/brands.json; do not claim formal partnership without official source,STARTER_LIST_UNVERIFIED_PARTNERSHIP
+techcombank,Techcombank,Ngân hàng TMCP Kỹ thương Việt Nam,https://techcombank.com.vn,Starter brand in backend/app/data/brands.json,STARTER_LIST_UNVERIFIED_PARTNERSHIP
+bidv,BIDV,Ngân hàng TMCP Đầu tư và Phát triển Việt Nam,https://bidv.com.vn,Starter brand in backend/app/data/brands.json,STARTER_LIST_UNVERIFIED_PARTNERSHIP
+agribank,Agribank,Ngân hàng Nông nghiệp và Phát triển Nông thôn VN,https://www.agribank.com.vn,Starter brand in backend/app/data/brands.json,STARTER_LIST_UNVERIFIED_PARTNERSHIP
+vpbank,VPBank,Ngân hàng TMCP Việt Nam Thịnh Vượng,https://www.vpbank.com.vn,Starter brand in backend/app/data/brands.json,STARTER_LIST_UNVERIFIED_PARTNERSHIP
+tpbank,TPBank,Ngân hàng TMCP Tiên Phong,https://tpbank.vn,Starter brand in backend/app/data/brands.json,STARTER_LIST_UNVERIFIED_PARTNERSHIP
+sacombank,Sacombank,Ngân hàng TMCP Sài Gòn Thương Tín,https://www.sacombank.com.vn,Starter brand in backend/app/data/brands.json,STARTER_LIST_UNVERIFIED_PARTNERSHIP
+mbbank,MB Bank,Ngân hàng TMCP Quân đội,https://www.mbbank.com.vn,Starter brand in backend/app/data/brands.json,STARTER_LIST_UNVERIFIED_PARTNERSHIP
+acb,ACB,Ngân hàng TMCP Á Châu,https://acb.com.vn,Starter brand in backend/app/data/brands.json,STARTER_LIST_UNVERIFIED_PARTNERSHIP
+vib,VIB,Ngân hàng TMCP Quốc tế Việt Nam,https://www.vib.com.vn,Starter brand in backend/app/data/brands.json,STARTER_LIST_UNVERIFIED_PARTNERSHIP
+shinhan,Shinhan Bank,Ngân hàng TNHH MTV Shinhan Việt Nam,https://shinhan.com.vn,Starter brand in backend/app/data/brands.json,STARTER_LIST_UNVERIFIED_PARTNERSHIP
