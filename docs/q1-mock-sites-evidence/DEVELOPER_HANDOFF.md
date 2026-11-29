@@ -5,7 +5,7 @@
 ## 1. Bàn giao cho Kiệt (Frontend & 8 Mock Sites — `mock-sites/` & `feat/fe-k2-case-detail`)
 1. **8 Mock Sites thực tế (`mock_1`..`mock_8`):** Đã được Kiệt triển khai tại `mock-sites/case-1-momo-otp-impostor/` .. `mock-sites/case-8-ambiguous-abstain/` và publish trên GitHub Pages, khớp 100% với `quick_sample_pills` trong `shared/api_contract.json`.
 2. **An toàn (đã xác minh bởi `mock-sites/test_mock_sites.py`):** Cả 8 trang đều có banner `"TRANG MÔ PHỎNG PHỤC VỤ MOMO TECH CONTEST - KHÔNG THU THẬP DỮ LIỆU"`, `noindex`, `preventDefault` chặn submit form, và không chứa form/OTP/QR thu thập dữ liệu thật.
-3. **Evidence Rendering (`evidence_fields.csv`):** UI trang Case Detail (`feat/fe-k2-case-detail`) bám theo schema thực tế trong `backend/app/schemas.py` (`capture`, `layer1_lexical`, `layer2_visual` với `bounding_box` normalized `[ymin, xmin, ymax, xmax]`, `layer3_intention`, `verdict`, `confidence`, `review_status`).
+3. **Evidence Rendering (`evidence_fields.csv`):** UI trang Case Detail (`feat/fe-k2-case-detail`) bám theo schema thực tế trong `backend/app/schemas.py` (`capture`, `layer1_lexical`, `layer2_visual` với `BoundingBox` normalized `{x, y, w, h, label, confidence}` trong `[0.0, 1.0]`, `layer3_intention`, `verdict`, `confidence`, `review_status`). Lưu ý không dùng `[ymin, xmin, ymax, xmax]` nếu không chuyển đổi sang `{x, y, w, h}`.
 
 ## 2. Bàn giao cho Nam (Backend & Multi-Modal 3-Tier AI Pipeline — `feat/be-ai-tiers`)
 1. **Kiến trúc thực tế:** 3 tầng độc lập (`layer1_lexical` LightGBM/XGBoost + RDAP, `layer2_visual` SigLIP 2 + YOLO-World/OWLv2, `layer3_intention` Qwen2.5-3B-Instruct 4-bit) thay thế cho `M1–M4B` (`SimHash`/`ACI` trong v1.4).

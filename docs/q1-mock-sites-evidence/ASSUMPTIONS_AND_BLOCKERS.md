@@ -10,4 +10,4 @@
 
 ## 3. Điểm nghẽn hiện tại trên `main` (thuộc phạm vi tích hợp của Nam & Kiệt)
 1. **Nhánh `feat/be-ai-tiers` và `feat/fe-k2-case-detail` chưa merge vào `main`:** Do đó trên `main` chưa có endpoint `/api/scan` live và chưa có ảnh chụp màn hình 1280x720 cho `mock_1`..`mock_8`.
-2. **Tier 2 Modality Gap trên dữ liệu công khai:** Bộ dữ liệu công khai PhreshPhish không kèm screenshot 1280x720 (và không crawl URL phishing sống vì lý do an toàn), nên đánh giá offline hiện chạy Tier 1 + Tier 3 trước.
+2. **Độ phủ Modality Q2 (đã cập nhật):** Primary dataset (`benchmark/ground_truth.csv`, `132` mẫu) hiện có `128/132` screenshot PIL-verified (`99` LNU-Phish archived + `21/25` VN benign live capture + `8/8` mock sites), `107/132` multimodal complete (`tier1=132`, `tier2=128`, `tier3=107`), nhưng `99` mẫu LNU-Phish cần offline replay adapter của Nam (`full_pipeline_runtime_ready = 8`) và chưa có nhãn `target_brand` độc lập (`brand_impersonation_label = UNKNOWN`).
