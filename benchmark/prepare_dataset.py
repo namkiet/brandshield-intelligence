@@ -82,7 +82,7 @@ def main() -> None:
     df_p["date_dt"] = pd.to_datetime(df_p["date"], errors="coerce")
     df_p = df_p.dropna(subset=["date_dt"]).sort_values("date_dt")
     # Use newest 2025 slice to minimize overlap with older 2024 training data
-    df_2025 = df_p[df_p["date_dt"] >= "2025-05-01"].drop_duplicates(subset=["apex"]).copy()
+    df_2025 = df_p[(df_p["date_dt"] >= "2025-05-01") & (df_p["apex"] != "")].drop_duplicates(subset=["apex"]).copy()
 
     ph_sub = df_2025[df_2025["label"] == "phish"].sample(n=45, random_state=SEED)
     be_sub = df_2025[df_2025["label"] == "benign"].sample(n=45, random_state=SEED)

@@ -21,15 +21,14 @@
     "full_pipeline_eligible": 0
   },
   "language_distribution": {
-    "en": 73,
+    "en": 76,
     "ru": 2,
     "de": 1,
     "ko": 2,
-    "ja": 7,
+    "ja": 5,
     "th": 2,
     "pt": 1,
-    "tr": 1,
-    "it": 1,
+    "fr": 1,
     "vi": 33
   },
   "critical_modality_gap": "Tier 2 SigLIP 2 requires webpage screenshots (1280x720). Public PhreshPhish provides URL+HTML only; live phishing URLs were NOT crawled for screenshots due to safety rules. Therefore tier2_eligible=0 and full_pipeline_eligible=0 until safe archived screenshots or controlled fixture captures are provided."

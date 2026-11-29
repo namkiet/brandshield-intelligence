@@ -1,14 +1,15 @@
-# Acceptance Tests & QA Validation Summary (Task Q1)
+# Acceptance Tests & QA Validation Summary (Task Q1 — Reconciled)
 
-## 1. Kết quả Kiểm tra Tự động Q1 (Đã chạy thực tế)
-- **Ground Truth (`data/mock_ground_truth.csv`):** `PASS` — đúng 8 dòng (`5 PHISH`: `KIT_A` 3, `KIT_B` 2; `3 BENIGN`), 0 URL thật, 0 PII.
-- **Cluster Relationships (`data/expected_cluster_relationships.csv`):** `PASS` — đúng 28 cặp (`4 SAME_KIT`, `6 DIFFERENT_KIT`, `15 PHISH_BENIGN_SEPARATED`, `3 BENIGN_BENIGN_NOT_APPLICABLE`).
-- **JSON Schema Draft 2020-12 (`schemas/evidence_pack.schema.json`):** `PASS` — 4/4 ví dụ (`single_case.json`, `kit_cluster.json`, `incomplete_evidence.json`, `rejected_case.json`) hợp lệ 100%, đều có `is_synthetic = true` và `submission_status` thuộc `NOT_SENT` / `SIMULATION_ONLY`.
-- **Safety & Anti-Leakage (`MS01–MS08`):** `PASS` — 8/8 spec có banner MoMo Tech Contest, không có form/OTP/QR/JS, `MS05` có 0 lần xuất hiện chuỗi `"finflow"`.
+## 1. Kết quả Kiểm tra Tự động & Đối chiếu Q1 (Đã chạy thực tế)
+- **Ground Truth (`data/mock_ground_truth.csv`):** `PASS` — 8 dòng khớp 100% `mock_1`..`mock_8` trong `shared/api_contract.json` (`5 IMPOSTOR_SUSPECTED`, `2 BENIGN`, `1 ABSTAIN_NEEDS_REVIEW`), 0 URL phishing thật, 0 PII.
+- **Manifest (`data/mock_sites_manifest.json`):** `PASS` — 8 URLs `https://namkiet.github.io/brandshield-intelligence/case-1-.../` .. `case-8-.../`, khớp `mock-sites/test_mock_sites.py`.
+- **Evidence Fields (`data/evidence_fields.csv`):** `PASS` — 37 trường đối chiếu trực tiếp với `backend/app/schemas.py` (`ScanResponse`, `CaptureInfo`, `Layer1Lexical`, `Layer2Visual`, `Layer3Intention`, `ReviewRequest`), phân rõ `IMPLEMENTED_MVP` và `ROADMAP_V2`.
+- **Safety & Anti-Leakage (`mock-sites/test_mock_sites.py`):** `PASS` — 8/8 trang có banner MoMo Tech Contest, `noindex`, `preventDefault`, không thu thập dữ liệu thật.
+- **Legacy Sentinel v1.4 (`MS01–MS08`):** Được giữ lại làm tài liệu tham khảo lịch sử với nhãn `LEGACY / SUPERSEDED FOR MVP` (xem [Q1_RECONCILIATION.md](Q1_RECONCILIATION.md)).
 
-## 2. Trạng thái 16 Test Suites (`TS01–TS16`)
-| Nhóm Test Suite | Trạng thái | Ghi chú |
+## 2. Trạng thái Kiểm thử Tích hợp (MVP Alignment)
+| Nhóm Kiểm thử | Trạng thái | Ghi chú |
 | :--- | :---: | :--- |
-| `TS01–TS04`, `TS12–TS15`, `TC-TS16-01` (Đặc tả, An toàn, Data, Schema, Gate, Handoff) | **`PASS` (9)** | Đã xác minh trực tiếp trên bộ tài liệu Q1. |
-| `TS05–TS11` (Kiểm thử Pipeline `M1–M4A` trên 8 Fixture) | **`NOT_RUN` (7)** | Chờ Kiệt dựng 8 fixture (`K1.2`) và Nam chạy ánh xạ `synthetic_url`. |
-| `TC-TS16-02` (Live API/UI & `M4B` PDF Export) | **`BLOCKED` (1)** | Chờ triển khai Backend FastAPI, SOC UI và `M4B`. |
+| `Q1-DOC-01..04` (Reconciliation, Mock Truth, Manifest, Evidence Fields) | **`PASS`** | Xác minh tự động 100% khớp `shared/api_contract.json` và `schemas.py`. |
+| `K1.2-SAFETY` (`mock-sites/test_mock_sites.py`) | **`PASS`** | Đã được Kiệt triển khai và xác minh trên `main`. |
+| `E2E-PIPELINE` (Live `POST /api/scan` trên `mock_1`..`mock_8`) | **`PENDING_INTEGRATION`** | Đợi merge nhánh `feat/be-ai-tiers` + `feat/fe-k2-case-detail` của Nam và Kiệt. |
