@@ -1,0 +1,140 @@
+{
+  "schema_version": "1.0.0-draft",
+  "packet_metadata": {
+    "packet_id": "660e8400-e29b-41d4-a716-446655440005",
+    "packet_version": "1.0",
+    "packet_generated_at": "2026-11-29T05:00:00Z",
+    "packet_mode": "SINGLE_URL",
+    "target_recipient_type": "NONE",
+    "recipient_reference": null,
+    "requested_action": "HUMAN_REVIEW_REQUIRED_ABSTAIN",
+    "included_case_ids": ["550e8400-e29b-41d4-a716-446655440008"],
+    "included_evidence_ids": ["EV-SYN-08-URL", "EV-SYN-08-HTML"],
+    "packet_status": "PENDING_REVIEW",
+    "submission_status": "NOT_SENT",
+    "packet_checksum": null
+  },
+  "case_identity": {
+    "case_id": "550e8400-e29b-41d4-a716-446655440008",
+    "alert_id": "550e8400-e29b-41d4-a716-446655440108",
+    "scan_id": "550e8400-e29b-41d4-a716-446655440208",
+    "source_type": "SYNTHETIC_FIXTURE",
+    "source_reference": "case-8-ambiguous-abstain (Synthetic Abstain Gate Fixture)",
+    "first_seen_at": "2026-11-29T04:55:00Z",
+    "last_seen_at": "2026-11-29T04:55:03Z",
+    "is_synthetic": true
+  },
+  "url_and_network": {
+    "raw_url": "https://promo-ambiguous-partner.example/uu-dai-gioi-han",
+    "normalized_url": "https://promo-ambiguous-partner.example/uu-dai-gioi-han",
+    "final_url": "https://promo-ambiguous-partner.example/uu-dai-gioi-han",
+    "hostname": "promo-ambiguous-partner.example",
+    "registered_domain": "promo-ambiguous-partner.example",
+    "hosting_category": "SYNTHETIC_TEST_DOMAIN",
+    "redirect_chain": [],
+    "http_status_code": 200,
+    "fetch_status": "AVAILABLE",
+    "fetch_error": null,
+    "observed_ip": null,
+    "dns_observations": null,
+    "tls_observations": null
+  },
+  "detection_m1": {
+    "evidence_classification": "DERIVED",
+    "url_risk_score": 0.35,
+    "routing_decision": "ESCALATE_M2",
+    "routing_reason": "Suspicious promotional keyword on non-allowlisted domain; escalated for content review",
+    "model_version": "mvp-tier1-lexical-illustrative",
+    "url_inference_latency_ms": null,
+    "html_fetch_required": true,
+    "html_fetch_performed": true
+  },
+  "detection_m2": {
+    "availability": "AVAILABLE",
+    "html_fetch_timestamp": "2026-11-29T04:55:01Z",
+    "html_artifact_reference": "fixture://case-8-ambiguous-abstain/static_html",
+    "html_content_hash": null,
+    "page_title": "Chương trình Ưu đãi Giới hạn — Trang Kiểm thử Mập mờ (Synthetic)",
+    "observed_indicator_references": ["EV-SYN-08-URL", "EV-SYN-08-HTML"],
+    "m2_verdict": "DEFER_SOC",
+    "m2_risk_score": 0.52,
+    "conformal_output": null,
+    "defer_reason": "Xác suất hiệu chỉnh nằm trong vùng bất định [0.25, 0.75] (tương đương ABSTAIN_NEEDS_REVIEW trong MVP); không phát hiện biểu mẫu thu thập OTP/PIN/CCCD.",
+    "model_version": "mvp-abstain-gate-illustrative"
+  },
+  "kit_clustering_m3": {
+    "availability": "NOT_APPLICABLE",
+    "kit_cluster_id": null,
+    "simhash_64": null,
+    "cluster_member_count": 0,
+    "benign_template_guard_status": "NOT_RUN",
+    "cluster_members": []
+  },
+  "brand_attribution_m4a": {
+    "target_brand": "UNKNOWN",
+    "candidate_brands": ["SYN_BRAND_FINFLOW"],
+    "brand_confidence_score": 0.52,
+    "brand_dictionary_version": "1.0.0-synthetic",
+    "brand_signal_source": ["html_body"],
+    "matched_evidence_references": ["EV-SYN-08-HTML"],
+    "attribution_status": "UNATTRIBUTED",
+    "verified_brand": null
+  },
+  "rdap_infrastructure": {
+    "rdap_lookup_status": "NOT_APPLICABLE",
+    "rdap_lookup_timestamp": null,
+    "registrar_name": null,
+    "registration_date": null,
+    "abuse_contact_reference": null,
+    "asn": null,
+    "network_provider": null
+  },
+  "evidence_integrity": {
+    "artifacts": [
+      {
+        "evidence_id": "EV-SYN-08-URL",
+        "evidence_source": "Synthetic Abstain Fixture Input",
+        "evidence_classification": "OBSERVED",
+        "evidence_collected_at": "2026-11-29T04:55:00Z",
+        "artifact_reference": "fixture://case-8-ambiguous-abstain/url",
+        "artifact_hash": null,
+        "hash_algorithm": "SHA-256"
+      },
+      {
+        "evidence_id": "EV-SYN-08-HTML",
+        "evidence_source": "Synthetic Abstain Fixture Static HTML (no runtime hash fabricated)",
+        "evidence_classification": "OBSERVED",
+        "evidence_collected_at": "2026-11-29T04:55:01Z",
+        "artifact_reference": "fixture://case-8-ambiguous-abstain/static_html",
+        "artifact_hash": null,
+        "hash_algorithm": "SHA-256"
+      }
+    ],
+    "screenshot_availability": "NOT_COLLECTED",
+    "screenshot_reference": null,
+    "screenshot_hash": null
+  },
+  "technical_summary": {
+    "summary_template_version": "tpl-vi-det-1.0",
+    "summary_text_vi": "[SIMULATION] Trang khuyến mãi mập mờ (EV-SYN-08-URL, EV-SYN-08-HTML) có điểm rủi ro nằm trong vùng bất định (0.52) và không phát hiện biểu mẫu thu thập thông tin xác thực. Hệ thống từ chối kết luận tự động (Abstain) và chuyển chuyên viên SecOps xác minh thủ công. Trạng thái: NOT_SENT.",
+    "referenced_evidence_ids": ["EV-SYN-08-URL", "EV-SYN-08-HTML"],
+    "missing_evidence_list": [
+      "credential_form_signal (NOT_PRESENT)",
+      "rdap_infrastructure (NOT_APPLICABLE)",
+      "screenshot (NOT_COLLECTED)",
+      "analyst_verification (PENDING)"
+    ]
+  },
+  "human_review": {
+    "review_status": "PENDING_REVIEW",
+    "analyst_decision": "PENDING",
+    "analyst_reference": null,
+    "reviewed_at": null,
+    "review_reason": null,
+    "verified_evidence_references": [],
+    "approval_status": "PENDING_HUMAN_REVIEW",
+    "approved_at": null,
+    "rejection_reason": null,
+    "requested_additional_evidence": "Chuyên viên SecOps đối chiếu chiến dịch truyền thông hợp tác thực tế trước khi chọn CONFIRMED_IMPOSTOR, MARKED_BENIGN hoặc FOLLOW_UP."
+  }
+}
