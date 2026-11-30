@@ -5,6 +5,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { INITIAL_MOCK_CASES } from "@/lib/mock-data";
@@ -41,21 +42,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [activeScan, setActiveScan] = useState<ScanResult | null>(
     USE_MOCK ? INITIAL_MOCK_CASES[0] : null
   );
+  const requestVersion = useRef(0);
+  const mutationVersion = useRef(0);
+  const caseMutations = useRef(new Map<string, { version: number; item: ScanResult }>());
+  const reviewMutations = useRef(new Map<string, { version: number; review: CaseReview }>());
 
   const refreshCases = useCallback(async () => {
     if (USE_MOCK) return;
+    const request = ++requestVersion.current;
+    const startedAt = mutationVersion.current;
     setCasesLoading(true);
     setCasesError(null);
     try {
       const response = await getCases({ limit: 100 });
-      setCases(response.items);
-      setActiveScan(response.items[0] ?? null);
+      if (request !== requestVersion.current) return;
+      const merged = new Map(response.items.map((item) => [item.case_id, item]));
+      const additions: ScanResult[] = [];
+      for (const [id, mutation] of caseMutations.current) {
+        if (mutation.version <= startedAt) continue;
+        if (!merged.has(id)) additions.push(mutation.item);
+        else merged.set(id, mutation.item);
+      }
+      const items = [...additions.reverse(), ...merged.values()].map((item) => {
+        const mutation = reviewMutations.current.get(item.case_id);
+        return mutation && mutation.version > startedAt
+          ? { ...item, review: mutation.review }
+          : item;
+      });
+      setCases(items);
+      setActiveScan((previous) =>
+        items.find((item) => item.case_id === previous?.case_id) ?? items[0] ?? null
+      );
     } catch (err) {
+      if (request !== requestVersion.current) return;
       setCasesError(
         err instanceof Error ? err.message : "Không thể tải hàng đợi hồ sơ"
       );
     } finally {
-      setCasesLoading(false);
+      if (request === requestVersion.current) setCasesLoading(false);
     }
   }, []);
 
@@ -103,7 +127,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setDemoLoggedIn((prev) => !prev);
   };
 
-  const upsertCase = (result: ScanResult) => {
+  const upsertCase = useCallback((result: ScanResult) => {
+    caseMutations.current.set(result.case_id, {
+      version: ++mutationVersion.current,
+      item: result,
+    });
+    reviewMutations.current.delete(result.case_id);
     if (!USE_MOCK) setCasesError(null);
     setCases((prev) => {
       const exists = prev.some((c) => c.case_id === result.case_id);
@@ -112,9 +141,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return [result, ...prev];
     });
-  };
+    setActiveScan((previous) => previous?.case_id === result.case_id ? result : previous);
+  }, []);
 
   const updateCaseReview = (caseId: string, review: CaseReview) => {
+    reviewMutations.current.set(caseId, {
+      version: ++mutationVersion.current,
+      review,
+    });
     setCases((prev) =>
       prev.map((c) => (c.case_id === caseId ? { ...c, review } : c))
     );

@@ -105,12 +105,15 @@ export async function scanUrl(
   return res.json();
 }
 
-export async function getCases(params?: {
-  verdict?: Verdict | "ALL";
-  review_status?: ReviewStatus | "ALL";
-  limit?: number;
-  offset?: number;
-}): Promise<CasesListResponse> {
+export async function getCases(
+  params?: {
+    verdict?: Verdict | "ALL";
+    review_status?: ReviewStatus | "ALL";
+    limit?: number;
+    offset?: number;
+  },
+  signal?: AbortSignal
+): Promise<CasesListResponse> {
   if (USE_MOCK) {
     let items = [...INITIAL_MOCK_CASES];
     if (params?.verdict && params.verdict !== "ALL") {
@@ -134,7 +137,10 @@ export async function getCases(params?: {
           (c) => c.decision.verdict === "BENIGN"
         ).length,
       },
-      items,
+      items: items.slice(
+        params?.offset ?? 0,
+        (params?.offset ?? 0) + (params?.limit ?? 50)
+      ),
     };
   }
 
@@ -150,6 +156,7 @@ export async function getCases(params?: {
 
   const res = await fetch(`${API_BASE_URL}/api/v1/cases?${query.toString()}`, {
     cache: "no-store",
+    signal,
   });
   if (!res.ok) {
     throw new Error(
@@ -157,6 +164,26 @@ export async function getCases(params?: {
     );
   }
   return res.json();
+}
+
+// The API has no GET-by-ID route; resolve deep links through its paginated list.
+export async function findCaseById(
+  caseId: string,
+  signal?: AbortSignal
+): Promise<ScanResult | null> {
+  let offset = 0;
+  while (true) {
+    signal?.throwIfAborted();
+    const page = await getCases({ limit: 100, offset }, signal);
+    const match = page.items.find((item) => item.case_id === caseId);
+    if (match) return match;
+    const nextOffset = page.offset + page.limit;
+    if (nextOffset >= page.total) return null;
+    if (nextOffset <= offset || page.items.length === 0) {
+      throw new Error("Case lookup could not advance through API pages");
+    }
+    offset = nextOffset;
+  }
 }
 
 export async function reviewCase(

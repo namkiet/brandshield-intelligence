@@ -27,7 +27,7 @@ export function Navbar({ isWorkbench = false }: { isWorkbench?: boolean }) {
     {
       href: "/cases",
       label: "SecOps Triage",
-      badge: cases.length,
+      badge: USE_MOCK ? cases.length : undefined,
       icon: LayoutList,
       match: (p: string) => p.startsWith("/cases"),
     },

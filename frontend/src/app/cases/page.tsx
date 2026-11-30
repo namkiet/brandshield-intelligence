@@ -34,9 +34,14 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { scanUrl } from "@/lib/api";
+import { getCases, scanUrl, USE_MOCK } from "@/lib/api";
 import { SIMULATED_FEED_PRESETS, SOURCE_META } from "@/lib/mock-data";
-import type { ReviewStatus, ScanSource, Verdict } from "@/lib/types";
+import type {
+  CasesListResponse,
+  ReviewStatus,
+  ScanSource,
+  Verdict,
+} from "@/lib/types";
 import { formatTimeUtc7, getDisplayUrl, parseUrlParts } from "@/lib/utils";
 
 const ALL_SOURCES: ScanSource[] = [
@@ -161,18 +166,27 @@ function DonutSummaryCard({
 }
 
 export default function CasesPage() {
-  const {
-    cases,
-    casesLoading,
-    casesError,
-    refreshCases,
-    upsertCase,
-    setActiveScan,
-  } = useAppState();
+  const { cases: cachedCases, upsertCase, setActiveScan } = useAppState();
   const [mounted, setMounted] = useState(false);
-  const [verdictFilter, setVerdictFilter] = useState<Verdict | "ALL">("ALL");
+  const [query, setQuery] = useState<{
+    verdict: Verdict | "ALL";
+    review_status: ReviewStatus | "ALL";
+    offset: number;
+  }>({ verdict: "ALL", review_status: "ALL", offset: 0 });
+  const verdictFilter = query.verdict;
+  const reviewFilter = query.review_status;
+  const setVerdictFilter = (verdict: Verdict | "ALL") =>
+    setQuery((prev) => ({ ...prev, verdict, offset: 0 }));
+  const setReviewFilter = (review_status: ReviewStatus | "ALL") =>
+    setQuery((prev) => ({ ...prev, review_status, offset: 0 }));
   const [sourceFilter, setSourceFilter] = useState<ScanSource | "ALL">("ALL");
-  const [reviewFilter, setReviewFilter] = useState<ReviewStatus | "ALL">("ALL");
+  const [pageState, setPageState] = useState<{
+    query: typeof query;
+    response: CasesListResponse | null;
+    error: string | null;
+    loading: boolean;
+  }>({ query, response: null, error: null, loading: !USE_MOCK });
+  const [refreshKey, setRefreshKey] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [simulating, setSimulating] = useState(false);
   const [feedIndex, setFeedIndex] = useState(0);
@@ -182,6 +196,50 @@ export default function CasesPage() {
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    if (USE_MOCK) return;
+    const controller = new AbortController();
+    setPageState({ query, response: null, error: null, loading: true });
+    getCases({ ...query, limit: 50 }, controller.signal)
+      .then((response) => {
+        if (!controller.signal.aborted) {
+          if (query.offset > 0 && response.offset >= response.total) {
+            setQuery((prev) => ({
+              ...prev,
+              offset: Math.max(0, Math.ceil(response.total / response.limit) - 1) * response.limit,
+            }));
+            return;
+          }
+          setPageState({ query, response, error: null, loading: false });
+        }
+      })
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) {
+          setPageState({
+            query,
+            response: null,
+            loading: false,
+            error: err instanceof Error ? err.message : "Cannot load cases",
+          });
+        }
+      });
+    return () => controller.abort();
+  }, [query, refreshKey]);
+
+  const currentPage = pageState.query === query ? pageState.response : null;
+  const cases = USE_MOCK ? cachedCases : currentPage?.items ?? [];
+  const casesLoading = !USE_MOCK && (pageState.query !== query || pageState.loading);
+  const casesError = USE_MOCK || pageState.query !== query ? null : pageState.error;
+  const refreshCases = () => setRefreshKey((prev) => prev + 1);
+  const selectCase = (item: CasesListResponse["items"][number]) => {
+    upsertCase(item);
+    setActiveScan(item);
+  };
+  const summaryCounts = currentPage?.summary_counts;
+  const verdictTotal = !USE_MOCK && summaryCounts
+    ? Object.values(summaryCounts).reduce((sum, count) => sum + count, 0)
+    : cases.length;
 
   const hasActiveFilter =
     verdictFilter !== "ALL" ||
@@ -200,21 +258,23 @@ export default function CasesPage() {
     {
       key: "IMPOSTOR_SUSPECTED",
       label: "Nghi giả mạo",
-      count: cases.filter((c) => c.decision.verdict === "IMPOSTOR_SUSPECTED")
-        .length,
+      count: summaryCounts?.IMPOSTOR_SUSPECTED ?? cases.filter(
+        (c) => c.decision.verdict === "IMPOSTOR_SUSPECTED"
+      ).length,
       color: "#e11d48",
     },
     {
       key: "ABSTAIN_NEEDS_REVIEW",
       label: "Cần xác minh",
-      count: cases.filter((c) => c.decision.verdict === "ABSTAIN_NEEDS_REVIEW")
-        .length,
+      count: summaryCounts?.ABSTAIN_NEEDS_REVIEW ?? cases.filter(
+        (c) => c.decision.verdict === "ABSTAIN_NEEDS_REVIEW"
+      ).length,
       color: "#f59e0b",
     },
     {
       key: "BENIGN",
       label: "Chưa thấy giả mạo",
-      count: cases.filter((c) => c.decision.verdict === "BENIGN").length,
+      count: summaryCounts?.BENIGN ?? cases.filter((c) => c.decision.verdict === "BENIGN").length,
       color: "#10b981",
     },
   ];
@@ -293,6 +353,7 @@ export default function CasesPage() {
       );
       upsertCase(result);
       setActiveScan(result);
+      if (!USE_MOCK) refreshCases();
       setFeedIndex((prev) => prev + 1);
       setFeedNotice(
         `Đã tiếp nhận hồ sơ mới từ ${preset.source}: ${parseUrlParts(preset.url).path}`
@@ -389,11 +450,18 @@ export default function CasesPage() {
         </div>
       )}
 
+      {!USE_MOCK && (
+        <p className="text-[12px] bs-muted">
+          Kết luận AI: toàn bộ hồ sơ. Trạng thái duyệt và nguồn: chỉ trang API hiện tại.
+          Bộ lọc nguồn và tìm kiếm chỉ áp dụng trong trang; kết luận AI và trạng thái duyệt lọc trên API.
+        </p>
+      )}
       {/* 3 Visual Summary Charts (ServiceNow SIR Overview style) */}
+      {(USE_MOCK || currentPage) && (
       <section className="grid gap-4 lg:grid-cols-3" aria-label="Biểu đồ tổng quan SecOps">
         <DonutSummaryCard
           title="Theo kết luận AI (By Verdict)"
-          total={cases.length}
+          total={verdictTotal}
           slices={verdictSlices}
           activeKey={verdictFilter}
           onSelect={(val) => setVerdictFilter(val as Verdict | "ALL")}
@@ -418,6 +486,7 @@ export default function CasesPage() {
           mounted={mounted}
         />
       </section>
+      )}
 
       {/* ServiceNow-style Dense Queue Table */}
       <Card>
@@ -427,7 +496,7 @@ export default function CasesPage() {
               Hàng đợi hồ sơ SecOps
             </CardTitle>
             <Badge variant="muted" className="font-mono-tech text-[11px]">
-              {filteredCases.length}
+              {USE_MOCK ? filteredCases.length : `${filteredCases.length} trong trang / ${currentPage?.total ?? "—"} khớp bộ lọc API`}
             </Badge>
             {hasActiveFilter && (
               <button
@@ -538,7 +607,7 @@ export default function CasesPage() {
                       <TableCell>
                         <Link
                           href={`/cases/${item.case_id}`}
-                          onClick={() => setActiveScan(item)}
+                          onClick={() => selectCase(item)}
                           className="font-mono-tech text-[12px] font-semibold hover:underline"
                           style={{ color: "var(--bs-accent)" }}
                         >
@@ -580,7 +649,7 @@ export default function CasesPage() {
                         <Button variant="secondary" size="sm" asChild>
                           <Link
                             href={`/cases/${item.case_id}`}
-                            onClick={() => setActiveScan(item)}
+                            onClick={() => selectCase(item)}
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Chi tiết</span>
@@ -594,6 +663,27 @@ export default function CasesPage() {
               )}
             </TableBody>
           </Table>
+          {!USE_MOCK && (
+            <nav aria-label="Phân trang hồ sơ" className="flex flex-wrap items-center justify-between gap-3 border-t bs-border p-3 text-[12px]">
+              <span role="status">
+                {currentPage
+                  ? `${currentPage.total === 0 ? 0 : currentPage.offset + 1}–${Math.min(currentPage.offset + currentPage.items.length, currentPage.total)} / ${currentPage.total} hồ sơ khớp bộ lọc API`
+                  : casesLoading ? "Đang tải trang..." : "Chưa tải được trang"}
+              </span>
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" size="sm"
+                  disabled={casesLoading || !currentPage || currentPage.offset === 0}
+                  onClick={() => currentPage && setQuery((prev) => ({ ...prev, offset: Math.max(0, currentPage.offset - currentPage.limit) }))}>
+                  Trang trước
+                </Button>
+                <Button type="button" variant="outline" size="sm"
+                  disabled={casesLoading || !currentPage || currentPage.offset + currentPage.limit >= currentPage.total}
+                  onClick={() => currentPage && setQuery((prev) => ({ ...prev, offset: currentPage.offset + currentPage.limit }))}>
+                  Trang tiếp
+                </Button>
+              </div>
+            </nav>
+          )}
         </CardContent>
       </Card>
     </div>
