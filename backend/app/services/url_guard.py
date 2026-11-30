@@ -83,33 +83,118 @@ _BLOCKED_V6 = tuple(
 )
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
 
-_SENSITIVE_QUERY_KEY_RE = re.compile(
-    r"(phone|sdt|tel|mobile|otp|pin|token|auth|session|sid|code|secret|key|"
-    r"password|passwd|pwd|cccd|cmnd|id_card|card|email|account|signature|sig)",
-    re.IGNORECASE,
+_SENSITIVE_KEY_TOKENS = frozenset(
+    {
+        "phone", "sdt", "tel", "mobile", "otp", "pin", "token", "auth",
+        "session", "sid", "code", "secret", "key", "password", "passwd",
+        "pwd", "cccd", "cmnd", "card", "email", "account", "signature", "sig",
+    }
 )
+_SENSITIVE_KEY_COMPOUNDS = frozenset(
+    {
+        "apikey", "accesskey", "secretkey", "privatekey", "clientsecret",
+        "accesstoken", "refreshtoken", "idtoken", "authtoken", "bearertoken",
+        "csrftoken", "xsrftoken", "authorization", "sessionid", "sessiontoken",
+        "verificationcode", "verifycode", "resetcode", "otpcode", "pincode",
+        "cardnumber", "cardholder", "emailaddress", "accountnumber", "idcard",
+    }
+)
+_CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+_KEY_SPLIT_RE = re.compile(r"[^a-z0-9]+")
+
+
+def _is_sensitive_query_key(key: str) -> bool:
+    """True only for credential-ish query keys, matched as words not substrings.
+
+    Plain substring matching used to redact benign parameters such as
+    ``author``, ``keyword``, ``hotel``, ``design``, ``postcode`` and ``zipcode``,
+    and because any URL-derived secret suppresses the screenshot those harmless
+    URLs also lost their evidence image.
+    """
+    raw = str(key or "").strip()
+    if not raw:
+        return False
+    lowered = raw.lower()
+    if lowered in _ASSET_CACHE_KEYS or lowered.startswith("utm_"):
+        return False
+    if lowered in _SENSITIVE_KEY_COMPOUNDS:
+        return True
+    parts: list[str] = []
+    for chunk in _CAMEL_BOUNDARY_RE.split(raw):
+        parts.extend(piece for piece in _KEY_SPLIT_RE.split(chunk.lower()) if piece)
+    for piece in parts:
+        if piece in _SENSITIVE_KEY_TOKENS:
+            return True
+        if len(piece) >= 5 and any(
+            len(token) >= 5 and piece.endswith(token) for token in _SENSITIVE_KEY_TOKENS
+        ):
+            return True
+    return False
 _VN_PHONE_VALUE_RE = re.compile(r"^(?:\+?84|0)\d{9,10}$")
 
 
 _ASSET_CACHE_KEYS = frozenset({"v", "ver", "version", "cb", "_", "t", "ts", "w", "h", "q", "fit", "auto", "dpr", "fmt", "quality"})
-_SENSITIVE_PATH_PARENTS = frozenset({"reset", "verify", "token", "invite", "magic", "auth", "activate", "confirm", "session", "sso"})
-_JWT_RE = re.compile(r"^eyJ[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*){1,2}$")
-_HEX12_RE = re.compile(r"^[0-9a-f]{12}$")
+_SENSITIVE_PATH_PARENTS = frozenset(
+    {
+        "reset", "verify", "token", "invite", "magic", "auth", "activate",
+        "confirm", "session", "sso", "callback", "oauth", "redirect", "authorize",
+    }
+)
+# 3-part JWTs, 5-part JWEs and padding are all credentials.
+_JWT_RE = re.compile(r"^eyJ[A-Za-z0-9_-]{4,}=*(?:\.[A-Za-z0-9_-]*=*){1,7}$")
+_HEX12_RE = re.compile(r"^[0-9a-f]{12}$", re.IGNORECASE)
+
+_REDACTION_SALT_ENV = "BRANDSHIELD_REDACTION_SALT"
+_DEFAULT_SALT: bytes | None = None
+
+
+def _salt_from_env() -> bytes | None:
+    raw = os.environ.get(_REDACTION_SALT_ENV, "").strip()
+    if not raw:
+        return None
+    if len(raw) == 64:
+        try:
+            return bytes.fromhex(raw)
+        except ValueError:
+            pass
+    return raw.encode("utf-8")
+
+
+def default_redaction_salt() -> bytes:
+    """The single salt shared by sanitize_url() and ScanRedactionContext.
+
+    Set BRANDSHIELD_REDACTION_SALT (hex or raw text) to keep hashes stable
+    across restarts; otherwise a random per-process salt is used. It is never
+    empty, so no code path falls back to an unsalted sha256 digest.
+    """
+    global _DEFAULT_SALT
+    if _DEFAULT_SALT is None:
+        _DEFAULT_SALT = _salt_from_env() or os.urandom(32)
+    return _DEFAULT_SALT
+
+
+def _redaction_token(value: str, salt: bytes) -> str:
+    digest = hmac.new(salt, value.encode("utf-8"), hashlib.sha256).hexdigest()[:8]
+    return f"redacted_{digest}"
 
 
 def _is_token_value(value: str, *, key: str = "") -> bool:
     v = value.strip()
-    if not v or key.lower() in _ASSET_CACHE_KEYS or key.lower().startswith("utm_"):
+    if not v:
         return False
+    # A JWT is a credential even under a cache-buster key such as t/v/ts.
     if _JWT_RE.fullmatch(v):
         return True
+    k = key.lower()
+    if k in _ASSET_CACHE_KEYS or k.startswith("utm_"):
+        return False
     if len(v) >= 24 and re.fullmatch(r"[A-Za-z0-9\-_.=+/]+", v):
         return any(c.isdigit() for c in v) and any(c.isalpha() for c in v)
     return False
 
 
 def _is_sensitive_path_segment(seg: str, prev_seg: str = "") -> bool:
-    s = seg.strip()
+    s = unquote(seg.strip())
     if not s:
         return False
     if _JWT_RE.fullmatch(s):
@@ -127,7 +212,7 @@ def _is_sensitive_path_segment(seg: str, prev_seg: str = "") -> bool:
     return False
 
 
-def _sanitize_path(path: str, *, salt: bytes | None = None) -> str:
+def _sanitize_path(path: str, *, salt: bytes) -> str:
     if not path or "/" not in path:
         return path
     parts = path.split("/")
@@ -135,51 +220,49 @@ def _sanitize_path(path: str, *, salt: bytes | None = None) -> str:
     for idx, seg in enumerate(parts):
         prev = parts[idx - 1] if idx > 0 else ""
         if seg and _is_sensitive_path_segment(seg, prev):
-            digest = (
-                hmac.new(salt, seg.encode("utf-8"), hashlib.sha256).hexdigest()[:8]
-                if salt
-                else hashlib.sha256(seg.encode("utf-8")).hexdigest()[:8]
-            )
-            out.append(f"redacted_{digest}")
+            out.append(_redaction_token(seg, salt))
         else:
             out.append(seg)
     return "/".join(out)
 
 
 def sanitize_url(raw_url: str, *, salt: bytes | None = None) -> str:
-    """Redact/hash sensitive query, path tokens, and drop fragments before DB/LLM/logs."""
+    """Redact/hash sensitive query, path tokens, and drop fragments before DB/LLM/logs.
+
+    Hashing always uses HMAC-SHA256 with the shared redaction salt, so the same
+    secret yields the same token here and in ScanRedactionContext, and the
+    digest cannot be precomputed offline the way the old bare sha256[:8] could.
+    """
     raw = str(raw_url or "").strip()
     if not raw:
         return ""
+    salt = salt or default_redaction_salt()
     try:
         parts = urlsplit(raw)
     except ValueError:
         return raw
 
+    # Never echo user:pass@ userinfo, even though the guard rejects it upstream.
+    netloc = parts.netloc.rsplit("@", 1)[-1] if "@" in parts.netloc else parts.netloc
     clean_path = _sanitize_path(parts.path, salt=salt)
     if not parts.query:
-        return urlunsplit((parts.scheme, parts.netloc, clean_path, "", ""))
+        return urlunsplit((parts.scheme, netloc, clean_path, "", ""))
 
     sanitized_pairs: list[tuple[str, str]] = []
     for key, value in parse_qsl(parts.query, keep_blank_values=True):
-        is_sensitive_key = bool(_SENSITIVE_QUERY_KEY_RE.search(key))
+        is_sensitive_key = _is_sensitive_query_key(key)
         is_phone_val = bool(_VN_PHONE_VALUE_RE.fullmatch(value.strip()))
         is_long_token = _is_token_value(value, key=key)
         if is_sensitive_key or is_phone_val or is_long_token:
             if value:
-                digest = (
-                    hmac.new(salt, value.encode("utf-8"), hashlib.sha256).hexdigest()[:8]
-                    if salt
-                    else hashlib.sha256(value.encode("utf-8")).hexdigest()[:8]
-                )
-                sanitized_pairs.append((key, f"redacted_{digest}"))
+                sanitized_pairs.append((key, _redaction_token(value, salt)))
             else:
                 sanitized_pairs.append((key, "REDACTED"))
         else:
             sanitized_pairs.append((key, value))
 
     clean_query = urlencode(sanitized_pairs, doseq=True)
-    return urlunsplit((parts.scheme, parts.netloc, clean_path, clean_query, ""))
+    return urlunsplit((parts.scheme, netloc, clean_path, clean_query, ""))
 
 
 _URL_IN_TEXT_RE = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
@@ -197,8 +280,7 @@ def _extract_url_secrets(raw_url: str, *, salt: bytes) -> dict[str, str]:
         return secrets
 
     def _token_for(val: str) -> str:
-        digest = hmac.new(salt, val.encode("utf-8"), hashlib.sha256).hexdigest()[:8]
-        return f"redacted_{digest}"
+        return _redaction_token(val, salt)
 
     def _add(val: str, *, key: str = "") -> None:
         v = val.strip()
@@ -230,7 +312,7 @@ def _extract_url_secrets(raw_url: str, *, salt: bytes) -> dict[str, str]:
 
     if parts.query:
         for key, value in parse_qsl(parts.query, keep_blank_values=True):
-            is_sensitive_key = bool(_SENSITIVE_QUERY_KEY_RE.search(key))
+            is_sensitive_key = _is_sensitive_query_key(key)
             is_phone_val = bool(_VN_PHONE_VALUE_RE.fullmatch(value.strip()))
             is_long_token = _is_token_value(value, key=key)
             if (is_sensitive_key or is_phone_val or is_long_token) and value.strip():
@@ -255,7 +337,7 @@ def _extract_url_secrets(raw_url: str, *, salt: bytes) -> dict[str, str]:
             if frag_query:
                 for k, v in parse_qsl(frag_query, keep_blank_values=False):
                     if (
-                        _SENSITIVE_QUERY_KEY_RE.search(k)
+                        _is_sensitive_query_key(k)
                         or _VN_PHONE_VALUE_RE.fullmatch(v.strip())
                         or _is_token_value(v, key=k)
                     ):
@@ -275,7 +357,8 @@ class ScanRedactionContext:
     def __init__(self, mapping: dict[str, str] | None = None, *, primary_secrets: set[str] | None = None, salt: bytes | None = None) -> None:
         self._mapping: dict[str, str] = dict(mapping or {})
         self._primary_secrets: set[str] = set(primary_secrets or ())
-        self._salt: bytes = salt or os.urandom(16)
+        # Same salt as sanitize_url() so both paths emit identical redacted_hash tokens.
+        self._salt: bytes = salt or default_redaction_salt()
 
     def redact_url(self, raw_url: str) -> str:
         return sanitize_url(raw_url, salt=self._salt)
@@ -287,7 +370,7 @@ class ScanRedactionContext:
         urls: list[str] | None = None,
         text_blobs: list[object] | None = None,
     ) -> "ScanRedactionContext":
-        salt = os.urandom(16)
+        salt = default_redaction_salt()
         mapping: dict[str, str] = {}
         primary_secrets: set[str] = set()
         for u in urls or []:

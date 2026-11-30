@@ -1,6 +1,8 @@
 """Privacy & reflected-secret redaction tests for ScanService + CaseStore + SummaryGenerator."""
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -9,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.config import load_settings
+from app.services import url_guard
 from app.services.sandbox import SandboxCapture
 from app.services.scan_service import ScanService, compute_canonical_sha256
 from app.services.url_guard import ScanRedactionContext, UrlGuard, sanitize_url
@@ -428,3 +431,91 @@ async def test_spa_route_fragment_lowercase_hex_and_jwt_path_tokens_redacted(tmp
         assert secret not in saved_html
         assert res["capture"]["screenshot_url"] is None
         assert store.screenshot_path(res["case_id"]) is None
+
+
+def test_sanitize_url_and_redactor_share_one_salted_hash(monkeypatch) -> None:
+    """P3: sanitize_url must use the same salted HMAC as ScanRedactionContext."""
+    monkeypatch.setattr(url_guard, "_DEFAULT_SALT", b"unit-test-salt")
+    token = "AUDIT_TOKEN_123"
+    url = f"https://portal.example.com/reset/{token}?token={token}"
+
+    salted = f"redacted_{hmac.new(b'unit-test-salt', token.encode(), hashlib.sha256).hexdigest()[:8]}"
+    unsalted = f"redacted_{hashlib.sha256(token.encode()).hexdigest()[:8]}"
+
+    sanitized = sanitize_url(url)
+    ctx = ScanRedactionContext.from_scan(urls=[url])
+
+    assert salted in sanitized
+    assert salted in ctx.redact_url(url)
+    assert ctx.redact_text(token) == salted
+    assert unsalted not in sanitized
+    assert unsalted not in ctx.redact_url(url)
+    # Stable within the process so case caching keeps working.
+    assert sanitize_url(url) == sanitized
+
+
+def test_benign_query_keys_are_not_redacted_while_credential_keys_are() -> None:
+    benign = (
+        "https://shop.example.com/item?id=77&author=nam&keyword=shoes"
+        "&postcode=70000&zipcode=70000&hotel=abc&design=retro&monkey=business"
+    )
+    out = sanitize_url(benign)
+    for pair in (
+        "author=nam",
+        "keyword=shoes",
+        "postcode=70000",
+        "zipcode=70000",
+        "hotel=abc",
+        "design=retro",
+        "monkey=business",
+    ):
+        assert pair in out, pair
+    assert "redacted_" not in out
+
+    for secret_url in (
+        "https://portal.example.com/cb?access_token=ACCESS_TOKEN_9001",
+        "https://portal.example.com/cb?verification_code=123456",
+        "https://portal.example.com/cb?authorization=Bearer%20abc123xyz",
+        "https://portal.example.com/cb?sessionId=SESSIONTOKEN777",
+        "https://portal.example.com/cb?apiKey=APIKEYVALUE123",
+        "https://portal.example.com/cb?phone=0901234567",
+    ):
+        assert "redacted_" in sanitize_url(secret_url), secret_url
+
+
+def test_p2_edge_tokens_uppercase_hex_padded_jwt_encoded_path_and_fragment_route() -> None:
+    assert "ABCDEF123456" not in sanitize_url(
+        "https://portal.example.com/account/ABCDEF123456"
+    )
+    assert "redacted_" in sanitize_url(
+        "https://portal.example.com/account/ABCDEF123456"
+    )
+
+    padded_jwt = "eyJhbGciOiJIUzI1NiJ9.e30.abc="
+    assert padded_jwt not in sanitize_url(f"https://portal.example.com/verify/{padded_jwt}")
+
+    jwe = "eyJhbGciOiJSU0EtT0FFUCJ9.eyJhIjoiYiJ9.a.b.c.d"
+    assert jwe not in sanitize_url(f"https://portal.example.com/x/{jwe}")
+
+    encoded_hex = "https://portal.example.com/reset/ABCDEF%31%32%33%34%35%36"
+    encoded_out = sanitize_url(encoded_hex)
+    assert "ABCDEF%31%32%33%34%35%36" not in encoded_out
+    assert "redacted_" in encoded_out
+
+    # JWT under a cache-buster query key is still a credential.
+    jwt_param = "https://portal.example.com/app?v=eyJhbGciOiJIUzI1NiJ9.e30.abc"
+    assert "eyJhbGciOiJIUzI1NiJ9" not in sanitize_url(jwt_param)
+
+    ctx = ScanRedactionContext.from_scan(
+        urls=["https://portal.example.com/app#/callback/FRAGTOKEN9001"]
+    )
+    assert ctx.has_primary_secrets()
+    assert "FRAGTOKEN9001" not in json.dumps(
+        ctx.redact_obj({"echo": "FRAGTOKEN9001"}), ensure_ascii=False
+    )
+
+
+def test_sanitize_url_drops_userinfo_credentials() -> None:
+    out = sanitize_url("https://user:pass@portal.example.com/reset?token=TOKEN123456")
+    assert "user:pass" not in out
+    assert out.startswith("https://portal.example.com/")
