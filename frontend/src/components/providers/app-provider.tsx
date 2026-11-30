@@ -1,8 +1,14 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
 import { INITIAL_MOCK_CASES } from "@/lib/mock-data";
-import { checkHealth, USE_MOCK } from "@/lib/api";
+import { checkHealth, getCases, USE_MOCK } from "@/lib/api";
 import type { CaseReview, ScanResult } from "@/lib/types";
 
 export type ThemeMode = "dark" | "light";
@@ -13,8 +19,11 @@ interface AppContextValue {
   demoLoggedIn: boolean;
   toggleDemoAuth: () => void;
   cases: ScanResult[];
-  activeScan: ScanResult;
-  setActiveScan: (result: ScanResult) => void;
+  casesLoading: boolean;
+  casesError: string | null;
+  refreshCases: () => Promise<void>;
+  activeScan: ScanResult | null;
+  setActiveScan: (result: ScanResult | null) => void;
   upsertCase: (result: ScanResult) => void;
   updateCaseReview: (caseId: string, review: CaseReview) => void;
 }
@@ -24,10 +33,31 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<ThemeMode>("light");
   const [demoLoggedIn, setDemoLoggedIn] = useState(false);
-  const [cases, setCases] = useState<ScanResult[]>(INITIAL_MOCK_CASES);
-  const [activeScan, setActiveScan] = useState<ScanResult>(
-    INITIAL_MOCK_CASES[0]
+  const [cases, setCases] = useState<ScanResult[]>(
+    USE_MOCK ? INITIAL_MOCK_CASES : []
   );
+  const [casesLoading, setCasesLoading] = useState(!USE_MOCK);
+  const [casesError, setCasesError] = useState<string | null>(null);
+  const [activeScan, setActiveScan] = useState<ScanResult | null>(
+    USE_MOCK ? INITIAL_MOCK_CASES[0] : null
+  );
+
+  const refreshCases = useCallback(async () => {
+    if (USE_MOCK) return;
+    setCasesLoading(true);
+    setCasesError(null);
+    try {
+      const response = await getCases({ limit: 100 });
+      setCases(response.items);
+      setActiveScan(response.items[0] ?? null);
+    } catch (err) {
+      setCasesError(
+        err instanceof Error ? err.message : "Không thể tải hàng đợi hồ sơ"
+      );
+    } finally {
+      setCasesLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     const saved = window.localStorage.getItem("bs_theme") as ThemeMode | null;
@@ -44,7 +74,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             prev.map((c) => (parsed[c.case_id] ? { ...c, review: parsed[c.case_id] } : c))
           );
           setActiveScan((prev) =>
-            parsed[prev.case_id] ? { ...prev, review: parsed[prev.case_id] } : prev
+            prev && parsed[prev.case_id]
+              ? { ...prev, review: parsed[prev.case_id] }
+              : prev
           );
         }
       } catch {
@@ -52,9 +84,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
-    // Silent pre-warm call (noop in Mock mode, wakes HF Spaces in Live mode)
-    checkHealth().catch(() => {});
-  }, []);
+    if (!USE_MOCK) {
+      checkHealth().catch(() => {});
+      void refreshCases();
+    }
+  }, [refreshCases]);
 
   const toggleTheme = () => {
     setTheme((prev) => {
@@ -70,6 +104,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const upsertCase = (result: ScanResult) => {
+    if (!USE_MOCK) setCasesError(null);
     setCases((prev) => {
       const exists = prev.some((c) => c.case_id === result.case_id);
       if (exists) {
@@ -84,7 +119,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       prev.map((c) => (c.case_id === caseId ? { ...c, review } : c))
     );
     setActiveScan((prev) =>
-      prev.case_id === caseId ? { ...prev, review } : prev
+      prev?.case_id === caseId ? { ...prev, review } : prev
     );
     if (USE_MOCK) {
       try {
@@ -106,6 +141,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         demoLoggedIn,
         toggleDemoAuth,
         cases,
+        casesLoading,
+        casesError,
+        refreshCases,
         activeScan,
         setActiveScan,
         upsertCase,

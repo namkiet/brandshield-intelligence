@@ -22,22 +22,139 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { VerdictBadge } from "@/components/shared/verdict-badge";
-import { getBenchmark } from "@/lib/api";
+import { getBenchmark, USE_MOCK } from "@/lib/api";
 import { MOCK_BENCHMARK } from "@/lib/mock-data";
 import type { BenchmarkReport } from "@/lib/types";
 
+type BenchmarkStatus = "loading" | "error" | "not-ready" | "ready";
+
+function isUsableReport(
+  report: BenchmarkReport | null | undefined
+): report is BenchmarkReport {
+  if (!report || !report.dataset_summary || !report.metrics_comparison) {
+    return false;
+  }
+
+  const dataset = report.dataset_summary;
+  const { baseline_lexical: baseline, brandshield_multimodal: multimodal } =
+    report.metrics_comparison;
+  const datasetCounts = [
+    dataset.total_samples,
+    dataset.impostor_count,
+    dataset.benign_count,
+    dataset.ambiguous_count,
+  ];
+  const metricValues = [
+    baseline?.precision_at_k,
+    baseline?.recall,
+    baseline?.false_takedown_risk,
+    baseline?.abstain_rate,
+    baseline?.median_latency_ms,
+    multimodal?.precision_at_k,
+    multimodal?.recall,
+    multimodal?.false_takedown_risk,
+    multimodal?.abstain_rate,
+    multimodal?.median_latency_ms,
+  ];
+
+  return (
+    typeof dataset.split_strategy === "string" &&
+    dataset.split_strategy.trim().length > 0 &&
+    datasetCounts.every(
+      (value) => typeof value === "number" && Number.isFinite(value) && value >= 0
+    ) &&
+    dataset.total_samples > 0 &&
+    typeof baseline?.name === "string" &&
+    baseline.name.trim().length > 0 &&
+    typeof multimodal?.name === "string" &&
+    multimodal.name.trim().length > 0 &&
+    metricValues.every((value) => typeof value === "number" && Number.isFinite(value)) &&
+    Array.isArray(report.failure_cases)
+  );
+}
+
 export default function BenchmarkPage() {
-  const [report, setReport] = useState<BenchmarkReport>(MOCK_BENCHMARK);
+  const [report, setReport] = useState<BenchmarkReport | null>(
+    USE_MOCK ? MOCK_BENCHMARK : null
+  );
+  const [status, setStatus] = useState<BenchmarkStatus>(
+    USE_MOCK ? "ready" : "loading"
+  );
+  const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
+    if (USE_MOCK) return;
+
+    let active = true;
+    setStatus("loading");
     getBenchmark()
-      .then(setReport)
-      .catch(() => {});
-  }, []);
+      .then((result) => {
+        if (!active) return;
+        if (isUsableReport(result)) {
+          setReport(result);
+          setStatus("ready");
+        } else {
+          setReport(null);
+          setStatus("not-ready");
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setReport(null);
+        setStatus("error");
+      });
 
-  const base = report.metrics_comparison.baseline_lexical;
-  const multi = report.metrics_comparison.brandshield_multimodal;
+    return () => {
+      active = false;
+    };
+  }, [retryKey]);
 
+  const readyReport =
+    status === "ready" && isUsableReport(report) ? report : null;
+  if (!readyReport) {
+    return (
+      <div className="space-y-5 bs-enter">
+        <section className="space-y-1.5 border-b bs-border pb-4">
+          <Badge variant="muted">Validation · Benchmark Lab</Badge>
+          <h1 className="text-[22px] font-semibold tracking-tight bs-ink">
+            Đối sánh Baseline (Tầng 1) vs. BrandShield AI (3 Tầng + Abstain)
+          </h1>
+        </section>
+        <Card>
+          <CardContent className="flex flex-col items-start gap-3 py-6">
+            <div className="space-y-1">
+              <h2 className="text-[15px] font-semibold bs-ink">
+                {status === "loading"
+                  ? "Đang tải báo cáo benchmark"
+                  : status === "error"
+                    ? "Không thể tải báo cáo benchmark"
+                    : "Benchmark chưa sẵn sàng"}
+              </h2>
+              <p className="text-[13px] bs-muted" role="status" aria-live="polite">
+                {status === "loading"
+                  ? "Đang lấy dữ liệu từ API benchmark. Chưa có kết quả đo để hiển thị."
+                  : status === "error"
+                    ? "API benchmark hoặc artifact chưa khả dụng. Không hiển thị dữ liệu mẫu thay cho kết quả thật."
+                    : "API chưa trả về tập kiểm thử và các chỉ số hợp lệ. Chưa có kết quả đo để hiển thị."}
+              </p>
+            </div>
+            {status === "error" && (
+              <button
+                type="button"
+                className="bs-btn-secondary inline-flex h-9 items-center px-3 text-[13px]"
+                onClick={() => setRetryKey((key) => key + 1)}
+              >
+                Thử tải lại
+              </button>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const base = readyReport.metrics_comparison.baseline_lexical;
+  const multi = readyReport.metrics_comparison.brandshield_multimodal;
   const chartData = [
     {
       metric: "Precision@K (%)",
@@ -66,22 +183,29 @@ export default function BenchmarkPage() {
       <section className="space-y-1.5 border-b bs-border pb-4">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="muted">Validation · Benchmark Lab</Badge>
-          {report.is_mock_preview && (
-            <Badge variant="abstain">Mock Preview (K3.1 nối số liệu thật)</Badge>
+          {(USE_MOCK || readyReport.is_mock_preview) && (
+            <Badge variant="abstain">Mock Preview · dữ liệu minh họa, không phải kết quả đo</Badge>
           )}
         </div>
         <h1 className="text-[22px] font-semibold tracking-tight bs-ink">
           Đối sánh Baseline (Tầng 1) vs. BrandShield AI (3 Tầng + Abstain)
         </h1>
         <p className="text-[13px] bs-muted">
-          Tập kiểm thử {report.dataset_summary.total_samples} mẫu (
-          {report.dataset_summary.impostor_count} Impostor ·{" "}
-          {report.dataset_summary.benign_count} Benign/Hard Negative ·{" "}
-          {report.dataset_summary.ambiguous_count} Ambiguous) — chiến lược tách{" "}
-          <code className="font-mono-tech">{report.dataset_summary.split_strategy}</code>{" "}
-          chống data leakage (Cross-Domain Public Split + VN Fintech Hard-Negative Stress-Test).
+          Tập kiểm thử {readyReport.dataset_summary.total_samples} mẫu (
+          {readyReport.dataset_summary.impostor_count} Impostor ·{" "}
+          {readyReport.dataset_summary.benign_count} Benign/Hard Negative ·{" "}
+          {readyReport.dataset_summary.ambiguous_count} Ambiguous) — chiến lược tách{" "}
+          <code className="font-mono-tech">{readyReport.dataset_summary.split_strategy}</code>.
         </p>
       </section>
+
+      {(USE_MOCK || readyReport.is_mock_preview) && (
+        <Card>
+          <CardContent className="py-3 text-[13px] bs-muted">
+            Bản xem trước minh họa; các chỉ số bên dưới không phải kết quả benchmark đã đo.
+          </CardContent>
+        </Card>
+      )}
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
@@ -178,7 +302,7 @@ export default function BenchmarkPage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            Failure Cases & Phân tích giới hạn ({report.failure_cases.length})
+            Failure Cases & Phân tích giới hạn ({readyReport.failure_cases.length})
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
@@ -192,7 +316,7 @@ export default function BenchmarkPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {report.failure_cases.map((fc) => (
+              {readyReport.failure_cases.length ? readyReport.failure_cases.map((fc) => (
                 <TableRow key={fc.sample_id}>
                   <TableCell className="font-mono-tech text-[12px] bs-ink">
                     {fc.sample_id}
@@ -215,7 +339,13 @@ export default function BenchmarkPage() {
                     </div>
                   </TableCell>
                 </TableRow>
-              ))}
+              )) : (
+                <TableRow>
+                  <TableCell colSpan={4} className="py-6 text-center text-[13px] bs-muted">
+                    Báo cáo không ghi nhận failure case.
+                  </TableCell>
+                </TableRow>
+              )}
             </TableBody>
           </Table>
         </CardContent>

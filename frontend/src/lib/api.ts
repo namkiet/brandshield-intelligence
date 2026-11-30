@@ -39,6 +39,31 @@ export function resolveArtifactUrl(url: string | null | undefined): string | nul
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function getErrorMessage(res: Response, fallback: string): Promise<string> {
+  const body = await res.text();
+  if (!body) return fallback;
+
+  try {
+    const parsed = JSON.parse(body) as Record<string, unknown>;
+    const detail = parsed.detail;
+    if (typeof detail === "string" && detail.trim()) return detail;
+    if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+      const detailMessage = (detail as Record<string, unknown>).message;
+      if (typeof detailMessage === "string" && detailMessage.trim()) {
+        return detailMessage;
+      }
+    }
+
+    for (const candidate of [parsed.message, parsed.error]) {
+      if (typeof candidate === "string" && candidate.trim()) return candidate;
+    }
+  } catch {
+    // Keep plain-text API errors readable.
+  }
+
+  return body;
+}
+
 export async function checkHealth(): Promise<HealthResponse> {
   if (USE_MOCK) {
     return {
@@ -73,8 +98,9 @@ export async function scanUrl(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(errText || `Scan failed with HTTP ${res.status}`);
+    throw new Error(
+      await getErrorMessage(res, `Scan failed with HTTP ${res.status}`)
+    );
   }
   return res.json();
 }
@@ -125,7 +151,11 @@ export async function getCases(params?: {
   const res = await fetch(`${API_BASE_URL}/api/v1/cases?${query.toString()}`, {
     cache: "no-store",
   });
-  if (!res.ok) throw new Error(`Failed to fetch cases: ${res.status}`);
+  if (!res.ok) {
+    throw new Error(
+      await getErrorMessage(res, `Failed to fetch cases: HTTP ${res.status}`)
+    );
+  }
   return res.json();
 }
 

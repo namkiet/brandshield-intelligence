@@ -10,3 +10,7 @@ Web Application bằng **Next.js 15 (App Router) + TypeScript + Tailwind CSS + s
 ## Chế độ Mock-First
 Đặt `NEXT_PUBLIC_USE_MOCK=true` trong `.env.local` để sử dụng trực tiếp dữ liệu mẫu trong `../shared/api_contract.json`.
 Xem chi tiết đặc tả API tại [../shared/API_CONTRACT.md](../shared/API_CONTRACT.md).
+
+## Live API mode
+
+Đặt `NEXT_PUBLIC_USE_MOCK=false` và cấu hình `NEXT_PUBLIC_API_BASE_URL` để tải hàng đợi hồ sơ, quét URL và lấy báo cáo Benchmark Lab từ backend. Nếu API hoặc benchmark artifact chưa sẵn sàng, giao diện hiển thị lỗi/trạng thái chưa sẵn sàng thay vì dùng dữ liệu mẫu như số liệu đã đo.

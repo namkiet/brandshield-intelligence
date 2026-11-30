@@ -19,7 +19,7 @@ import { getDisplayUrl } from "@/lib/utils";
 
 export default function OnDemandScanPage() {
   const { cases, activeScan, setActiveScan, upsertCase } = useAppState();
-  const [urlInput, setUrlInput] = useState(activeScan.input_url);
+  const [urlInput, setUrlInput] = useState(activeScan?.input_url ?? "");
   const [source, setSource] = useState<ScanSource>("QUICK_CHECK");
   const [scanning, setScanning] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -51,7 +51,7 @@ export default function OnDemandScanPage() {
     runScan(urlInput, source);
   };
 
-  const guidance = getConsumerGuidance(activeScan);
+  const guidance = activeScan ? getConsumerGuidance(activeScan) : null;
 
   return (
     <div className="space-y-5 bs-enter">
@@ -127,7 +127,7 @@ export default function OnDemandScanPage() {
             </div>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               {QUICK_SAMPLE_PILLS.map((pill) => {
-                const isSelected = activeScan.input_url === pill.url;
+                const isSelected = activeScan?.input_url === pill.url;
                 return (
                   <button
                     key={pill.id}
@@ -136,7 +136,8 @@ export default function OnDemandScanPage() {
                     disabled={scanning}
                     onClick={() => {
                       setUrlInput(pill.url);
-                      runScan(pill.url, source);
+                      const intendedSource = source;
+                      void runScan(pill.url, intendedSource);
                     }}
                     className="bs-pill flex flex-col items-start gap-1 p-2.5 text-left"
                   >
@@ -152,6 +153,7 @@ export default function OnDemandScanPage() {
         </CardContent>
       </Card>
 
+      {activeScan && guidance ? (
       <Card>
         <CardHeader className="flex flex-col justify-between gap-2 border-b bs-border sm:flex-row sm:items-center">
           <div className="space-y-1">
@@ -211,6 +213,15 @@ export default function OnDemandScanPage() {
           </div>
         </CardContent>
       </Card>
+      ) : (
+        <Card>
+          <CardContent className="p-6 text-[13px] bs-muted">
+            {scanning
+              ? "Đang chờ kết quả quét từ API..."
+              : "Chưa có kết quả quét. Nhập URL hoặc chọn một kịch bản mẫu để bắt đầu."}
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

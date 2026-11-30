@@ -161,7 +161,14 @@ function DonutSummaryCard({
 }
 
 export default function CasesPage() {
-  const { cases, upsertCase, setActiveScan } = useAppState();
+  const {
+    cases,
+    casesLoading,
+    casesError,
+    refreshCases,
+    upsertCase,
+    setActiveScan,
+  } = useAppState();
   const [mounted, setMounted] = useState(false);
   const [verdictFilter, setVerdictFilter] = useState<Verdict | "ALL">("ALL");
   const [sourceFilter, setSourceFilter] = useState<ScanSource | "ALL">("ALL");
@@ -170,6 +177,7 @@ export default function CasesPage() {
   const [simulating, setSimulating] = useState(false);
   const [feedIndex, setFeedIndex] = useState(0);
   const [feedNotice, setFeedNotice] = useState<string | null>(null);
+  const [feedError, setFeedError] = useState<string | null>(null);
 
   useEffect(() => {
     setMounted(true);
@@ -275,6 +283,7 @@ export default function CasesPage() {
   const handleSimulateFeed = async () => {
     setSimulating(true);
     setFeedNotice(null);
+    setFeedError(null);
     try {
       const preset =
         SIMULATED_FEED_PRESETS[feedIndex % SIMULATED_FEED_PRESETS.length];
@@ -282,16 +291,15 @@ export default function CasesPage() {
         { url: preset.url, source: preset.source },
         cases
       );
-      const stamped = {
-        ...result,
-        source: preset.source,
-        scanned_at: new Date().toISOString(),
-      };
-      upsertCase(stamped);
-      setActiveScan(stamped);
+      upsertCase(result);
+      setActiveScan(result);
       setFeedIndex((prev) => prev + 1);
       setFeedNotice(
         `Đã tiếp nhận hồ sơ mới từ ${preset.source}: ${parseUrlParts(preset.url).path}`
+      );
+    } catch (err) {
+      setFeedError(
+        err instanceof Error ? err.message : "Không thể quét mẫu feed"
       );
     } finally {
       setSimulating(false);
@@ -346,6 +354,38 @@ export default function CasesPage() {
           >
             Đóng
           </button>
+        </div>
+      )}
+      {feedError && (
+        <p
+          role="alert"
+          className="rounded-[6px] border bs-border px-4 py-2 text-[12px]"
+          style={{ color: "var(--bs-imp-ink)" }}
+        >
+          Không thể nạp mẫu feed: {feedError}
+        </p>
+      )}
+      {casesLoading && (
+        <p role="status" className="text-[12px] bs-muted">
+          Đang tải hàng đợi hồ sơ từ API...
+        </p>
+      )}
+      {casesError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border bs-border px-4 py-2 text-[12px]"
+          style={{ color: "var(--bs-imp-ink)" }}
+        >
+          <span>Không thể tải hàng đợi từ API: {casesError}</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void refreshCases()}
+            disabled={casesLoading}
+          >
+            Thử tải lại
+          </Button>
         </div>
       )}
 
@@ -481,7 +521,13 @@ export default function CasesPage() {
               {filteredCases.length === 0 ? (
                 <TableRow>
                   <TableCell colSpan={8} className="py-8 text-center bs-muted">
-                    Không có hồ sơ nào khớp bộ lọc hiện tại.
+                    {casesLoading
+                      ? "Đang tải hàng đợi hồ sơ..."
+                      : casesError
+                        ? "Hàng đợi chưa tải được. Hãy thử tải lại."
+                        : hasActiveFilter
+                          ? "Không có hồ sơ nào khớp bộ lọc hiện tại."
+                          : "API chưa có hồ sơ nào trong hàng đợi."}
                   </TableCell>
                 </TableRow>
               ) : (
