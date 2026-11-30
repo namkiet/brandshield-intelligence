@@ -22,7 +22,7 @@ import os
 import re
 import socket
 from dataclasses import dataclass
-from urllib.parse import parse_qsl, quote, quote_plus, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, quote_plus, unquote, urlencode, urlsplit, urlunsplit
 
 import idna
 
@@ -93,7 +93,8 @@ _VN_PHONE_VALUE_RE = re.compile(r"^(?:\+?84|0)\d{9,10}$")
 
 _ASSET_CACHE_KEYS = frozenset({"v", "ver", "version", "cb", "_", "t", "ts", "w", "h", "q", "fit", "auto", "dpr", "fmt", "quality"})
 _SENSITIVE_PATH_PARENTS = frozenset({"reset", "verify", "token", "invite", "magic", "auth", "activate", "confirm", "session", "sso"})
-_JWT_RE = re.compile(r"^eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{4,}$")
+_JWT_RE = re.compile(r"^eyJ[A-Za-z0-9_-]{4,}(?:\.[A-Za-z0-9_-]*){1,2}$")
+_HEX12_RE = re.compile(r"^[0-9a-f]{12}$")
 
 
 def _is_token_value(value: str, *, key: str = "") -> bool:
@@ -112,6 +113,8 @@ def _is_sensitive_path_segment(seg: str, prev_seg: str = "") -> bool:
     if not s:
         return False
     if _JWT_RE.fullmatch(s):
+        return True
+    if _HEX12_RE.fullmatch(s):
         return True
     if "." in s:
         return False
@@ -234,9 +237,21 @@ def _extract_url_secrets(raw_url: str, *, salt: bytes) -> dict[str, str]:
                 _add(value, key=key)
 
     if parts.fragment:
-        frag = parts.fragment.strip()
+        frag = unquote(parts.fragment.strip())
         if frag:
-            frag_query = frag.split("?", 1)[1] if (frag.startswith("/") and "?" in frag) else (frag if "=" in frag else "")
+            if frag.startswith("/"):
+                frag_path, _, frag_query = frag.partition("?")
+            else:
+                frag_path = ""
+                frag_query = frag if "=" in frag else ""
+
+            if frag_path:
+                frag_segs = frag_path.split("/")
+                for idx, seg in enumerate(frag_segs):
+                    prev = frag_segs[idx - 1] if idx > 0 else ""
+                    if seg and _is_sensitive_path_segment(seg, prev):
+                        _add(seg)
+
             if frag_query:
                 for k, v in parse_qsl(frag_query, keep_blank_values=False):
                     if (
@@ -245,8 +260,9 @@ def _extract_url_secrets(raw_url: str, *, salt: bytes) -> dict[str, str]:
                         or _is_token_value(v, key=k)
                     ):
                         _add(v, key=k)
-            elif not frag.startswith("/") and (
+            elif not frag_path and (
                 _JWT_RE.fullmatch(frag)
+                or _HEX12_RE.fullmatch(frag)
                 or (len(frag) >= 10 and any(c.isdigit() for c in frag) and any(c.isalpha() for c in frag) and (any(c.isupper() for c in frag) or "_" in frag or len(frag) >= 24))
             ):
                 _add(frag)

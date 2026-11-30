@@ -411,6 +411,8 @@ class ScanService:
         ]
         redactor = ScanRedactionContext.from_scan(
             urls=[
+                raw_url,
+                str(getattr(capture, "requested_url", "") or ""),
                 normalized_url,
                 raw_final_url,
                 *chain_urls,
@@ -427,14 +429,8 @@ class ScanService:
             for q in raw_qr_codes
         ]
 
-        sensitive_reflected = redactor.has_primary_secrets() and (
-            redactor.contains_sensitive_reflection(capture.html)
-            or redactor.contains_sensitive_reflection(json.dumps(capture.dom or {}, ensure_ascii=False))
-            or redactor.contains_sensitive_reflection(json.dumps(raw_dialogs, ensure_ascii=False))
-            or redactor.contains_sensitive_reflection(json.dumps(raw_opened_pages, ensure_ascii=False))
-            or any(redactor.contains_sensitive_reflection(u) for u in raw_qr_urls)
-        )
-        if sensitive_reflected:
+        screenshot_blocked = redactor.has_primary_secrets()
+        if screenshot_blocked:
             screenshot_url = None
             effective_screenshot_sha256 = "REDACTED_FOR_PRIVACY"
         else:
@@ -529,9 +525,9 @@ class ScanService:
             bullets.append(f"Ghi nhận {len(dialogs)} hộp thoại trình duyệt (alert/confirm) tự bật.")
         if opened_pages:
             bullets.append(f"Ghi nhận {len(opened_pages)} tab/cửa sổ mới tự mở ({opened_pages[0]['url']}).")
-        if sensitive_reflected:
+        if screenshot_blocked:
             bullets.append(
-                "Ảnh chụp màn hình không được lưu để bảo vệ quyền riêng tư do phát hiện giá trị nhạy cảm từ URL phản chiếu trong nội dung trang."
+                "Ảnh chụp màn hình không được lưu để bảo vệ quyền riêng tư do URL chứa giá trị nhạy cảm."
             )
         bullets = redactor.redact_obj(bullets)
 

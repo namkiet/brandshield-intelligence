@@ -11,7 +11,7 @@ import pytest
 from app.config import load_settings
 from app.services.sandbox import SandboxCapture
 from app.services.scan_service import ScanService, compute_canonical_sha256
-from app.services.url_guard import UrlGuard
+from app.services.url_guard import ScanRedactionContext, UrlGuard, sanitize_url
 from app.storage import CaseStore
 
 
@@ -270,6 +270,118 @@ async def test_path_token_and_qr_token_are_redacted_and_block_screenshot(tmp_pat
     assert "QRTOKEN9999" not in saved_html
     assert res["capture"]["screenshot_url"] is None
     assert store.screenshot_path(res["case_id"]) is None
+
+
+def test_guard_detects_callback_fragments_hex12_and_short_jwts() -> None:
+    jwt_tok = "eyJhbGciOiJIUzI1NiJ9.e30.abc"
+    ctx = ScanRedactionContext.from_scan(
+        urls=["https://portal.example.com/app#/callback?access_token=FRAGTOKEN9001"]
+    )
+    assert ctx.has_primary_secrets()
+    assert "FRAGTOKEN9001" not in json.dumps(
+        ctx.redact_obj({"html": "callback access_token=FRAGTOKEN9001"}), ensure_ascii=False
+    )
+
+    assert "abcdef123456" not in sanitize_url(
+        "https://portal.example.com/account/abcdef123456"
+    )
+    assert jwt_tok not in sanitize_url(f"https://portal.example.com/verify/{jwt_tok}")
+
+
+@pytest.mark.asyncio
+async def test_p2_callback_fragments_and_short_path_tokens_never_reach_api_db_html_or_llm(
+    tmp_path: Path,
+) -> None:
+    jwt_tok = "eyJhbGciOiJIUzI1NiJ9.e30.abc"
+    callback_url = "https://portal.example.com/app#/callback?access_token=FRAGTOKEN9001"
+    cases = [
+        ("callback_reflected", callback_url, callback_url, "FRAGTOKEN9001", True),
+        ("callback_clean_final", callback_url, "https://portal.example.com/app", "FRAGTOKEN9001", False),
+        (
+            "hex12_non_sensitive_parent",
+            "https://portal.example.com/account/abcdef123456",
+            "https://portal.example.com/account/abcdef123456",
+            "abcdef123456",
+            True,
+        ),
+        (
+            "short_jwt_signature",
+            f"https://portal.example.com/verify/{jwt_tok}",
+            f"https://portal.example.com/verify/{jwt_tok}",
+            jwt_tok,
+            True,
+        ),
+    ]
+
+    for idx, (label, scan_url, final_url, secret, reflected) in enumerate(cases):
+        captured_posts: list[dict] = []
+
+        async def fake_post(self, post_url, **kwargs):  # noqa: ANN001, ANN202
+            captured_posts.append({"url": str(post_url), "json": kwargs.get("json")})
+            mock_resp = MagicMock()
+            mock_resp.raise_for_status = MagicMock()
+            mock_resp.json.return_value = {
+                "choices": [{"message": {"content": "Ket luan an toan cho portal.example.com"}}]
+            }
+            return mock_resp
+
+        settings = replace(
+            load_settings(),
+            data_dir=tmp_path / f"p2_{idx}_{label}",
+            visual_enabled=False,
+            gemini_api_key="",
+            gemini_api_keys=(),
+            groq_api_key="FAKE_GROQ_KEY",
+        )
+        store = CaseStore(settings.data_dir)
+        html = (
+            f"<html><body><p>Echo {secret}</p></body></html>"
+            if reflected
+            else "<html><body><p>Clean page</p></body></html>"
+        )
+        dom = {
+            "title": f"Page {secret}" if reflected else "Clean page",
+            "text_excerpt": f"Echo {secret}" if reflected else "Clean page",
+            "text_length": 40,
+            "counts": {"forms": 0, "inputs": 0, "iframes": 0},
+            "inputs": [],
+            "forms": [],
+            "buttons": [],
+        }
+        cap = replace(
+            _make_capture(sensitive=False),
+            requested_url=scan_url,
+            final_url=final_url,
+            redirect_chain=[{"url": final_url, "status": 200}],
+            html=html,
+            dom=dom,
+        )
+        browser = MagicMock()
+        browser.capture = AsyncMock(return_value=cap)
+        service = ScanService(settings, browser, store, _FakeGuard())
+
+        with patch("httpx.AsyncClient.post", new=fake_post):
+            res = await service.scan(scan_url, force_rescan=True)
+
+        stored = store.get_case(res["case_id"])
+        assert stored is not None
+        saved_html = store.html_path(res["case_id"]).read_text(encoding="utf-8")
+
+        for serialized in (
+            json.dumps(res, ensure_ascii=False),
+            json.dumps(stored, ensure_ascii=False),
+            saved_html,
+        ):
+            assert secret not in serialized, f"{label} leaked {secret}"
+
+        assert len(captured_posts) == 1, label
+        llm_payload = json.dumps(captured_posts[0]["json"], ensure_ascii=False)
+        assert secret not in llm_payload, f"{label} leaked {secret} to LLM"
+
+        # Any URL-derived secret blocks the screenshot, even when the final URL
+        # no longer carries the fragment or the secret is not reflected.
+        assert res["capture"]["screenshot_url"] is None, label
+        assert store.screenshot_path(res["case_id"]) is None, label
 
 
 @pytest.mark.asyncio
