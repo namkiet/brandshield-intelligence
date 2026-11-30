@@ -1,17 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  AlertTriangle,
   ArrowRight,
   CheckCircle2,
-  FileCheck2,
+  Plus,
   Radio,
+  RotateCcw,
   Search,
-  ShieldAlert,
-  ShieldCheck,
 } from "lucide-react";
+import {
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+} from "recharts";
 import { useAppState } from "@/components/providers/app-provider";
 import {
   ReviewStatusBadge,
@@ -42,8 +47,122 @@ const ALL_SOURCES: ScanSource[] = [
   "QUICK_CHECK",
 ];
 
+const SOURCE_COLORS: Record<ScanSource, string> = {
+  CT_LOGS: "#0284c7",
+  CSKH_REPORT: "#f59e0b",
+  QR_GATEWAY: "#7c3aed",
+  THREAT_INTEL: "#d81b60",
+  QUICK_CHECK: "#10b981",
+};
+
+function DonutSummaryCard({
+  title,
+  total,
+  slices,
+  activeKey,
+  onSelect,
+  mounted,
+}: {
+  title: string;
+  total: number;
+  slices: Array<{ key: string; label: string; count: number; color: string }>;
+  activeKey: string;
+  onSelect: (key: string) => void;
+  mounted: boolean;
+}) {
+  const chartData = slices.some((s) => s.count > 0)
+    ? slices.filter((s) => s.count > 0)
+    : [{ key: "EMPTY", label: "Trống", count: 1, color: "#cbd5e1" }];
+
+  return (
+    <Card className="flex flex-col justify-between">
+      <CardHeader className="pb-1 pt-3.5">
+        <CardTitle className="text-[13px] font-semibold bs-ink">
+          {title}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-1 flex-col justify-between gap-3 pt-1">
+        <div className="relative mx-auto h-[136px] w-[136px]">
+          <div className="pointer-events-none absolute inset-0 z-0 flex items-center justify-center">
+            <span className="font-mono-tech text-[22px] font-semibold bs-ink">
+              {total}
+            </span>
+          </div>
+          {mounted && (
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={chartData}
+                  dataKey="count"
+                  nameKey="label"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={42}
+                  outerRadius={60}
+                  paddingAngle={2}
+                  strokeWidth={0}
+                >
+                  {chartData.map((entry) => (
+                    <Cell
+                      key={entry.key}
+                      fill={entry.color}
+                      className="cursor-pointer outline-none"
+                      onClick={() => {
+                        if (entry.key !== "EMPTY") {
+                          onSelect(activeKey === entry.key ? "ALL" : entry.key);
+                        }
+                      }}
+                    />
+                  ))}
+                </Pie>
+                <Tooltip
+                  wrapperStyle={{ zIndex: 20 }}
+                  contentStyle={{
+                    fontSize: "11px",
+                    padding: "5px 9px",
+                    borderRadius: "6px",
+                  }}
+                  formatter={(value, name) => [
+                    `${value ?? 0} hồ sơ`,
+                    String(name ?? ""),
+                  ]}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px]">
+          {slices.map((s) => {
+            const selected = activeKey === s.key;
+            return (
+              <button
+                key={s.key}
+                type="button"
+                onClick={() => onSelect(selected ? "ALL" : s.key)}
+                className={`flex items-center gap-1.5 rounded-[4px] px-1.5 py-0.5 text-left transition-colors ${
+                  selected ? "bs-panel font-semibold bs-ink" : "bs-muted hover:text-[var(--bs-ink)]"
+                }`}
+              >
+                <span
+                  className="h-3 w-1.5 shrink-0 rounded-[1px]"
+                  style={{ backgroundColor: s.color }}
+                  aria-hidden="true"
+                />
+                <span className="truncate">{s.label}</span>
+                <span className="font-mono-tech ml-auto bs-ink">{s.count}</span>
+              </button>
+            );
+          })}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function CasesPage() {
   const { cases, upsertCase, setActiveScan } = useAppState();
+  const [mounted, setMounted] = useState(false);
   const [verdictFilter, setVerdictFilter] = useState<Verdict | "ALL">("ALL");
   const [sourceFilter, setSourceFilter] = useState<ScanSource | "ALL">("ALL");
   const [reviewFilter, setReviewFilter] = useState<ReviewStatus | "ALL">("ALL");
@@ -52,15 +171,84 @@ export default function CasesPage() {
   const [feedIndex, setFeedIndex] = useState(0);
   const [feedNotice, setFeedNotice] = useState<string | null>(null);
 
-  const summary = {
-    total: cases.length,
-    impostor: cases.filter((c) => c.decision.verdict === "IMPOSTOR_SUSPECTED")
-      .length,
-    abstain: cases.filter((c) => c.decision.verdict === "ABSTAIN_NEEDS_REVIEW")
-      .length,
-    benign: cases.filter((c) => c.decision.verdict === "BENIGN").length,
-    pending: cases.filter((c) => c.review.status === "PENDING").length,
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const hasActiveFilter =
+    verdictFilter !== "ALL" ||
+    sourceFilter !== "ALL" ||
+    reviewFilter !== "ALL" ||
+    searchQuery.trim() !== "";
+
+  const resetAllFilters = () => {
+    setVerdictFilter("ALL");
+    setSourceFilter("ALL");
+    setReviewFilter("ALL");
+    setSearchQuery("");
   };
+
+  const verdictSlices = [
+    {
+      key: "IMPOSTOR_SUSPECTED",
+      label: "Nghi giả mạo",
+      count: cases.filter((c) => c.decision.verdict === "IMPOSTOR_SUSPECTED")
+        .length,
+      color: "#e11d48",
+    },
+    {
+      key: "ABSTAIN_NEEDS_REVIEW",
+      label: "Cần xác minh",
+      count: cases.filter((c) => c.decision.verdict === "ABSTAIN_NEEDS_REVIEW")
+        .length,
+      color: "#f59e0b",
+    },
+    {
+      key: "BENIGN",
+      label: "Chưa thấy giả mạo",
+      count: cases.filter((c) => c.decision.verdict === "BENIGN").length,
+      color: "#10b981",
+    },
+  ];
+
+  const reviewSlices = [
+    {
+      key: "PENDING",
+      label: "Chờ duyệt",
+      count: cases.filter((c) => c.review.status === "PENDING").length,
+      color: "#0284c7",
+    },
+    {
+      key: "CONFIRMED_IMPOSTOR",
+      label: "Đã xác nhận",
+      count: cases.filter((c) => c.review.status === "CONFIRMED_IMPOSTOR")
+        .length,
+      color: "#e11d48",
+    },
+    {
+      key: "MARKED_BENIGN",
+      label: "Không mạo danh",
+      count: cases.filter((c) => c.review.status === "MARKED_BENIGN").length,
+      color: "#10b981",
+    },
+    {
+      key: "FOLLOW_UP",
+      label: "Theo dõi thêm",
+      count: cases.filter((c) => c.review.status === "FOLLOW_UP").length,
+      color: "#f59e0b",
+    },
+  ];
+
+  const sourceSlices = ALL_SOURCES.map((src) => ({
+    key: src,
+    label: src
+      .replace("_REPORT", "")
+      .replace("_GATEWAY", "")
+      .replace("THREAT_INTEL", "INTEL")
+      .replace("QUICK_CHECK", "QUICK"),
+    count: cases.filter((c) => c.source === src).length,
+    color: SOURCE_COLORS[src],
+  }));
 
   const filteredCases = cases.filter((item) => {
     if (verdictFilter !== "ALL" && item.decision.verdict !== verdictFilter) {
@@ -111,50 +299,44 @@ export default function CasesPage() {
   };
 
   return (
-    <div className="space-y-5 bs-enter">
-      <section className="flex flex-col justify-between gap-4 border-b bs-border pb-4 lg:flex-row lg:items-end">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="default">Primary Workspace · MoMo Ecosystem Only</Badge>
-            <span className="font-mono-tech text-[12px] bs-muted">
-              Upstream Pre-Transaction Brand Protection
-            </span>
-          </div>
-          <h1 className="text-[22px] font-semibold tracking-tight bs-ink">
-            SecOps Triage Workspace
+    <div className="space-y-4 bs-enter">
+      {/* Overview Header */}
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-[20px] font-semibold tracking-tight bs-ink">
+            SecOps Triage Overview
           </h1>
-          <p className="max-w-3xl text-[13px] leading-relaxed bs-muted">
-            Hàng đợi điều phối các URL nghi giả mạo MoMo, Ví Trả Sau (PayLater) và ngân hàng/đối tác
-            liên kết thanh toán từ 5 nguồn hợp pháp. Không đọc SMS/Zalo/trình duyệt ngoài; mọi
-            quyết định cuối đi qua Human-in-the-Loop kèm Evidence Pack <code className="font-mono-tech">SHA-256</code>.
+          <p className="text-[12px] bs-muted">
+            Bấm vào biểu đồ hoặc chọn hồ sơ trong hàng đợi để kiểm tra và phê duyệt HITL.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
-            variant="default"
+            variant="outline"
+            size="sm"
             onClick={handleSimulateFeed}
             disabled={simulating}
           >
-            <Radio className="h-4 w-4" aria-hidden="true" />
+            <Radio className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
               {simulating ? "Đang nạp feed..." : "Simulate CT Logs / CSKH Feed"}
             </span>
           </Button>
-          <Button variant="secondary" asChild>
+          <Button variant="default" size="sm" asChild>
             <Link href="/">
-              <span>On-Demand Scan</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Quét URL mới</span>
             </Link>
           </Button>
         </div>
-      </section>
+      </div>
 
       {feedNotice && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-[6px] border bs-border bs-panel px-4 py-2.5 text-[13px] bs-ink"
+          className="flex items-center justify-between gap-3 rounded-[6px] border bs-border bs-surface px-4 py-2 text-[12px] bs-ink"
         >
           <span>{feedNotice}</span>
           <button
@@ -167,192 +349,117 @@ export default function CasesPage() {
         </div>
       )}
 
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-1.5">
-            <CardTitle className="flex items-center justify-between text-[12px] font-medium bs-muted">
-              <span>Tổng hồ sơ hàng đợi</span>
-              <FileCheck2 className="h-4 w-4" aria-hidden="true" />
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex items-baseline justify-between">
-            <span className="font-mono-tech text-[24px] font-semibold bs-ink">
-              {summary.total}
-            </span>
-            <span className="text-[12px] bs-muted">
-              {summary.pending} chờ duyệt
-            </span>
-          </CardContent>
-        </Card>
+      {/* 3 Visual Summary Charts (ServiceNow SIR Overview style) */}
+      <section className="grid gap-4 lg:grid-cols-3" aria-label="Biểu đồ tổng quan SecOps">
+        <DonutSummaryCard
+          title="Theo kết luận AI (By Verdict)"
+          total={cases.length}
+          slices={verdictSlices}
+          activeKey={verdictFilter}
+          onSelect={(val) => setVerdictFilter(val as Verdict | "ALL")}
+          mounted={mounted}
+        />
 
-        <Card>
-          <CardHeader className="pb-1.5">
-            <CardTitle className="flex items-center justify-between text-[12px] font-medium bs-muted">
-              <span>Nghi mạo danh (IMPOSTOR)</span>
-              <ShieldAlert
-                className="h-4 w-4"
-                style={{ color: "var(--bs-imp-dot)" }}
-                aria-hidden="true"
-              />
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex items-baseline justify-between">
-            <span className="font-mono-tech text-[24px] font-semibold bs-ink">
-              {summary.impostor}
-            </span>
-            <span className="text-[12px] bs-muted">Ưu tiên xác nhận</span>
-          </CardContent>
-        </Card>
+        <DonutSummaryCard
+          title="Theo trạng thái duyệt (By State)"
+          total={cases.length}
+          slices={reviewSlices}
+          activeKey={reviewFilter}
+          onSelect={(val) => setReviewFilter(val as ReviewStatus | "ALL")}
+          mounted={mounted}
+        />
 
-        <Card>
-          <CardHeader className="pb-1.5">
-            <CardTitle className="flex items-center justify-between text-[12px] font-medium bs-muted">
-              <span>Cổng Abstain (Cần duyệt)</span>
-              <AlertTriangle
-                className="h-4 w-4"
-                style={{ color: "var(--bs-abs-dot)" }}
-                aria-hidden="true"
-              />
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex items-baseline justify-between">
-            <span className="font-mono-tech text-[24px] font-semibold bs-ink">
-              {summary.abstain}
-            </span>
-            <span className="text-[12px] bs-muted">Chống chặn nhầm</span>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-1.5">
-            <CardTitle className="flex items-center justify-between text-[12px] font-medium bs-muted">
-              <span>Chưa phát hiện dấu hiệu giả mạo</span>
-              <ShieldCheck
-                className="h-4 w-4"
-                style={{ color: "var(--bs-ben-dot)" }}
-                aria-hidden="true"
-              />
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex items-baseline justify-between">
-            <span className="font-mono-tech text-[24px] font-semibold bs-ink">
-              {summary.benign}
-            </span>
-            <span className="text-[12px] bs-muted">Hard Negatives / Hợp lệ</span>
-          </CardContent>
-        </Card>
+        <DonutSummaryCard
+          title="Theo nguồn phát hiện (By Source)"
+          total={cases.length}
+          slices={sourceSlices}
+          activeKey={sourceFilter}
+          onSelect={(val) => setSourceFilter(val as ScanSource | "ALL")}
+          mounted={mounted}
+        />
       </section>
 
+      {/* ServiceNow-style Dense Queue Table */}
       <Card>
-        <CardContent className="grid gap-2.5 p-4 text-[12px] sm:grid-cols-4">
-          <div className="rounded-[6px] bs-panel p-2.5">
-            <div className="font-medium bs-ink">1. Chặn điểm chạm MoMo</div>
-            <div className="mt-0.5 bs-muted">
-              QR Camera, WebView/Mini App & partner redirect sau khi bấm Confirm.
-            </div>
+        <CardHeader className="flex flex-col justify-between gap-3 border-b bs-border py-3 lg:flex-row lg:items-center">
+          <div className="flex flex-wrap items-center gap-2">
+            <CardTitle className="text-[14px]">
+              Hàng đợi hồ sơ SecOps
+            </CardTitle>
+            <Badge variant="muted" className="font-mono-tech text-[11px]">
+              {filteredCases.length}
+            </Badge>
+            {hasActiveFilter && (
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="inline-flex items-center gap-1 rounded-[4px] border bs-border px-2 py-0.5 text-[11px] bs-muted hover:text-[var(--bs-ink)]"
+              >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <span>Xóa bộ lọc</span>
+              </button>
+            )}
           </div>
-          <div className="rounded-[6px] bs-panel p-2.5">
-            <div className="font-medium bs-ink">2. Nạp IOC cho Anti-Fraud</div>
-            <div className="mt-0.5 bs-muted">
-              Đẩy domain, SĐT, TK nhận vào Graph Network chống ATO thượng nguồn.
-            </div>
-          </div>
-          <div className="rounded-[6px] bs-panel p-2.5">
-            <div className="font-medium bs-ink">3. Takedown & Safe Browsing</div>
-            <div className="mt-0.5 bs-muted">
-              Xuất Evidence Pack SHA-256 gửi Registrar, VNCERT & trình duyệt ngoài.
-            </div>
-          </div>
-          <div className="rounded-[6px] bs-panel p-2.5">
-            <div className="font-medium bs-ink">4. Truyền thông cảnh báo sớm</div>
-            <div className="mt-0.5 bs-muted">
-              Chuyển mẫu chiến dịch mới cho Truyền thông & CSKH phát cảnh báo cộng đồng.
-            </div>
-          </div>
-        </CardContent>
-      </Card>
 
-      <Card>
-        <CardHeader className="gap-3 border-b bs-border">
-          <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-            <CardTitle>Hàng đợi hồ sơ SecOps ({filteredCases.length})</CardTitle>
-            <div className="relative w-full lg:w-72">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-64">
               <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 bs-muted"
+                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 bs-muted"
                 aria-hidden="true"
               />
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Tìm Case ID, domain, URL..."
-                className="h-9 pl-8 text-[12px]"
+                className="h-8 pl-8 text-[12px]"
                 aria-label="Tìm kiếm hồ sơ"
               />
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2 text-[12px]">
-            <span className="bs-muted">Kết luận AI:</span>
-            {(
-              [
-                ["ALL", "Tất cả"],
-                ["IMPOSTOR_SUSPECTED", "IMPOSTOR"],
-                ["ABSTAIN_NEEDS_REVIEW", "ABSTAIN"],
-                ["BENIGN", "Chưa thấy giả mạo (BENIGN)"],
-              ] as const
-            ).map(([val, label]) => (
-              <button
-                key={val}
-                type="button"
-                data-active={verdictFilter === val}
-                onClick={() => setVerdictFilter(val)}
-                className="bs-pill px-2.5 py-1 text-[12px] bs-ink"
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-[12px]">
-            <span className="bs-muted">Nguồn URL:</span>
-            <button
-              type="button"
-              data-active={sourceFilter === "ALL"}
-              onClick={() => setSourceFilter("ALL")}
-              className="bs-pill px-2.5 py-1 text-[12px] bs-ink"
+            <select
+              value={verdictFilter}
+              onChange={(e) =>
+                setVerdictFilter(e.target.value as Verdict | "ALL")
+              }
+              aria-label="Lọc theo kết luận AI"
+              className="bs-input h-8 px-2 text-[12px]"
             >
-              Tất cả nguồn
-            </button>
-            {ALL_SOURCES.map((src) => (
-              <button
-                key={src}
-                type="button"
-                data-active={sourceFilter === src}
-                onClick={() => setSourceFilter(src)}
-                title={SOURCE_META[src].description}
-                className="bs-pill font-mono-tech px-2.5 py-1 text-[11px] bs-ink"
-              >
-                {src}
-              </button>
-            ))}
+              <option value="ALL">Tất cả kết luận</option>
+              <option value="IMPOSTOR_SUSPECTED">IMPOSTOR</option>
+              <option value="ABSTAIN_NEEDS_REVIEW">ABSTAIN</option>
+              <option value="BENIGN">Chưa thấy giả mạo (BENIGN)</option>
+            </select>
 
-            <span className="ml-auto flex items-center gap-1.5">
-              <span className="bs-muted">Duyệt:</span>
-              <select
-                value={reviewFilter}
-                onChange={(e) =>
-                  setReviewFilter(e.target.value as ReviewStatus | "ALL")
-                }
-                aria-label="Lọc theo trạng thái duyệt"
-                className="bs-input h-8 px-2 text-[12px]"
-              >
-                <option value="ALL">Tất cả trạng thái</option>
-                <option value="PENDING">Chờ duyệt</option>
-                <option value="CONFIRMED_IMPOSTOR">Đã xác nhận giả mạo</option>
-                <option value="MARKED_BENIGN">Không phải mạo danh</option>
-                <option value="FOLLOW_UP">Theo dõi thêm</option>
-              </select>
-            </span>
+            <select
+              value={sourceFilter}
+              onChange={(e) =>
+                setSourceFilter(e.target.value as ScanSource | "ALL")
+              }
+              aria-label="Lọc theo nguồn phát hiện"
+              className="bs-input h-8 px-2 text-[12px]"
+            >
+              <option value="ALL">Tất cả nguồn</option>
+              {ALL_SOURCES.map((src) => (
+                <option key={src} value={src}>
+                  {src}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={reviewFilter}
+              onChange={(e) =>
+                setReviewFilter(e.target.value as ReviewStatus | "ALL")
+              }
+              aria-label="Lọc theo trạng thái duyệt"
+              className="bs-input h-8 px-2 text-[12px]"
+            >
+              <option value="ALL">Tất cả trạng thái</option>
+              <option value="PENDING">Chờ duyệt</option>
+              <option value="CONFIRMED_IMPOSTOR">Đã xác nhận giả mạo</option>
+              <option value="MARKED_BENIGN">Không phải mạo danh</option>
+              <option value="FOLLOW_UP">Theo dõi thêm</option>
+            </select>
           </div>
         </CardHeader>
 
@@ -360,19 +467,20 @@ export default function CasesPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Hồ sơ / Thời gian (UTC+7)</TableHead>
-                <TableHead>URL / Domain</TableHead>
-                <TableHead>Nguồn</TableHead>
-                <TableHead>Điểm AI</TableHead>
+                <TableHead>Mã hồ sơ</TableHead>
+                <TableHead>Mô tả / URL mục tiêu</TableHead>
+                <TableHead>Thời gian (UTC+7)</TableHead>
+                <TableHead>Risk Score</TableHead>
                 <TableHead>Kết luận AI</TableHead>
-                <TableHead>Phê duyệt</TableHead>
+                <TableHead>Nguồn</TableHead>
+                <TableHead>Trạng thái duyệt</TableHead>
                 <TableHead className="text-right">Thao tác</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {filteredCases.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={7} className="py-8 text-center bs-muted">
+                  <TableCell colSpan={8} className="py-8 text-center bs-muted">
                     Không có hồ sơ nào khớp bộ lọc hiện tại.
                   </TableCell>
                 </TableRow>
@@ -382,20 +490,33 @@ export default function CasesPage() {
                   return (
                     <TableRow key={item.case_id}>
                       <TableCell>
-                        <div className="font-mono-tech text-[12px] font-medium bs-ink">
+                        <Link
+                          href={`/cases/${item.case_id}`}
+                          onClick={() => setActiveScan(item)}
+                          className="font-mono-tech text-[12px] font-semibold hover:underline"
+                          style={{ color: "var(--bs-accent)" }}
+                        >
                           {item.case_id}
-                        </div>
-                        <div className="font-mono-tech text-[11px] bs-muted">
-                          {formatTimeUtc7(item.scanned_at)}
-                        </div>
+                        </Link>
                       </TableCell>
-                      <TableCell className="max-w-[280px]">
+                      <TableCell className="max-w-[260px]">
                         <div className="truncate text-[13px] font-medium bs-ink">
                           {path}
                         </div>
                         <div className="font-mono-tech truncate text-[11px] bs-muted">
                           {host}
                         </div>
+                      </TableCell>
+                      <TableCell className="font-mono-tech whitespace-nowrap text-[11px] bs-muted">
+                        {formatTimeUtc7(item.scanned_at)}
+                      </TableCell>
+                      <TableCell>
+                        <span className="font-mono-tech text-[13px] font-semibold bs-ink">
+                          {item.decision.risk_score.toFixed(1)}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <VerdictBadge verdict={item.decision.verdict} mode="short" />
                       </TableCell>
                       <TableCell>
                         <Badge
@@ -405,15 +526,6 @@ export default function CasesPage() {
                         >
                           {item.source}
                         </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <span className="font-mono-tech text-[13px] font-semibold bs-ink">
-                          {item.decision.risk_score.toFixed(1)}
-                        </span>
-                        <span className="text-[11px] bs-muted"> / 100</span>
-                      </TableCell>
-                      <TableCell>
-                        <VerdictBadge verdict={item.decision.verdict} mode="short" />
                       </TableCell>
                       <TableCell>
                         <ReviewStatusBadge status={item.review.status} />
@@ -426,6 +538,7 @@ export default function CasesPage() {
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Chi tiết</span>
+                            <ArrowRight className="h-3 w-3" aria-hidden="true" />
                           </Link>
                         </Button>
                       </TableCell>
