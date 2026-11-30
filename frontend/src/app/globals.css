@@ -2,7 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-:root,
 html[data-theme="dark"] {
   --bs-ground: #0b0d10;
   --bs-surface: #12151b;
@@ -31,6 +30,7 @@ html[data-theme="dark"] {
   --bs-grid: #1e232d;
 }
 
+:root,
 html[data-theme="light"] {
   --bs-ground: #f8f9fa;
   --bs-surface: #ffffff;
@@ -227,5 +227,11 @@ select:focus-visible {
   }
   * {
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media (min-width: 1280px) {
+  .bs-workbench-zoom {
+    zoom: 0.9;
   }
 }

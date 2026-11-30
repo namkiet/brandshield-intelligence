@@ -73,14 +73,9 @@ test("K2.1 Case Detail components exist and enforce positioning & missing-case r
   assert.doesNotMatch(pageSrc, /\?\?\s*cases\[0\]/);
   assert.match(pageSrc, /Không tìm thấy hồ sơ/);
 
-  // Legal-safe BENIGN & MARKED_BENIGN labels + 4 actionable response pillars
+  // Legal-safe BENIGN & MARKED_BENIGN labels
   assert.match(pageSrc, /Chưa phát hiện dấu hiệu giả mạo thương hiệu/);
   assert.match(pageSrc, /Không phải mạo danh/);
-  assert.match(pageSrc, /Chặn tại điểm chạm MoMo/);
-  assert.match(pageSrc, /Anti-Fraud/);
-  assert.match(pageSrc, /Safe Browsing/);
-  assert.match(pageSrc, /Truyền thông/);
-  assert.match(pageSrc, /NĐ 13\/2023/);
 
   // Side-by-Side SVG + percentage normalized overlay & 3-tier progress bars
   assert.match(viewerSrc, /aspect-video/);

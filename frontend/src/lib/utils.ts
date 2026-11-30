@@ -47,7 +47,26 @@ export function parseUrlParts(rawUrl: string): {
 
 export function formatTimeUtc7(iso: string | null | undefined): string {
   if (!iso) return "—";
-  return iso.replace("T", " ").replace("+07:00", " (+07)");
+  if (iso.includes("+07:00")) {
+    return iso.replace("T", " ").replace("+07:00", " (+07)");
+  }
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const vn = new Date(d.getTime() + 7 * 60 * 60 * 1000);
+  return `${vn.toISOString().slice(0, 19).replace("T", " ")} (+07)`;
+}
+
+export function defangUrl(rawUrl: string): string {
+  if (!rawUrl) return "";
+  try {
+    const parsed = new URL(rawUrl);
+    const scheme = parsed.protocol.replace(/^http/i, "hxxp");
+    const host = parsed.hostname.replace(/\./g, "[.]");
+    const port = parsed.port ? `:${parsed.port}` : "";
+    return `${scheme}//${host}${port}${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return rawUrl.replace(/^http/i, "hxxp").replace(/\./g, "[.]");
+  }
 }
 
 export interface ClampedBbox {

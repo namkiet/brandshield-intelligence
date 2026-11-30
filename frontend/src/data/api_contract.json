@@ -249,7 +249,7 @@
         "evidence_summary": {
           "summary_vi": "Trang web giả mạo nhận diện thương hiệu MoMo trên tên miền không thuộc Allowlist (namkiet.github.io), đồng thời nhúng biểu mẫu yêu cầu nhập số điện thoại và mã OTP 6 chữ số kèm thông điệp hối thúc.",
           "evidence_bullets": [
-            "Tầng 1 (Baseline) bỏ sót do tên miền không chứa từ khóa thương hiệu (baseline_score = 0.22).",
+            "Tên miền không chứa từ khóa thương hiệu và chưa có trong danh sách cảnh báo (điểm từ vựng Tầng 1: 22%).",
             "Tầng 2 phát hiện logo MoMo ở vùng đầu trang với độ tương đồng thị giác 0.92 nhưng tên miền không hợp lệ.",
             "Tầng 3 phát hiện biểu mẫu thu thập SĐT và cụm 6 ô nhập OTP gửi ra ngoài tên miền."
           ],
@@ -433,7 +433,7 @@
         "evidence_summary": {
           "summary_vi": "Trang có chứa logo và tên thương hiệu MoMo để minh họa cho bài viết tin tức dài (>500 từ), không có biểu mẫu thu thập thông tin nhạy cảm hay dấu hiệu ép buộc. Hệ thống loại trừ cảnh báo giả (False Positive).",
           "evidence_bullets": [
-            "Tầng 1 (Baseline) cảnh báo nhầm do có từ khóa thương hiệu trên tên miền ngoài Allowlist.",
+            "Tên miền chứa từ khóa thương hiệu nhưng nằm ngoài Allowlist đối tác (điểm từ vựng Tầng 1: 62%).",
             "Tầng 3 xác nhận không có ô nhập mật khẩu, OTP, PIN hay CCCD (intention_score = 0.08).",
             "Nội dung trang mang cấu trúc bài báo thông tin hợp pháp."
           ],

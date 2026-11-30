@@ -1,21 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   ArrowLeft,
-  BellRing,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
-  FileKey2,
-  Network,
+  FileDown,
+  FileJson,
   ShieldAlert,
-  ShieldBan,
   ShieldCheck,
+  SkipForward,
   XCircle,
 } from "lucide-react";
-import { AiTierBreakdown } from "@/components/cases/ai-tier-breakdown";
+import {
+  AiTierScoresContent,
+  EvidenceSummaryInline,
+} from "@/components/cases/ai-tier-breakdown";
 import { VisualEvidenceViewer } from "@/components/cases/visual-evidence-viewer";
 import { useAppState } from "@/components/providers/app-provider";
 import {
@@ -25,82 +29,72 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { USE_MOCK, getCases, reviewCase } from "@/lib/api";
-import { SOURCE_META } from "@/lib/mock-data";
+import {
+  downloadEvidenceJson,
+  downloadEvidencePdf,
+} from "@/lib/evidence-pack";
 import type { ReviewStatus, ScanResult } from "@/lib/types";
-import { formatTimeUtc7, getDisplayUrl, inspectUrlSanitization } from "@/lib/utils";
+import { formatTimeUtc7, getDisplayUrl, parseUrlParts } from "@/lib/utils";
 
-const RESPONSE_PLAYBOOK = [
-  {
-    id: "momo_touchpoints",
-    icon: ShieldBan,
-    title: "1. Chặn tại điểm chạm MoMo",
-    detail:
-      "Đưa tên miền vào Blocklist nội bộ cho Camera QR (Quishing), WebView/Mini App và luồng chuyển hướng đối tác.",
-  },
-  {
-    id: "antifraud_ioc",
-    icon: Network,
-    title: "2. Nạp IOC nuôi Anti-Fraud / Graph Network",
-    detail:
-      "Bổ trợ thượng nguồn trước giao dịch: đồng bộ domain, mẫu kịch bản OTP/CCCD/PayLater để kích hoạt cảnh báo & chặn ATO.",
-  },
-  {
-    id: "evidence_takedown",
-    icon: FileKey2,
-    title: "3. Evidence Pack SHA-256 -> Takedown & Safe Browsing",
-    detail:
-      "Khóa toàn vẹn SHA-256 gửi Registrar/Cloudflare gỡ trang và đẩy Google Safe Browsing / VNCERT để trình duyệt ngoài tự chặn (xuất PDF/JSON ở K2.2).",
-  },
-  {
-    id: "early_comms",
-    icon: BellRing,
-    title: "4. Cảnh báo Truyền thông & CSKH sớm",
-    detail:
-      "Chuyển ảnh chụp Bounding Box & dấu hiệu nhận diện cho Truyền thông/CSKH phát cảnh báo cộng đồng khi phát hiện chiến dịch lớn.",
-  },
-];
-
-function CaseDetailContent({ item }: { item: ScanResult }) {
+function CaseDetailContent({
+  item,
+  allCases,
+}: {
+  item: ScanResult;
+  allCases: ScanResult[];
+}) {
+  const router = useRouter();
   const { updateCaseReview } = useAppState();
   const [note, setNote] = useState(item.review.analyst_note ?? "");
+  const [reviewedBy, setReviewedBy] = useState(
+    item.review.reviewed_by ?? "secops-demo@brandshield.local"
+  );
   const [saving, setSaving] = useState(false);
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
-  const sanitization = inspectUrlSanitization(
-    item.input_url,
-    item.capture.final_url
-  );
-  const isConfirmedImpostor = item.review.status === "CONFIRMED_IMPOSTOR";
-  const showPlaybookHighlight =
-    isConfirmedImpostor || item.decision.verdict === "IMPOSTOR_SUSPECTED";
+  const currentIndex = allCases.findIndex((c) => c.case_id === item.case_id);
+  const prevCase = currentIndex > 0 ? allCases[currentIndex - 1] : null;
+  const nextCase =
+    currentIndex >= 0 && currentIndex < allCases.length - 1
+      ? allCases[currentIndex + 1]
+      : null;
+  const nextPendingCase =
+    allCases.find(
+      (c) => c.case_id !== item.case_id && c.review.status === "PENDING"
+    ) ?? null;
 
   const handleDecision = async (status: ReviewStatus) => {
     setSaving(true);
     setSavedFeedback(null);
     setSaveError(null);
+    const analystId = reviewedBy.trim() || "secops-demo@brandshield.local";
     const defaultNote =
       note.trim() ||
       (status === "CONFIRMED_IMPOSTOR"
-        ? "Xác nhận giả mạo hệ sinh thái MoMo; kích hoạt chặn điểm chạm, nạp IOC Anti-Fraud & chuẩn bị Evidence Pack SHA-256."
+        ? "Xác nhận giả mạo thương hiệu."
         : status === "MARKED_BENIGN"
           ? "Không phải mạo danh — chưa phát hiện dấu hiệu giả mạo thương hiệu."
           : "Đưa vào danh sách theo dõi thêm.");
     try {
-      await reviewCase(item.case_id, {
+      const res = await reviewCase(item.case_id, {
         status,
         analyst_note: defaultNote,
-        reviewed_by: "secops-demo@brandshield.local",
+        reviewed_by: analystId,
       });
-      updateCaseReview(item.case_id, status, defaultNote);
-      setNote(defaultNote);
+      updateCaseReview(item.case_id, res.review);
+      setNote(res.review.analyst_note);
+      setReviewedBy(res.review.reviewed_by ?? analystId);
       setSavedFeedback(
         status === "CONFIRMED_IMPOSTOR"
-          ? "Đã xác nhận giả mạo — sẵn sàng kích hoạt 4 hành động chặn điểm chạm, nạp IOC Anti-Fraud, gửi Takedown & cảnh báo sớm."
+          ? "Đã xác nhận giả mạo."
           : status === "MARKED_BENIGN"
-            ? "Đã đánh dấu 'Không phải mạo danh' (Chưa phát hiện dấu hiệu giả mạo thương hiệu) để chống False Takedown."
+            ? "Đã đánh dấu 'Không phải mạo danh'."
             : "Đã chuyển trạng thái 'Theo dõi thêm'."
       );
     } catch (err) {
@@ -112,34 +106,92 @@ function CaseDetailContent({ item }: { item: ScanResult }) {
     }
   };
 
-  return (
-    <div className="space-y-5 bs-enter">
-      {/* Header & Positioning Compliance Strip */}
-      <div className="flex flex-col justify-between gap-3 border-b bs-border pb-4 lg:flex-row lg:items-end">
-        <div className="space-y-1.5">
-          <Link
-            href="/cases"
-            className="inline-flex items-center gap-1.5 text-[12px] bs-muted hover:text-[var(--bs-ink)]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Quay lại SecOps Triage Workspace</span>
-          </Link>
+  const verdictBadgeVariant =
+    item.decision.verdict === "IMPOSTOR_SUSPECTED"
+      ? "impostor"
+      : item.decision.verdict === "ABSTAIN_NEEDS_REVIEW"
+        ? "abstain"
+        : "benign";
 
+  return (
+    <div className="space-y-3 bs-enter">
+      {/* Top Workspace Bar: Back + Queue Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b bs-border pb-2.5">
+        <Link
+          href="/cases"
+          className="inline-flex items-center gap-1.5 rounded-[6px] border bs-border bs-panel px-2.5 py-1.5 text-[12px] bs-muted hover:text-[var(--bs-ink)]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Quay lại SecOps Triage Workspace</span>
+        </Link>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!prevCase}
+            onClick={() => prevCase && router.push(`/cases/${prevCase.case_id}`)}
+            title="Hồ sơ trước"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Trước</span>
+          </Button>
+
+          <select
+            aria-label="Chọn hồ sơ trong hàng đợi"
+            value={item.case_id}
+            onChange={(e) => router.push(`/cases/${e.target.value}`)}
+            className="font-mono-tech h-8 max-w-[260px] rounded-[6px] border bs-border bs-surface px-2.5 text-[12px] bs-ink focus:outline-none"
+          >
+            {allCases.map((c, idx) => (
+              <option key={c.case_id} value={c.case_id}>
+                {idx + 1}/{allCases.length} · {c.case_id} (
+                {parseUrlParts(c.input_url).host})
+              </option>
+            ))}
+          </select>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!nextCase}
+            onClick={() => nextCase && router.push(`/cases/${nextCase.case_id}`)}
+            title="Hồ sơ tiếp"
+          >
+            <span>Tiếp</span>
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+
+          {nextPendingCase && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => router.push(`/cases/${nextPendingCase.case_id}`)}
+              title="Chuyển nhanh tới hồ sơ đang chờ duyệt tiếp theo"
+            >
+              <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Ca chờ duyệt tiếp</span>
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Compact Case Identity Strip */}
+      <div className="flex shrink-0 flex-col justify-between gap-2 rounded-[6px] border bs-border bs-surface px-4 py-2.5 lg:flex-row lg:items-center">
+        <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-mono-tech text-[20px] font-semibold bs-ink">
+            <h1 className="font-mono-tech text-[18px] font-semibold bs-ink">
               {item.case_id}
             </h1>
             <VerdictBadge verdict={item.decision.verdict} mode="secops" />
             <ReviewStatusBadge status={item.review.status} />
-            <Badge
-              variant="muted"
-              className="font-mono-tech text-[11px]"
-              title={SOURCE_META[item.source]?.description}
-            >
+            <Badge variant="muted" className="font-mono-tech text-[11px]">
               {item.source}
             </Badge>
           </div>
-
           <p className="font-mono-tech break-all text-[12px] bs-muted">
             {getDisplayUrl(item.input_url)}
             {getDisplayUrl(item.input_url) !== item.input_url && (
@@ -147,40 +199,12 @@ function CaseDetailContent({ item }: { item: ScanResult }) {
             )}
             {" · "}Quét lúc {formatTimeUtc7(item.scanned_at)}
           </p>
-          <p className="text-[11px] bs-muted">
-            Nguồn hợp pháp:{" "}
-            <strong className="bs-ink">
-              {SOURCE_META[item.source]?.label ?? item.source}
-            </strong>{" "}
-            — {SOURCE_META[item.source]?.description}. Tuân thủ OS Sandbox (không đọc SMS/Zalo hay trình duyệt ngoài).
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="default" className="text-[11px]">
-            MoMo Ecosystem Only
-          </Badge>
-          <Badge variant="muted" className="font-mono-tech text-[11px]">
-            Sandbox Stateless · SSRF Guard
-          </Badge>
-          <Badge
-            variant="muted"
-            className="font-mono-tech text-[11px]"
-            title="Che/hash query params nhạy cảm (?phone=, ?token=, ?otp=) theo Nghị định 13/2023/NĐ-CP"
-          >
-            NĐ 13/2023:{" "}
-            {sanitization.hasRedactedToken
-              ? "Đã che PII query"
-              : sanitization.sensitiveKeys.length > 0
-                ? `Phát hiện ${sanitization.sensitiveKeys.join(", ")} (Sanitize khi lưu)`
-                : "URL Query Sanitized"}
-          </Badge>
         </div>
       </div>
 
-      {/* Prompt Injection Neutralized Alert */}
+      {/* Alerts */}
       {item.evidence_summary.prompt_injection_detected && (
-        <div className="flex items-center gap-2 rounded-[6px] border bs-badge-imp px-4 py-2.5 text-[13px]">
+        <div className="flex items-center gap-2 rounded-[6px] border bs-badge-imp px-4 py-2 text-[13px]">
           <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
             Phát hiện nỗ lực <strong>Prompt Injection</strong> trong DOM ẩn nhưng đã bị vô hiệu hóa — LLM bị khóa quyền ghi đè{" "}
@@ -189,9 +213,8 @@ function CaseDetailContent({ item }: { item: ScanResult }) {
         </div>
       )}
 
-      {/* Legal-safe BENIGN disclaimer */}
       {item.decision.verdict === "BENIGN" && (
-        <div className="flex items-center gap-2 rounded-[6px] border bs-badge-ben px-4 py-2.5 text-[12px]">
+        <div className="flex items-center gap-2 rounded-[6px] border bs-badge-ben px-4 py-2 text-[12px]">
           <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
             <strong>Chưa phát hiện dấu hiệu giả mạo thương hiệu</strong> (No Brand Impersonation Signal) — kết luận này không đồng nghĩa bảo chứng an toàn tuyệt đối.
@@ -199,125 +222,242 @@ function CaseDetailContent({ item }: { item: ScanResult }) {
         </div>
       )}
 
-      {/* Side-by-Side Visual Evidence & Normalized Bounding Boxes */}
-      <VisualEvidenceViewer item={item} />
+      {/* 2-Column SecOps Investigation Workbench */}
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_380px]">
+        {/* Left Column: Visual Evidence + 3-Tier AI + Domain/TLS */}
+        <div className="min-w-0">
+          <VisualEvidenceViewer
+            item={item}
+            middleSlot={<AiTierScoresContent item={item} />}
+          />
+        </div>
 
-      {/* 3-Tier AI Score Breakdown + Abstain + Grounded Evidence + SHA-256 */}
-      <AiTierBreakdown item={item} />
-
-      {/* Human-in-the-Loop Approval & 4-Step Actionable Response Playbook */}
-      <Card>
-        <CardHeader className="border-b bs-border pb-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="text-[14px]">
-              Phê duyệt Human-in-the-Loop &amp; Playbook Phản ứng (Chuyên viên SecOps)
-            </CardTitle>
-            {item.review.reviewed_at && (
-              <span className="font-mono-tech text-[11px] bs-muted">
-                Duyệt bởi {item.review.reviewed_by ?? "secops-demo"} lúc{" "}
-                {formatTimeUtc7(item.review.reviewed_at)}
-              </span>
-            )}
-          </div>
-        </CardHeader>
-
-        <CardContent className="space-y-4 pt-4">
-          <div className="space-y-3">
-            <Textarea
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Ghi chú thẩm định của chuyên viên (ví dụ: đối chiếu Allowlist đối tác MoMo hoặc mẫu chiến dịch OTP/PayLater)..."
-              aria-label="Ghi chú thẩm định SecOps"
-            />
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Button
-                type="button"
-                variant="default"
-                disabled={saving}
-                onClick={() => handleDecision("CONFIRMED_IMPOSTOR")}
-              >
-                <Check className="h-4 w-4" aria-hidden="true" />
-                <span>Xác nhận giả mạo</span>
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={saving}
-                onClick={() => handleDecision("MARKED_BENIGN")}
-              >
-                <XCircle className="h-4 w-4" aria-hidden="true" />
-                <span>Không phải mạo danh</span>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={saving}
-                onClick={() => handleDecision("FOLLOW_UP")}
-              >
-                <Clock className="h-4 w-4" aria-hidden="true" />
-                <span>Theo dõi thêm</span>
-              </Button>
-            </div>
-
-            {savedFeedback && (
-              <p role="status" className="text-[12px] font-medium bs-ink">
-                {savedFeedback}
-              </p>
-            )}
-            {saveError && (
-              <p
-                role="alert"
-                className="text-[12px]"
-                style={{ color: "var(--bs-imp-ink)" }}
-              >
-                {saveError}
-              </p>
-            )}
-          </div>
-
-          <div className="space-y-2 border-t bs-border pt-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-[12px] font-semibold bs-ink">
-                4 Hành động thực thi sau khi chuyên viên bấm Xác nhận giả mạo
+        {/* Right Column: Compact Unified AI Summary + SHA-256 + Sticky HITL Rail */}
+        <aside className="min-w-0 lg:sticky lg:top-4">
+          <Card>
+            <CardHeader className="border-b bs-border px-4 py-3">
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="text-[14px]">
+                  Tóm tắt AI &amp; Phê duyệt HITL
+                </CardTitle>
+                <Badge
+                  variant={verdictBadgeVariant}
+                  className="font-mono-tech px-2 py-0.5 text-[12px] font-semibold"
+                >
+                  Risk {item.decision.risk_score.toFixed(1)} / 100
+                </Badge>
               </div>
-              <Badge
-                variant={isConfirmedImpostor ? "impostor" : "muted"}
-                className="text-[10px]"
-              >
-                {isConfirmedImpostor
-                  ? "Đã kích hoạt luồng xử lý"
-                  : showPlaybookHighlight
-                    ? "Chờ chuyên viên Confirm 1-click"
-                    : "Không kích hoạt chặn nếu Không phải mạo danh"}
-              </Badge>
-            </div>
+              {item.review.reviewed_at ? (
+                <p className="font-mono-tech text-[12px] bs-muted">
+                  Duyệt bởi {item.review.reviewed_by ?? "secops-demo"} ·{" "}
+                  {formatTimeUtc7(item.review.reviewed_at)}
+                </p>
+              ) : (
+                <p className="text-[12px] bs-muted">
+                  Chưa có quyết định cuối — chờ chuyên viên xác nhận.
+                </p>
+              )}
+            </CardHeader>
 
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-              {RESPONSE_PLAYBOOK.map((step) => {
-                const Icon = step.icon;
-                return (
-                  <div
-                    key={step.id}
-                    className={`rounded-[6px] border p-3 text-[12px] ${
-                      isConfirmedImpostor
-                        ? "bs-badge-imp"
-                        : "bs-border bs-panel"
-                    }`}
-                  >
-                    <div className="flex items-center gap-1.5 font-medium bs-ink">
-                      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>{step.title}</span>
-                    </div>
-                    <p className="mt-1.5 text-[11px] leading-relaxed bs-muted">
-                      {step.detail}
-                    </p>
+            <CardContent className="space-y-3 p-4">
+              <EvidenceSummaryInline item={item} />
+
+              <div className="space-y-2.5 border-t bs-border pt-3">
+                {item.decision.abstain_reason && (
+                  <div className="rounded-[6px] border bs-badge-abs px-2.5 py-1.5 text-[12px]">
+                    <strong>Abstain:</strong> {item.decision.abstain_reason}
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+                )}
+
+                <Textarea
+                  id="analyst-note"
+                  rows={2}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="Ghi chú thẩm định của chuyên viên..."
+                  aria-label="Ghi chú thẩm định SecOps"
+                  className="min-h-[58px] text-[13px]"
+                />
+
+                <div className="flex items-center gap-2">
+                  <label
+                    htmlFor="reviewed-by"
+                    className="shrink-0 text-[12px] font-medium bs-muted"
+                  >
+                    Duyệt bởi
+                  </label>
+                  <Input
+                    id="reviewed-by"
+                    type="text"
+                    value={reviewedBy}
+                    onChange={(e) => setReviewedBy(e.target.value)}
+                    placeholder="secops-demo@brandshield.local"
+                    aria-label="Chuyên viên phê duyệt"
+                    className="font-mono-tech h-8 text-[12px]"
+                  />
+                </div>
+
+                <div className="grid gap-1.5">
+                  <Button
+                    type="button"
+                    variant="default"
+                    size="sm"
+                    disabled={saving}
+                    aria-pressed={item.review.status === "CONFIRMED_IMPOSTOR"}
+                    className={`w-full justify-start text-[12px] ${
+                      item.review.status === "CONFIRMED_IMPOSTOR"
+                        ? "ring-2 ring-[var(--bs-imp-dot)] ring-offset-2 ring-offset-[var(--bs-surface)]"
+                        : ""
+                    }`}
+                    onClick={() => handleDecision("CONFIRMED_IMPOSTOR")}
+                  >
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Xác nhận giả mạo</span>
+                  </Button>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={saving}
+                      aria-pressed={item.review.status === "MARKED_BENIGN"}
+                      className={`justify-start px-2.5 text-[12px] ${
+                        item.review.status === "MARKED_BENIGN"
+                          ? "ring-2 ring-[var(--bs-ben-dot)] ring-offset-2 ring-offset-[var(--bs-surface)]"
+                          : ""
+                      }`}
+                      onClick={() => handleDecision("MARKED_BENIGN")}
+                    >
+                      <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Không phải mạo danh</span>
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={saving}
+                      aria-pressed={item.review.status === "FOLLOW_UP"}
+                      className={`justify-start px-2.5 text-[12px] ${
+                        item.review.status === "FOLLOW_UP"
+                          ? "ring-2 ring-[var(--bs-abs-dot)] ring-offset-2 ring-offset-[var(--bs-surface)]"
+                          : ""
+                      }`}
+                      onClick={() => handleDecision("FOLLOW_UP")}
+                    >
+                      <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>Theo dõi thêm</span>
+                    </Button>
+                  </div>
+                </div>
+
+                {savedFeedback && (
+                  <div
+                    role="status"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border bs-border bs-panel px-2.5 py-1.5 text-[12px] bs-ink"
+                  >
+                    <span className="font-medium">{savedFeedback}</span>
+                    {nextPendingCase && (
+                      <button
+                        type="button"
+                        onClick={() => router.push(`/cases/${nextPendingCase.case_id}`)}
+                        className="inline-flex items-center gap-0.5 font-medium underline hover:opacity-80"
+                      >
+                        <span>Ca tiếp</span>
+                        <ChevronRight className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {saveError && (
+                  <p
+                    role="alert"
+                    className="text-[12px]"
+                    style={{ color: "var(--bs-imp-ink)" }}
+                  >
+                    {saveError}
+                  </p>
+                )}
+              </div>
+
+              {/* Evidence Pack Export Row */}
+              <div className="space-y-1.5 border-t bs-border pt-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+                    <span className="text-[12px] font-semibold bs-ink">
+                      Evidence Pack
+                    </span>
+                    <Badge
+                      variant={
+                        item.review.status === "CONFIRMED_IMPOSTOR"
+                          ? "impostor"
+                          : "muted"
+                      }
+                      className="font-mono-tech shrink-0 px-1.5 py-0 text-[10px]"
+                    >
+                      {item.review.status === "CONFIRMED_IMPOSTOR"
+                        ? "Sẵn sàng"
+                        : "Nội bộ"}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={exportingPdf}
+                      onClick={async () => {
+                        setExportingPdf(true);
+                        setExportError(null);
+                        try {
+                          await downloadEvidencePdf(item);
+                        } catch (err) {
+                          setExportError(
+                            err instanceof Error
+                              ? err.message
+                              : "Không thể xuất file PDF."
+                          );
+                        } finally {
+                          setExportingPdf(false);
+                        }
+                      }}
+                      aria-label="Tải Evidence Pack (.PDF)"
+                      title="Tải biên bản Evidence Pack (.PDF)"
+                      className="h-7 px-2 text-[12px]"
+                    >
+                      <FileDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{exportingPdf ? "Đang tạo..." : ".PDF"}</span>
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => downloadEvidenceJson(item)}
+                      aria-label="Tải Evidence Pack (.JSON)"
+                      title="Tải gói dữ liệu Evidence Pack (.JSON)"
+                      className="h-7 px-2 text-[12px]"
+                    >
+                      <FileJson className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>.JSON</span>
+                    </Button>
+                  </div>
+                </div>
+                {exportError && (
+                  <p
+                    role="alert"
+                    className="text-[11px]"
+                    style={{ color: "var(--bs-imp-ink)" }}
+                  >
+                    {exportError}
+                  </p>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        </aside>
+      </div>
     </div>
   );
 }
@@ -393,5 +533,11 @@ export default function CaseDetailPage() {
     );
   }
 
-  return <CaseDetailContent key={matched.case_id} item={matched} />;
+  return (
+    <CaseDetailContent
+      key={matched.case_id}
+      item={matched}
+      allCases={cases}
+    />
+  );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CheckCircle2,
   Eye,
@@ -8,8 +8,10 @@ import {
   GitBranch,
   Globe,
   Lock,
+  Maximize2,
   ShieldAlert,
   ShieldCheck,
+  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -160,11 +162,28 @@ function NormalizedBboxLayer({
   );
 }
 
-export function VisualEvidenceViewer({ item }: { item: ScanResult }) {
+export function VisualEvidenceViewer({
+  item,
+  middleSlot,
+}: {
+  item: ScanResult;
+  middleSlot?: React.ReactNode;
+}) {
   const [overlayMode, setOverlayMode] = useState<OverlayMode>("all");
-  const [highlighted, setHighlighted] = useState<"logo" | "form" | null>(null);
   const [suspectImgError, setSuspectImgError] = useState(false);
   const [officialImgError, setOfficialImgError] = useState(false);
+  const [zoomTarget, setZoomTarget] = useState<"suspect" | "official" | null>(
+    null
+  );
+
+  useEffect(() => {
+    if (!zoomTarget) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setZoomTarget(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [zoomTarget]);
 
   const { capture, signals } = item;
   const { layer1_lexical: l1, layer2_visual: l2, layer3_intention: l3 } = signals;
@@ -195,14 +214,9 @@ export function VisualEvidenceViewer({ item }: { item: ScanResult }) {
   return (
     <Card>
       <CardHeader className="flex flex-col justify-between gap-3 border-b bs-border pb-3 sm:flex-row sm:items-center">
-        <div className="space-y-0.5">
-          <CardTitle className="text-[14px]">
-            Đối sánh Side-by-Side &amp; Lớp phủ Bounding Box (1280×720 · 0..1)
-          </CardTitle>
-          <p className="text-[12px] bs-muted">
-            Trái: Ảnh chụp trang nghi ngờ trong Safe Sandbox · Phải: Giao diện chính chủ hệ sinh thái MoMo
-          </p>
-        </div>
+        <CardTitle className="text-[14px]">
+          Đối sánh Side-by-Side &amp; Lớp phủ Bounding Box (1280×720 · 0..1)
+        </CardTitle>
 
         <div
           className="flex flex-wrap items-center gap-1.5"
@@ -290,62 +304,19 @@ export function VisualEvidenceViewer({ item }: { item: ScanResult }) {
                 logoStyle={logoStyle}
                 showLogo={showLogo}
                 showForm={showForm}
-                highlighted={highlighted}
+                highlighted={null}
               />
-            </div>
 
-            {/* Bounding box legend & normalized coordinates */}
-            <div className="flex flex-wrap items-center gap-2 text-[11px]">
-              {l2.logo_bbox && logoStyle && (
+              {canRenderSuspectImage && screenshotSrc && (
                 <button
                   type="button"
-                  onMouseEnter={() => setHighlighted("logo")}
-                  onMouseLeave={() => setHighlighted(null)}
-                  onFocus={() => setHighlighted("logo")}
-                  onBlur={() => setHighlighted(null)}
-                  className="inline-flex items-center gap-1.5 rounded-[4px] border bs-border bs-panel px-2 py-1 text-left"
+                  onClick={() => setZoomTarget("suspect")}
+                  className="absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 rounded-[4px] bg-black/70 px-2 py-1 text-[11px] font-medium text-white transition-opacity hover:bg-black/90"
+                  aria-label="Phóng to ảnh trang nghi ngờ"
                 >
-                  <span
-                    className="h-2.5 w-2.5 rounded-[2px]"
-                    style={{ backgroundColor: logoStyle.stroke }}
-                    aria-hidden="true"
-                  />
-                  <span className="font-mono-tech bs-ink">
-                    {l2.logo_bbox.label}
-                  </span>
-                  <span className="font-mono-tech bs-muted">
-                    ({l2.logo_bbox.x.toFixed(2)}, {l2.logo_bbox.y.toFixed(2)},{" "}
-                    {l2.logo_bbox.w.toFixed(2)}, {l2.logo_bbox.h.toFixed(2)})
-                  </span>
+                  <Maximize2 className="h-3 w-3" aria-hidden="true" />
+                  <span>Phóng to</span>
                 </button>
-              )}
-              {l3.form_bbox && (
-                <button
-                  type="button"
-                  onMouseEnter={() => setHighlighted("form")}
-                  onMouseLeave={() => setHighlighted(null)}
-                  onFocus={() => setHighlighted("form")}
-                  onBlur={() => setHighlighted(null)}
-                  className="inline-flex items-center gap-1.5 rounded-[4px] border bs-border bs-panel px-2 py-1 text-left"
-                >
-                  <span
-                    className="h-2.5 w-2.5 rounded-[2px]"
-                    style={{ backgroundColor: "#f59e0b" }}
-                    aria-hidden="true"
-                  />
-                  <span className="font-mono-tech bs-ink">
-                    {l3.form_bbox.label}
-                  </span>
-                  <span className="font-mono-tech bs-muted">
-                    ({l3.form_bbox.x.toFixed(2)}, {l3.form_bbox.y.toFixed(2)},{" "}
-                    {l3.form_bbox.w.toFixed(2)}, {l3.form_bbox.h.toFixed(2)})
-                  </span>
-                </button>
-              )}
-              {!l2.logo_bbox && !l3.form_bbox && (
-                <span className="text-[11px] bs-muted">
-                  Không có tọa độ Bounding Box nổi bật trong ảnh chụp.
-                </span>
               )}
             </div>
           </div>
@@ -369,12 +340,23 @@ export function VisualEvidenceViewer({ item }: { item: ScanResult }) {
 
             <div className="relative aspect-video w-full overflow-hidden rounded-[6px] border bs-border bs-panel">
               {officialSrc && !officialImgError ? (
-                <img
-                  src={officialSrc}
-                  alt={officialRef.label}
-                  onError={() => setOfficialImgError(true)}
-                  className="h-full w-full object-cover"
-                />
+                <>
+                  <img
+                    src={officialSrc}
+                    alt={officialRef.label}
+                    onError={() => setOfficialImgError(true)}
+                    className="h-full w-full object-cover"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setZoomTarget("official")}
+                    className="absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 rounded-[4px] bg-black/70 px-2 py-1 text-[11px] font-medium text-white transition-opacity hover:bg-black/90"
+                    aria-label="Phóng to ảnh giao diện chính chủ"
+                  >
+                    <Maximize2 className="h-3 w-3" aria-hidden="true" />
+                    <span>Phóng to</span>
+                  </button>
+                </>
               ) : (
                 <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-6 text-center">
                   <span className="font-mono-tech text-[12px] font-medium bs-ink">
@@ -386,27 +368,14 @@ export function VisualEvidenceViewer({ item }: { item: ScanResult }) {
                 </div>
               )}
             </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] bs-muted">
-              <span>
-                Khớp mẫu:{" "}
-                <code className="font-mono-tech bs-ink">
-                  {l2.matched_reference ?? "momo.vn (MoMo Ecosystem)"}
-                </code>
-              </span>
-              <span className="font-mono-tech">
-                Mismatch:{" "}
-                <strong className="bs-ink">
-                  {l2.brand_domain_mismatch ? "CÓ (Ngoài Allowlist)" : "Không"}
-                </strong>
-              </span>
-            </div>
           </div>
         </div>
 
+        {middleSlot}
+
         {/* Domain, TLS & Redirect Chain Comparison Strip */}
         <div className="grid gap-3 rounded-[6px] border bs-border bs-panel p-3 text-[12px] md:grid-cols-3">
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-1.5 font-medium bs-ink">
               <Globe className="h-3.5 w-3.5 bs-muted" aria-hidden="true" />
               <span>Đối chiếu Tên miền &amp; Allowlist</span>
@@ -421,7 +390,7 @@ export function VisualEvidenceViewer({ item }: { item: ScanResult }) {
             </div>
           </div>
 
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-1.5 font-medium bs-ink">
               <Lock className="h-3.5 w-3.5 bs-muted" aria-hidden="true" />
               <span>Chứng chỉ TLS / HTTPS</span>
@@ -434,7 +403,7 @@ export function VisualEvidenceViewer({ item }: { item: ScanResult }) {
             </div>
           </div>
 
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-1.5 font-medium bs-ink">
               <GitBranch className="h-3.5 w-3.5 bs-muted" aria-hidden="true" />
               <span>
@@ -461,6 +430,91 @@ export function VisualEvidenceViewer({ item }: { item: ScanResult }) {
           </div>
         </div>
       </CardContent>
+
+      {/* Forensic Lightbox Modal */}
+      {zoomTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Xem phóng to bằng chứng trực quan"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          onClick={() => setZoomTarget(null)}
+        >
+          <div
+            className="w-full max-w-[1080px] space-y-3 rounded-[8px] border bs-border bs-surface p-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-[13px] font-semibold bs-ink">
+                {zoomTarget === "suspect"
+                  ? `Trang nghi ngờ · ${l1.registered_domain}`
+                  : officialRef.label}
+              </div>
+              <div className="flex items-center gap-2">
+                {zoomTarget === "suspect" && (
+                  <div className="flex items-center gap-1">
+                    {(
+                      [
+                        ["all", "Tất cả"],
+                        ["logo", "Logo"],
+                        ["form", "Form"],
+                        ["none", "Ẩn"],
+                      ] as const
+                    ).map(([mode, text]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        data-active={overlayMode === mode}
+                        onClick={() => setOverlayMode(mode)}
+                        className="bs-pill px-2 py-0.5 text-[11px] font-medium bs-ink"
+                      >
+                        {text}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setZoomTarget(null)}
+                  className="bs-btn-secondary inline-flex h-7 items-center gap-1 px-2.5 text-[12px]"
+                  aria-label="Đóng phóng to"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Đóng (Esc)</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="relative aspect-video w-full overflow-hidden rounded-[6px] border bs-border bs-panel">
+              {zoomTarget === "suspect" && screenshotSrc ? (
+                <>
+                  <img
+                    src={screenshotSrc}
+                    alt={`Phóng to ${l1.registered_domain}`}
+                    className="h-full w-full object-cover"
+                  />
+                  <NormalizedBboxLayer
+                    logoBbox={l2.logo_bbox}
+                    formBbox={l3.form_bbox}
+                    logoStyle={logoStyle}
+                    showLogo={showLogo}
+                    showForm={showForm}
+                    highlighted={null}
+                  />
+                </>
+              ) : (
+                officialSrc && (
+                  <img
+                    src={officialSrc}
+                    alt={officialRef.label}
+                    className="h-full w-full object-cover"
+                  />
+                )
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </Card>
   );
 }
