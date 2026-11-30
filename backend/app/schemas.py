@@ -47,6 +47,9 @@ class CaptureInfo(BaseModel):
     screenshot_url: str | None = None
     official_reference_url: str | None = None
     capture_ms: int = 0
+    dialogs: list[dict] = Field(default_factory=list)
+    opened_pages: list[dict] = Field(default_factory=list)
+    qr_codes: list[dict] = Field(default_factory=list)
 
 
 class Layer1Lexical(BaseModel):
@@ -77,6 +80,10 @@ class Layer3Intention(BaseModel):
     urgency_cues: list[str] = Field(default_factory=list)
     intention_score: float = 0.0
     form_bbox: BoundingBox | None = None
+    has_modal: bool = False
+    modal_credential_form: bool = False
+    qr_present: bool = False
+    qr_urls: list[str] = Field(default_factory=list)
 
 
 class Signals(BaseModel):

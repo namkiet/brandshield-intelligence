@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.schemas import ScanResult
 from app.services.baseline import Tier1Analyzer
-from app.services.decision import build_decision
+from app.services.decision import build_contract_decision
 from app.services.sandbox import SandboxError
 from app.services.scan_service import _extract_preliminary_layer3, _map_layer1
 from app.storage import CaseStore
@@ -84,6 +84,18 @@ def test_scan_cache_tls_bbox_and_review_flow(tmp_path, monkeypatch):
         )
         capture_mock = AsyncMock(return_value=fake_capture)
         monkeypatch.setattr(app.state.scan_service.manager, "capture", capture_mock)
+        monkeypatch.setattr(app.state.scan_service.visual_matcher, "_loaded", True)
+        monkeypatch.setattr(
+            app.state.scan_service.visual_matcher,
+            "match",
+            lambda png, dom, host="": {
+                "available": True,
+                "score": 88,
+                "brand_match": {"brand_id": "momo", "display_name": "MoMo", "similarity": 0.91},
+                "logo_bbox": [0.4, 0.1, 0.16, 0.1],
+                "duration_ms": 42.0,
+            },
+        )
 
         res = client.post("/api/v1/scan", json={"url": "https://m0mo-nhanqua.example/?phone=0901234567&token=secret123&tab=promo", "source": "CSKH_REPORT", "force_rescan": True})
         parsed = ScanResult.model_validate(res.json())
@@ -92,6 +104,9 @@ def test_scan_cache_tls_bbox_and_review_flow(tmp_path, monkeypatch):
         assert "tab=promo" in parsed.input_url
         assert parsed.capture.tls_valid is True and parsed.capture.tls_issuer == "DigiCert Inc"
         assert parsed.capture.redirect_chain == ["https://m0mo-nhanqua.example/"]
+        assert parsed.signals.layer2_visual.detected_brand == "MoMo"
+        assert parsed.signals.layer2_visual.matched_reference == "reference_brands/momo.png"
+        assert parsed.signals.layer2_visual.logo_bbox is not None
         assert parsed.signals.layer3_intention.form_bbox.x == 0.3
         assert parsed.signals.layer3_intention.external_form_action is True
 
@@ -105,12 +120,71 @@ def test_scan_cache_tls_bbox_and_review_flow(tmp_path, monkeypatch):
 def test_layer1_layer3_and_decision_thresholds():
     assert _extract_preliminary_layer3({"forms": [], "inputs": [{"type": "text", "name": "shipping"}]})["has_credential_form"] is False
     assert "pin_6_digits" in _extract_preliminary_layer3({"forms": [], "inputs": [{"type": "text", "name": "pin_number"}]})["sensitive_fields"]
-    assert _extract_preliminary_layer3({"forms": [{"action": "https://momo.vn/login", "bbox": [0.2, 0.2, 0.4, 0.4], "inputs": [{"type": "text", "name": "otp"}]}]}, host="momo.vn")["external_form_action"] is False
+    assert "otp_6_digits" in _extract_preliminary_layer3({"forms": [], "inputs": [{"type": "text", "placeholder": "Nhap ma xac thuc"}]})["sensitive_fields"]
+    assert "phone" not in _extract_preliminary_layer3({"forms": [], "inputs": [{"type": "text", "name": "headphone_model"}]})["sensitive_fields"]
+    assert "otp_6_digits" not in _extract_preliminary_layer3({"forms": [], "inputs": [{"type": "text", "name": "slotpage"}]})["sensitive_fields"]
+    assert _extract_preliminary_layer3({"forms": [{"action": "https://s.example/search", "bbox": [0, 0, 1, 0.08], "inputs": [{"type": "text", "name": "q"}]}], "inputs": [{"type": "text", "name": "otp"}]})["form_bbox"] is None
+    assert _extract_preliminary_layer3({"forms": [{"action": "https://momo.vn/login", "bbox": [0.2, 0.2, 0.4, 0.4], "inputs": [{"type": "text", "name": "otp"}]}]}, host="login.momo.vn")["external_form_action"] is False
+    assert _extract_preliminary_layer3({"forms": [{"action": "https://shop.example/c", "bbox": [0, 0, 1, 1], "inputs": [{"type": "tel", "name": "phone"}]}]})["has_credential_form"] is False
+    assert "card" in _extract_preliminary_layer3({"forms": [{"action": "https://shop.example/pay", "bbox": [0.1, 0.1, 0.4, 0.4], "inputs": [{"type": "text", "name": "card_number"}]}]})["sensitive_fields"]
 
+    from app.config import load_settings
+    from app.services.intention import IntentionAnalyzer
+
+    ia = IntentionAnalyzer(load_settings())
+    ia_res = ia.analyze(
+        dom={"forms": [{"action": "https://hotel.example/", "inputs": [{"type": "text", "name": "pin"}]}], "inputs": [{"type": "text", "name": "experience"}, {"type": "text", "name": "hotel_name"}, {"type": "text", "name": "pin"}]},
+        url="https://hotel.example/",
+        host="hotel.example",
+        tls={},
+        tier1={},
+        tier2={},
+    )
+    assert ia_res["features"]["card_fields"] == 0 and ia_res["features"]["phone_fields"] == 0
+    assert ia_res["features"]["otp_fields"] == 0 and ia_res["features"]["pin_fields"] == 1
+    assert ia_res["features"]["credential_form"] is True
+
+    # Real build_contract_decision path (no dead helper)
     t1 = Tier1Analyzer()
-    assert build_decision(t1.analyze(host="shop.example.com", url="https://shop.example.com", dom={}, tls={}), {"has_credential_form": True, "sensitive_fields": ["phone", "password"]})["verdict"] == "BENIGN"
-    assert build_decision(t1.analyze(host="news.example", url="https://news.example/a", dom={"title": "Khuyen mai", "text_excerpt": "MoMo nhan qua khan cap OTP"}, tls={}), {"has_credential_form": True, "sensitive_fields": ["otp_6_digits"], "external_form_action": False})["verdict"] == "ABSTAIN_NEEDS_REVIEW"
-    assert build_decision(t1.analyze(host="namkiet.github.io", url="https://namkiet.github.io/c1/", dom={"title": "MoMo"}, tls={}), {"has_credential_form": True, "sensitive_fields": ["otp_6_digits"], "external_form_action": True})["verdict"] == "IMPOSTOR_SUSPECTED"
+    benign_d = build_contract_decision(
+        t1.analyze(host="shop.example.com", url="https://shop.example.com", dom={}, tls={}),
+        None,
+        {"available": True, "score": 15, "label": "BENIGN", "features": {}},
+    )
+    assert benign_d["verdict"] == "BENIGN"
+
+    # Non-brand high-lexical + ABSTAIN tier3 must stay ABSTAIN, not IMPOSTOR
+    abstain_d = build_contract_decision(
+        {"score": 68, "allowlisted": False, "brand_match": {"match_type": "brand_in_title"}, "signals": []},
+        None,
+        {"available": True, "score": 57, "label": "ABSTAIN", "features": {"brand_in_title": True}},
+    )
+    assert abstain_d["verdict"] == "ABSTAIN_NEEDS_REVIEW"
+
+    # Domain/visual mismatch + IMPOSTOR tier3 -> IMPOSTOR_SUSPECTED
+    imp_d = build_contract_decision(
+        t1.analyze(host="m0mo-nhanqua.example", url="https://m0mo-nhanqua.example/", dom={"title": "MoMo"}, tls={}),
+        None,
+        {"available": True, "score": 78, "label": "IMPOSTOR", "features": {"brand_domain_mismatch": True}},
+    )
+    assert imp_d["verdict"] == "IMPOSTOR_SUSPECTED"
     assert _map_layer1(t1.analyze(host="xn--bcher-kva.de", url="https://xn--bcher-kva.de/", dom={}, tls={}))["homograph_detected"] is False
     assert _map_layer1(t1.analyze(host="momo-login.xyz", url="https://momo-login.xyz/", dom={}, tls={}))["suspicious_tld"] is True
     assert t1.analyze(host="vibrant.com", url="https://vibrant.com/", dom={}, tls={})["brand_match"] is None
+
+    # P0 Modal + QR decoding
+    modal_l3 = _extract_preliminary_layer3(
+        {
+            "forms": [],
+            "modals": [{"bbox": [0.25, 0.2, 0.5, 0.5], "inputs": [{"type": "text", "name": "otp"}]}],
+            "inputs": [{"type": "text", "name": "otp"}],
+        },
+        qr_codes=[{"text": "https://evil-qr.example/login?phone=0901234567", "type": "url", "bbox": None}],
+    )
+    assert modal_l3["has_modal"] is True and modal_l3["modal_credential_form"] is True
+    assert modal_l3["form_bbox"]["x"] == 0.25
+    assert modal_l3["qr_present"] is True and "0901234567" not in modal_l3["qr_urls"][0]
+
+    from app.services.qr_decoder import _classify_qr_text
+    assert _classify_qr_text("https://momo.vn") == "url"
+    assert _classify_qr_text("00020101021238570010A000000727") == "vietqr"

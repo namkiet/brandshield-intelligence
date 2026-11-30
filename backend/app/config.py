@@ -60,6 +60,17 @@ class Settings:
     supabase_service_role_key: str | None
     supabase_storage_bucket: str
     gemini_api_key: str | None
+    gemini_api_keys: tuple[str, ...]
+    gemini_model: str
+    groq_api_key: str | None
+    groq_model: str
+    summary_timeout_s: int
+    visual_enabled: bool
+    visual_model: str
+    visual_max_candidates: int
+    visual_min_score: int
+    visual_torch_threads: int
+    tier3_model_path: str
     version: str = "1.0.0"
 
 
@@ -109,4 +120,25 @@ def load_settings() -> Settings:
             "SUPABASE_STORAGE_BUCKET", "scan-screenshots"
         ),
         gemini_api_key=os.getenv("GEMINI_API_KEY") or None,
+        gemini_api_keys=tuple(
+            dict.fromkeys(
+                k.strip()
+                for k in (
+                    (os.getenv("GEMINI_API_KEYS", "") + "," + os.getenv("GEMINI_API_KEY", "")).split(",")
+                )
+                if k.strip()
+            )
+        ),
+        gemini_model=os.getenv("GEMINI_MODEL", "gemini-flash-latest"),
+        groq_api_key=os.getenv("GROQ_API_KEY") or None,
+        groq_model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
+        summary_timeout_s=_env_int("BRANDSHIELD_SUMMARY_TIMEOUT_S", 8),
+        visual_enabled=_env_bool("BRANDSHIELD_VISUAL_ENABLED", True),
+        visual_model=os.getenv(
+            "BRANDSHIELD_VISUAL_MODEL", "google/siglip2-base-patch16-224"
+        ),
+        visual_max_candidates=_env_int("BRANDSHIELD_VISUAL_MAX_CANDIDATES", 6),
+        visual_min_score=_env_int("BRANDSHIELD_VISUAL_MIN_SCORE", 35),
+        visual_torch_threads=_env_int("BRANDSHIELD_VISUAL_TORCH_THREADS", 4),
+        tier3_model_path=os.getenv("BRANDSHIELD_TIER3_MODEL_PATH", ""),
     )

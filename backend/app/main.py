@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -12,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import APP_DIR, load_settings
-from .schemas import ReviewRequest, ScanRequest
+from .schemas import ReviewRequest, ScanRequest, ScanResult
 from .services.sandbox import BrowserManager
 from .services.scan_service import ScanRejectedError, ScanService
 from .services.url_guard import UrlGuard
@@ -56,7 +57,15 @@ async def lifespan(app: FastAPI):
     except Exception as exc:  # noqa: BLE001
         logger.warning("Sandbox browser is not ready at startup: %s", exc)
 
+    app.state.warmup_task = None
+    if settings.visual_enabled:
+        app.state.warmup_task = asyncio.create_task(
+            asyncio.to_thread(service.visual_matcher.warmup)
+        )
+
     yield
+    if app.state.warmup_task is not None and not app.state.warmup_task.done():
+        app.state.warmup_task.cancel()
     await manager.stop()
 
 
@@ -104,17 +113,21 @@ async def root_lab_ui():
 @app.get("/health")
 async def health() -> dict:
     manager = getattr(app.state, "browser_manager", None)
+    service = getattr(app.state, "scan_service", None)
+    onnx_ready = bool(service is not None and service.visual_matcher.ready)
+    visual_error = service.visual_matcher.error if service is not None else None
     return {
         "status": "ok" if manager is not None and manager.ready else "degraded",
         "service": "brandshield-backend",
         "version": settings.version,
         "chromium_ready": bool(manager is not None and manager.ready),
-        "onnx_ready": False,
+        "onnx_ready": onnx_ready,
+        "visual_error": visual_error,
         "uptime_sec": round(time.monotonic() - _STARTED_AT, 1),
     }
 
 
-@app.post("/api/v1/scan")
+@app.post("/api/v1/scan", response_model=ScanResult)
 async def scan(payload: ScanRequest):
     service: ScanService = app.state.scan_service
     try:

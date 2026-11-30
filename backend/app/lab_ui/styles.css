@@ -67,8 +67,8 @@ body {
 }
 
 .scan-form { display: flex; gap: 10px; align-items: center; }
-.scan-form input[type="text"] {
-  flex: 1;
+.scan-form input[type="text"],
+.scan-form select {
   background: #0b1020;
   border: 1px solid var(--border);
   color: var(--text);
@@ -76,6 +76,7 @@ body {
   border-radius: 8px;
   font-size: 14px;
 }
+.scan-form input[type="text"] { flex: 1; }
 .checkbox-inline { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
 button {
   background: var(--pink);
@@ -219,6 +220,7 @@ pre {
   background: rgba(239, 68, 68, 0.12);
 }
 .bbox.form { border-color: var(--warn); background: rgba(245, 158, 11, 0.12); }
+.bbox.qr { border-color: #22d3ee; border-style: dashed; background: rgba(34, 211, 238, 0.10); }
 .bbox-label {
   position: absolute;
   left: 0;
@@ -231,6 +233,7 @@ pre {
   white-space: nowrap;
 }
 .bbox.form .bbox-label { background: var(--warn); color: #111; }
+.bbox.qr .bbox-label { background: #22d3ee; color: #0b1020; }
 
 .cases-list { display: flex; flex-direction: column; gap: 8px; }
 .case-row {
