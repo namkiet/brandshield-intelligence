@@ -31,7 +31,10 @@ class CaseStore:
         self.db_path = data_dir / "brandshield.sqlite3"
         self.screenshots_dir.mkdir(parents=True, exist_ok=True)
         self.html_dir.mkdir(parents=True, exist_ok=True)
-        self.supabase_url = (supabase_url or "").rstrip("/") or None
+        sb_url = (supabase_url or "").strip().rstrip("/")
+        if sb_url.endswith("/rest/v1"):
+            sb_url = sb_url[: -len("/rest/v1")].rstrip("/")
+        self.supabase_url = sb_url or None
         self.supabase_key = supabase_key or None
         self.supabase_bucket = supabase_bucket or "scan-screenshots"
         self._init_db()
@@ -141,7 +144,6 @@ class CaseStore:
                     "sha256_hash": evidence.get("sha256_hash", ""),
                     "payload": result,
                     "scanned_at": result["scanned_at"],
-                    "expires_at": expires_at,
                 }
                 httpx.post(
                     f"{self.supabase_url}/rest/v1/scan_cases",
