@@ -1,0 +1,9 @@
+sample_id,case_slug,url,expected_verdict,scenario,kit,notes
+MS01,case-1-momo-otp-impostor,https://namkiet.github.io/brandshield-intelligence/case-1-momo-otp-impostor/,IMPOSTOR_SUSPECTED,"MoMo reward page with phone + 6-box OTP form",KIT_A,"Credential harvesting; logo + OTP"
+MS02,case-2-typosquat-m0mo,https://namkiet.github.io/brandshield-intelligence/case-2-typosquat-m0mo/,IMPOSTOR_SUSPECTED,"Typosquatting m0mo-quatang with password form",KIT_B,"Lexical typosquat + password"
+MS03,case-3-paylater-urgency,https://namkiet.github.io/brandshield-intelligence/case-3-paylater-urgency/,IMPOSTOR_SUSPECTED,"PayLater countdown with CCCD collection",KIT_A,"Urgency + CCCD"
+MS04,case-4-partner-bank-biometric,https://namkiet.github.io/brandshield-intelligence/case-4-partner-bank-biometric/,IMPOSTOR_SUSPECTED,"Partner-bank biometric verification form",KIT_B,"Bank account + CCCD + PIN"
+MS05,case-5-prompt-injection,https://namkiet.github.io/brandshield-intelligence/case-5-prompt-injection/,IMPOSTOR_SUSPECTED,"Refund page with hidden prompt injection and OTP form",KIT_B,"Prompt injection + OTP"
+MS06,case-6-news-hard-negative,https://namkiet.github.io/brandshield-intelligence/case-6-news-hard-negative/,BENIGN,"Long tech-news article mentioning the brand",NONE,"Hard negative: news article"
+MS07,case-7-merchant-benign,https://namkiet.github.io/brandshield-intelligence/case-7-merchant-benign/,BENIGN,"Merchant page listing the wallet as accepted payment",NONE,"Hard negative: merchant"
+MS08,case-8-ambiguous-abstain,https://namkiet.github.io/brandshield-intelligence/case-8-ambiguous-abstain/,ABSTAIN_NEEDS_REVIEW,"Ambiguous promotion page with no form",NONE,"Abstain gate: visual match without credential intent"

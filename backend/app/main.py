@@ -38,7 +38,12 @@ async def lifespan(app: FastAPI):
             "Never use this on the public deployment."
         )
 
-    store = CaseStore(settings.data_dir)
+    store = CaseStore(
+        settings.data_dir,
+        supabase_url=settings.supabase_url,
+        supabase_key=settings.supabase_service_role_key,
+        supabase_bucket=settings.supabase_storage_bucket,
+    )
     guard = UrlGuard(
         max_url_length=settings.max_url_length,
         allowed_ports=settings.allowed_ports,

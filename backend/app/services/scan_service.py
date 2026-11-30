@@ -201,6 +201,7 @@ def _extract_preliminary_layer3(
         "urgency_cues": urgency_cues[:8],
         "intention_score": round(float(intention_prob), 3),
         "form_bbox": form_bbox,
+        "biometric_bbox": None,
         "has_modal": bool(modals),
         "modal_credential_form": modal_credential_form,
         "qr_present": bool(qrs),
@@ -361,7 +362,7 @@ class ScanService:
                 capture_ms=int((time.perf_counter() - started) * 1000),
             )
 
-        self.store.save_screenshot(case_id, capture.screenshot_png)
+        screenshot_url = self.store.save_screenshot(case_id, capture.screenshot_png)
         self.store.save_html(case_id, capture.html)
 
         # Step 4: AI Core (Tier 1 + Tier 2 SigLIP 2 + Tier 3 Intention)
@@ -420,6 +421,7 @@ class ScanService:
             tier3_raw=tier3_raw,
             qr_codes=qr_codes,
         )
+        layer3["biometric_bbox"] = tier3_raw.get("biometric_bbox")
         signals = {
             "layer1_lexical": layer1,
             "layer2_visual": layer2,
@@ -532,7 +534,7 @@ class ScanService:
                 "http_status": capture.status_code,
                 "tls_valid": tls_valid,
                 "tls_issuer": tls_issuer,
-                "screenshot_url": f"/api/v1/artifacts/{case_id}/screenshot",
+                "screenshot_url": screenshot_url,
                 "official_reference_url": None,
                 "capture_ms": int(capture.timings.get("sandbox_ms", 0)),
                 "dialogs": dialogs,

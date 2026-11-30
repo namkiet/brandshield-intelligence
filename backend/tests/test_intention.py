@@ -86,6 +86,64 @@ def test_credential_form_scores_impostor_zone() -> None:
     assert result["top_features"][0]["points"] > 0
 
 
+def test_phone_plus_split_otp_form_hits_impostor_zone() -> None:
+    analyzer = IntentionAnalyzer(load_settings())
+    otp_inputs = [
+        {
+            "type": "text",
+            "name": "",
+            "placeholder": "",
+            "autocomplete": "",
+            "aria_label": f"OTP {index}",
+            "maxlength": 1,
+        }
+        for index in range(1, 7)
+    ]
+    phone = {
+        "type": "tel",
+        "name": "phone",
+        "placeholder": "09xx xxx xxx",
+        "autocomplete": "off",
+    }
+    inputs = [phone, *otp_inputs]
+    dom = {
+        "title": "Chương trình tri ân hội viên",
+        "text_excerpt": "Nhập số điện thoại và mã OTP để nhận thưởng.",
+        "text_length": 52,
+        "counts": {
+            "forms": 1,
+            "inputs": len(inputs),
+            "password_fields": 0,
+            "otp_like_fields": len(otp_inputs),
+            "iframes": 0,
+        },
+        "inputs": inputs,
+        "forms": [
+            {
+                "action": "https://momo-login.xyz/claim",
+                "method": "post",
+                "inputs": inputs,
+            }
+        ],
+        "buttons": [{"tag": "button", "text": "Xác nhận nhận thưởng ngay"}],
+    }
+
+    result = analyzer.analyze(
+        dom=dom,
+        tls={"hostname_matches": True, "expired": False, "self_signed": False, "error": None},
+        tier1=make_tier1(score=20),
+        tier2={"score": 40, "brand_match": {"brand_id": "momo"}},
+        host="momo-login.xyz",
+        url="https://momo-login.xyz/claim",
+    )
+
+    assert result["features"]["credential_form"] is True
+    assert result["features"]["credential_combo"] is True
+    assert result["features"]["otp_fields"] == 6
+    assert result["score"] >= 65
+    assert result["label"] == "IMPOSTOR"
+
+
 def test_allowlist_cannot_produce_negative_score() -> None:
     analyzer = IntentionAnalyzer(load_settings())
     result = analyzer.analyze(

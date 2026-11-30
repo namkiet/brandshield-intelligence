@@ -203,6 +203,7 @@ export default function CaseDetailPage() {
                 <>
                   <BboxOverlay bbox={l2.logo_bbox} color="red" />
                   <BboxOverlay bbox={l3.form_bbox} color="amber" />
+                  {l3.biometric_bbox && <BboxOverlay bbox={l3.biometric_bbox} color="red" />}
                 </>
               )}
             </div>
