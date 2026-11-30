@@ -196,6 +196,31 @@ const SYNTHETIC_PILL_DETAILS: Record<
     summary_vi: string;
     bullets: string[];
     rules: string[];
+    screenshot_url?: string;
+    logo_bbox?: {
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      label: string;
+      confidence: number;
+    };
+    form_bbox?: {
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      label: string;
+      confidence: number;
+    };
+    biometric_bbox?: {
+      x: number;
+      y: number;
+      w: number;
+      h: number;
+      label: string;
+      confidence: number;
+    } | null;
   }
 > = {
   mock_2: {
@@ -251,6 +276,31 @@ const SYNTHETIC_PILL_DETAILS: Record<
       "Chuyển hướng hành động form ra máy chủ bên ngoài.",
     ],
     rules: ["MULTI_BRAND_IMPERSONATION", "CREDENTIAL_HARVESTING_PASSWORD_CCCD"],
+    screenshot_url: "/mock-assets/screenshots/case_004.png",
+    logo_bbox: {
+      x: 0.058,
+      y: 0.06,
+      w: 0.03,
+      h: 0.06,
+      label: "BRAND MISMATCH",
+      confidence: 0.88,
+    },
+    form_bbox: {
+      x: 0.55,
+      y: 0.18,
+      w: 0.37,
+      h: 0.8,
+      label: "CREDENTIAL FORM",
+      confidence: 0.93,
+    },
+    biometric_bbox: {
+      x: 0.235,
+      y: 0.62,
+      w: 0.14,
+      h: 0.24,
+      label: "BIOMETRIC CAMERA",
+      confidence: 0.9,
+    },
   },
   mock_7: {
     case_id: "case_20261127_007",
@@ -304,7 +354,7 @@ export function buildMockScanResult(
         http_status: 200,
         tls_valid: true,
         tls_issuer: "DigiCert Global G2 TLS RSA SHA256 2020 CA1",
-        screenshot_url: "/mock-assets/screenshots/case_001.png",
+        screenshot_url: preset.screenshot_url ?? "/mock-assets/screenshots/case_001.png",
         official_reference_url: "/mock-assets/brands/momo_official.png",
         capture_ms: 1790,
       },
@@ -325,7 +375,7 @@ export function buildMockScanResult(
           visual_similarity: preset.l2_sim,
           brand_domain_mismatch: isImpostor,
           matched_reference: "reference_brands/momo/logo_primary.png",
-          logo_bbox: {
+          logo_bbox: preset.logo_bbox ?? {
             x: 0.42,
             y: 0.08,
             w: 0.16,
@@ -342,7 +392,8 @@ export function buildMockScanResult(
           urgency_cues: preset.urgency,
           intention_score: preset.l3_score,
           form_bbox:
-            preset.fields.length > 0
+            preset.form_bbox ??
+            (preset.fields.length > 0
               ? {
                   x: 0.31,
                   y: 0.34,
@@ -351,7 +402,8 @@ export function buildMockScanResult(
                   label: "CREDENTIAL FORM",
                   confidence: preset.l3_score,
                 }
-              : null,
+              : null),
+          biometric_bbox: preset.biometric_bbox ?? null,
         },
       },
       decision: {

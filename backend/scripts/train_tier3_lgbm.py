@@ -150,6 +150,9 @@ def _html_to_dom(html: str) -> dict:
     text = re.sub(r"\s+", " ", " ".join(parser.text_parts)).strip()
     return {
         "title": " ".join(parser.title_parts).strip()[:300],
+        # Keep both keys: analyzers read `text_excerpt` (same as dom_extract.js),
+        # while older feature dumps used `text_snippet`.
+        "text_excerpt": text[:12000],
         "text_snippet": text[:12000],
         "text_length": len(text),
         "forms": parser.forms[:20],

@@ -380,6 +380,15 @@ class IntentionAnalyzer:
         else:
             points = rule_points
             probability = round(1 / (1 + math.exp(-(points - 50) / 12)), 4)
+        # Safety floor: a calibrated model must never downgrade a page that
+        # visibly collects OTP/PIN/CCCD/card below the transparent rule score.
+        # This matters most when Tier 2 is unavailable and the weighted blend
+        # has less evidence, which previously let such pages fall to BENIGN.
+        if features.get("high_risk_financial_form") and points < rule_points:
+            points = rule_points
+            probability = round(
+                max(probability, 1 / (1 + math.exp(-(points - 50) / 12))), 4
+            )
         if (
             features.get("generic_login_form")
             and not features.get("high_risk_financial_form")

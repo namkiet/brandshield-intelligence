@@ -1,7 +1,14 @@
 from __future__ import annotations
 
+import importlib.util
+from pathlib import Path
+
 from app.config import load_settings
+from app.schemas import BoundingBox
 from app.services.intention import IntentionAnalyzer
+
+_TLS_OK = {"hostname_matches": True, "expired": False, "self_signed": False, "error": None}
+_NO_TIER2 = {"available": False, "score": 0, "brand_match": None}
 
 
 def make_dom(*, password: bool = False, otp: bool = False, external_action: bool = False) -> dict:
@@ -188,3 +195,108 @@ def test_benign_page_stays_benign() -> None:
 
     assert result["score"] < 35
     assert result["label"] == "BENIGN"
+
+
+def _training_module():
+    path = Path(__file__).resolve().parent.parent / "scripts" / "train_tier3_lgbm.py"
+    spec = importlib.util.spec_from_file_location("train_tier3_lgbm", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_training_parser_emits_same_text_key_as_live_analyzer() -> None:
+    """Regression: real LNU samples were trained with no body text (text_snippet vs text_excerpt)."""
+    training = _training_module()
+    dom = training._html_to_dom(
+        "<html><head><title>Xac minh</title></head>"
+        "<body>Nhap ma OTP khan cap de xac minh tai khoan</body></html>"
+    )
+    assert "text_excerpt" in dom
+    assert "OTP" in dom["text_excerpt"]
+
+    result = IntentionAnalyzer(load_settings()).analyze(
+        dom=dom,
+        tls=_TLS_OK,
+        tier1=make_tier1(score=0),
+        tier2=_NO_TIER2,
+        host="x.example",
+        url="https://x.example/",
+    )
+    # These were always 0 for real training samples before the key fix.
+    assert result["features"]["login_keywords"] >= 1
+    assert result["features"]["urgency_keywords"] >= 1
+
+
+class _AlwaysBenignModel:
+    def predict_proba(self, _vector):
+        return [[0.9, 0.1]]
+
+
+def _hard_financial_dom() -> dict:
+    dom = make_dom(otp=True, external_action=True)
+    dom["inputs"].extend(
+        [
+            {"type": "text", "name": "cccd", "placeholder": "So CCCD", "autocomplete": ""},
+            {"type": "text", "name": "card", "placeholder": "So the ngan hang", "autocomplete": ""},
+        ]
+    )
+    dom["forms"][0]["inputs"] = dom["inputs"]
+    return dom
+
+
+def test_low_model_score_cannot_downgrade_otp_cccd_card_to_benign() -> None:
+    analyzer = IntentionAnalyzer(load_settings())
+    analyzer._model = _AlwaysBenignModel()
+    analyzer._feature_names = ["otp_fields", "cccd_fields", "card_fields"]
+
+    result = analyzer.analyze(
+        dom=_hard_financial_dom(),
+        tls=_TLS_OK,
+        tier1=make_tier1(score=0),
+        tier2=_NO_TIER2,
+        host="secure-login.example.com",
+        url="https://secure-login.example.com/verify",
+    )
+
+    assert result["features"]["high_risk_financial_form"] is True
+    assert result["label"] != "BENIGN"
+    assert result["score"] >= 35
+
+
+def test_committed_model_does_not_mark_hard_financial_page_benign_without_tier2() -> None:
+    result = IntentionAnalyzer(load_settings()).analyze(
+        dom=_hard_financial_dom(),
+        tls=_TLS_OK,
+        tier1=make_tier1(score=10),
+        tier2=_NO_TIER2,
+        host="secure-login.example.com",
+        url="https://secure-login.example.com/verify",
+    )
+
+    assert result["label"] != "BENIGN"
+
+
+def test_biometric_camera_button_emits_valid_bbox() -> None:
+    dom = make_dom()
+    dom["buttons"] = [
+        {"tag": "button", "text": "Mở Camera xác thực khuôn mặt", "bbox": [0.3, 0.6, 0.4, 0.12]}
+    ]
+
+    result = IntentionAnalyzer(load_settings()).analyze(
+        dom=dom,
+        tls=_TLS_OK,
+        tier1=make_tier1(score=0),
+        tier2=_NO_TIER2,
+        host="lienket-nganhang.example",
+        url="https://lienket-nganhang.example/ekyc",
+    )
+
+    bbox = result["biometric_bbox"]
+    assert bbox is not None
+    assert bbox["label"] == "BIOMETRIC CAMERA"
+    assert bbox["confidence"] == 0.9
+    assert bbox["x"] == 0.3 and bbox["y"] == 0.6
+    assert bbox["w"] == 0.4 and bbox["h"] == 0.12
+    BoundingBox(**bbox)  # API schema contract

@@ -119,6 +119,123 @@ def _build_eval_dataset() -> list[dict]:
             }
         )
 
+    # ── Hard credential slice ────────────────────────────────────────────
+    # Multi-field harvesting with weak lexical/visual support used to fall to
+    # BENIGN before the Tier 3 training/inference text fix. These cases run the
+    # real model, including the Tier-2-unavailable path.
+    field_specs = {
+        "otp": ("text", "otp", "Ma OTP 6 so"),
+        "cccd": ("text", "cccd", "So CCCD"),
+        "card": ("text", "card", "So the ngan hang"),
+        "pin": ("text", "pin", "Ma PIN giao dich"),
+        "password": ("password", "password", "Mat khau"),
+        "phone": ("tel", "phone", "So dien thoai"),
+    }
+    hard_combos = [
+        ("otp+cccd", ["otp", "cccd"]),
+        ("otp+card", ["otp", "card"]),
+        ("pin+cccd", ["pin", "cccd"]),
+        ("otp+cccd+card", ["otp", "cccd", "card"]),
+        ("password+otp+cccd", ["password", "otp", "cccd"]),
+        ("otp+phone", ["otp", "phone"]),
+    ]
+    for i, (combo_name, kinds) in enumerate(hard_combos * 2):
+        has_tier2 = (i % 4) in (0, 1)
+        brand_in_host = (i % 4) in (0, 2)
+        host_i = f"h{i}-{'momo' if brand_in_host else 'secure'}-login.xyz"
+        inputs = [
+            {"type": field_specs[k][0], "name": field_specs[k][1], "placeholder": field_specs[k][2], "autocomplete": ""}
+            for k in kinds
+        ]
+        samples.append(
+            {
+                "id": f"hard_{i:02d}",
+                "slice": "hard_credential",
+                "true_label": "IMPOSTOR",
+                "host": host_i,
+                "url": f"https://{host_i}/verify",
+                "dom": {
+                    "title": f"Xac minh tai khoan {'MoMo' if brand_in_host else ''}".strip(),
+                    "text_excerpt": "Vui long nhap ma OTP va so CCCD de xac minh khan cap",
+                    "text_length": 62,
+                    "forms": [{"action": "https://evil.example.net/collect", "inputs": inputs}],
+                    "inputs": inputs,
+                    "buttons": [{"text": "Xac minh ngay"}],
+                    "counts": {"iframes": 0},
+                },
+                "tier2": (
+                    {
+                        "available": True,
+                        "score": 70,
+                        "brand_match": {"brand_id": "momo", "display_name": "MoMo", "similarity": 0.7},
+                    }
+                    if has_tier2
+                    else {"available": False, "score": 0, "brand_match": None}
+                ),
+            }
+        )
+
+    # Model-sensitive cases: rules alone score these below the impostor zone,
+    # while the retrained model sees the OTP intent + visual brand evidence.
+    for i in range(3):
+        host_i = f"hms{i}-portal.example"
+        inputs = [{"type": "text", "name": "otp", "placeholder": "Ma OTP 6 so", "autocomplete": ""}]
+        samples.append(
+            {
+                "id": f"hard_ms_{i:02d}",
+                "slice": "hard_model_sensitive",
+                "true_label": "IMPOSTOR",
+                "host": host_i,
+                "url": f"https://{host_i}/verify",
+                "dom": {
+                    "title": "Xac minh tai khoan",
+                    "text_excerpt": "Nhap ma OTP de xac minh tai khoan",
+                    "text_length": 34,
+                    "forms": [{"action": f"https://{host_i}/verify", "inputs": inputs}],
+                    "inputs": inputs,
+                    "buttons": [{"text": "Xac minh"}],
+                    "counts": {"iframes": 0},
+                },
+                "tier2": {
+                    "available": True,
+                    "score": 60,
+                    "brand_match": {"brand_id": "momo", "display_name": "MoMo", "similarity": 0.6},
+                },
+            }
+        )
+
+    # Merchant hard negatives: generic email/password login with a MoMo logo.
+    # Correct behavior is ABSTAIN (not IMPOSTOR) thanks to the N2.2 guard.
+    for i in range(5):
+        host_i = f"hm{i}-merchant.example"
+        inputs = [
+            {"type": "email", "name": "email", "autocomplete": "username", "placeholder": "Email"},
+            {"type": "password", "name": "password", "autocomplete": "current-password", "placeholder": "Mat khau"},
+        ]
+        samples.append(
+            {
+                "id": f"hard_merchant_{i:02d}",
+                "slice": "hard_merchant_login",
+                "true_label": "AMBIGUOUS",
+                "host": host_i,
+                "url": f"https://{host_i}/login",
+                "dom": {
+                    "title": "Dang nhap cua hang - Thanh toan MoMo",
+                    "text_excerpt": "Dang nhap tai khoan cua hang de nhan qua uu dai. Thanh toan MoMo.",
+                    "text_length": 72,
+                    "forms": [{"action": f"https://{host_i}/login", "inputs": inputs}],
+                    "inputs": inputs,
+                    "buttons": [{"text": "Dang nhap"}],
+                    "counts": {"iframes": 0},
+                },
+                "tier2": {
+                    "available": True,
+                    "score": 80,
+                    "brand_match": {"brand_id": "momo", "display_name": "MoMo", "similarity": 0.8},
+                },
+            }
+        )
+
     return samples
 
 
@@ -126,10 +243,14 @@ def main() -> None:
     settings = load_settings()
     t1 = Tier1Analyzer()
     t3 = IntentionAnalyzer(settings)
+    rules_t3 = IntentionAnalyzer(settings)
+    rules_t3._model = None  # ablation: transparent rules without the LightGBM model
     dataset = _build_eval_dataset()
 
     b_tp = b_fp = b_fn = b_lat_sum = 0
     m_tp = m_fp = m_fn = m_abstain = m_lat_sum = 0
+    hard_tp = hard_fn = hard_abstain = hard_total = 0
+    hard_rules_tp = 0
 
     for item in dataset:
         t0 = time.perf_counter()
@@ -154,8 +275,31 @@ def main() -> None:
         m_lat_sum += m_ms
 
         v = decision["verdict"]
+        if item.get("slice") in {"hard_credential", "hard_model_sensitive"}:
+            hard_total += 1
+            if v == "ABSTAIN_NEEDS_REVIEW":
+                hard_abstain += 1
+            elif v == "IMPOSTOR_SUSPECTED":
+                hard_tp += 1
+            else:
+                hard_fn += 1
+            rules_tier3 = rules_t3.analyze(
+                dom=item["dom"],
+                url=item["url"],
+                host=item["host"],
+                tls={"hostname_matches": True},
+                tier1=tier1,
+                tier2=item["tier2"],
+            )
+            rules_decision = build_contract_decision(tier1, item["tier2"], rules_tier3)
+            if rules_decision["verdict"] == "IMPOSTOR_SUSPECTED":
+                hard_rules_tp += 1
         if v == "ABSTAIN_NEEDS_REVIEW":
             m_abstain += 1
+            # An abstained impostor is not a positive detection; count it as a
+            # miss so recall cannot be inflated to 1.0 by the abstain gate.
+            if true_lbl == "IMPOSTOR":
+                m_fn += 1
         elif v == "IMPOSTOR_SUSPECTED":
             if true_lbl == "IMPOSTOR":
                 m_tp += 1
@@ -173,15 +317,29 @@ def main() -> None:
     m_rec = round(m_tp / max(1, m_tp + m_fn), 3)
     m_ftr = round(m_fp / max(1, 25), 3)
 
+    label_counts = {"IMPOSTOR": 0, "BENIGN": 0, "AMBIGUOUS": 0}
+    for item in dataset:
+        label_counts[item["true_label"]] = label_counts.get(item["true_label"], 0) + 1
+
     out = {
         "generated_at": datetime.now(VN_TZ).isoformat(),
         "is_mock_preview": False,
         "dataset_summary": {
             "total_samples": n,
-            "impostor_count": 25,
-            "benign_count": 25,
-            "ambiguous_count": 10,
-            "split_strategy": "Domain-grouped evaluation (Baseline Tier 1 vs. BrandShield 3-Tier + LightGBM)",
+            "impostor_count": label_counts["IMPOSTOR"],
+            "benign_count": label_counts["BENIGN"],
+            "ambiguous_count": label_counts["AMBIGUOUS"],
+            "hard_credential_count": sum(
+                1 for item in dataset if item.get("slice") == "hard_credential"
+            ),
+            "hard_model_sensitive_count": sum(
+                1 for item in dataset if item.get("slice") == "hard_model_sensitive"
+            ),
+            "hard_merchant_login_count": sum(
+                1 for item in dataset if item.get("slice") == "hard_merchant_login"
+            ),
+            "tier3_model": t3.model_name,
+            "split_strategy": "Domain-grouped evaluation (Baseline Tier 1 vs. BrandShield 3-Tier + LightGBM, incl. hard credential slices)",
         },
         "metrics_comparison": {
             "baseline_lexical": {
@@ -198,6 +356,9 @@ def main() -> None:
                 "recall": m_rec,
                 "false_takedown_risk": m_ftr,
                 "abstain_rate": round(m_abstain / n, 3),
+                "hard_credential_recall": round(hard_tp / max(1, hard_total), 3),
+                "hard_credential_abstain_rate": round(hard_abstain / max(1, hard_total), 3),
+                "hard_credential_rules_only_recall": round(hard_rules_tp / max(1, hard_total), 3),
                 "median_latency_ms": round(m_lat_sum / n, 1),
             },
         },

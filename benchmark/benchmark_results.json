@@ -1,12 +1,16 @@
 {
-  "generated_at": "2026-11-30T10:35:15.960368+07:00",
+  "generated_at": "2026-11-30T19:17:02.633325+07:00",
   "is_mock_preview": false,
   "dataset_summary": {
-    "total_samples": 60,
-    "impostor_count": 25,
+    "total_samples": 80,
+    "impostor_count": 40,
     "benign_count": 25,
-    "ambiguous_count": 10,
-    "split_strategy": "Domain-grouped evaluation (Baseline Tier 1 vs. BrandShield 3-Tier + LightGBM)"
+    "ambiguous_count": 15,
+    "hard_credential_count": 12,
+    "hard_model_sensitive_count": 3,
+    "hard_merchant_login_count": 5,
+    "tier3_model": "lightgbm-calibrated-v1",
+    "split_strategy": "Domain-grouped evaluation (Baseline Tier 1 vs. BrandShield 3-Tier + LightGBM, incl. hard credential slices)"
   },
   "metrics_comparison": {
     "baseline_lexical": {
@@ -20,10 +24,13 @@
     "brandshield_multimodal": {
       "name": "BrandShield AI (3 Tầng + lightgbm-calibrated-v1 + Abstain)",
       "precision_at_k": 1.0,
-      "recall": 1.0,
+      "recall": 0.925,
       "false_takedown_risk": 0.0,
-      "abstain_rate": 0.333,
-      "median_latency_ms": 31.1
+      "abstain_rate": 0.35,
+      "hard_credential_recall": 0.8,
+      "hard_credential_abstain_rate": 0.2,
+      "hard_credential_rules_only_recall": 0.6,
+      "median_latency_ms": 23.9
     }
   },
   "failure_cases": [
