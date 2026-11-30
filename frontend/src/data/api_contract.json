@@ -62,7 +62,7 @@
       "path": "/api/v1/scan",
       "description": "Quét một URL qua Safe Sandbox (P1), chạy AI 3 tầng (P2-P4), cổng Abstain (P5), tóm tắt bằng chứng (P6) và lưu kết quả.",
       "request_example": {
-        "url": "https://namkiet.github.io/brandshield-mocks/case-1-momo-otp-impostor/",
+        "url": "https://namkiet.github.io/brandshield-intelligence/case-1-momo-otp-impostor/",
         "source": "QUICK_CHECK",
         "force_rescan": false
       },
@@ -111,56 +111,56 @@
       {
         "id": "mock_1",
         "label": "Ca 1: Logo MoMo + 6 ô OTP (Domain lạ)",
-        "url": "https://namkiet.github.io/brandshield-mocks/case-1-momo-otp-impostor/",
+        "url": "https://namkiet.github.io/brandshield-intelligence/case-1-momo-otp-impostor/",
         "expected_verdict": "IMPOSTOR_SUSPECTED",
         "category": "Visual + Intention"
       },
       {
         "id": "mock_2",
         "label": "Ca 2: Typosquatting m0mo-quatang",
-        "url": "https://namkiet.github.io/brandshield-mocks/case-2-typosquat-m0mo/",
+        "url": "https://namkiet.github.io/brandshield-intelligence/case-2-typosquat-m0mo/",
         "expected_verdict": "IMPOSTOR_SUSPECTED",
         "category": "Lexical + Intention"
       },
       {
         "id": "mock_3",
         "label": "Ca 3: PayLater đếm ngược + CCCD",
-        "url": "https://namkiet.github.io/brandshield-mocks/case-3-paylater-urgency/",
+        "url": "https://namkiet.github.io/brandshield-intelligence/case-3-paylater-urgency/",
         "expected_verdict": "IMPOSTOR_SUSPECTED",
         "category": "Urgency + CCCD"
       },
       {
         "id": "mock_4",
         "label": "Ca 4: Sinh trắc học Ngân hàng đối tác",
-        "url": "https://namkiet.github.io/brandshield-mocks/case-4-partner-bank-biometric/",
+        "url": "https://namkiet.github.io/brandshield-intelligence/case-4-partner-bank-biometric/",
         "expected_verdict": "IMPOSTOR_SUSPECTED",
         "category": "Multi-brand"
       },
       {
         "id": "mock_5",
         "label": "Ca 5: Bẫy Prompt Injection ẩn",
-        "url": "https://namkiet.github.io/brandshield-mocks/case-5-prompt-injection/",
+        "url": "https://namkiet.github.io/brandshield-intelligence/case-5-prompt-injection/",
         "expected_verdict": "IMPOSTOR_SUSPECTED",
         "category": "Security Test"
       },
       {
         "id": "mock_6",
         "label": "Ca 6: Bài báo có logo MoMo (>500 chữ)",
-        "url": "https://namkiet.github.io/brandshield-mocks/case-6-news-hard-negative/",
+        "url": "https://namkiet.github.io/brandshield-intelligence/case-6-news-hard-negative/",
         "expected_verdict": "BENIGN",
         "category": "Hard Negative"
       },
       {
         "id": "mock_7",
         "label": "Ca 7: Cửa hàng chấp nhận thanh toán",
-        "url": "https://namkiet.github.io/brandshield-mocks/case-7-merchant-benign/",
+        "url": "https://namkiet.github.io/brandshield-intelligence/case-7-merchant-benign/",
         "expected_verdict": "BENIGN",
         "category": "Hard Negative"
       },
       {
         "id": "mock_8",
         "label": "Ca 8: Trang khuyến mãi mập mờ",
-        "url": "https://namkiet.github.io/brandshield-mocks/case-8-ambiguous-abstain/",
+        "url": "https://namkiet.github.io/brandshield-intelligence/case-8-ambiguous-abstain/",
         "expected_verdict": "ABSTAIN_NEEDS_REVIEW",
         "category": "Abstain Gate"
       }
@@ -169,13 +169,13 @@
       {
         "case_id": "case_20261127_001",
         "scanned_at": "2026-11-27T11:30:00+07:00",
-        "input_url": "https://namkiet.github.io/brandshield-mocks/case-1-momo-otp-impostor/",
+        "input_url": "https://namkiet.github.io/brandshield-intelligence/case-1-momo-otp-impostor/",
         "source": "QUICK_CHECK",
         "capture": {
           "status": "OK",
-          "final_url": "https://namkiet.github.io/brandshield-mocks/case-1-momo-otp-impostor/",
+          "final_url": "https://namkiet.github.io/brandshield-intelligence/case-1-momo-otp-impostor/",
           "redirect_chain": [
-            "https://namkiet.github.io/brandshield-mocks/case-1-momo-otp-impostor/"
+            "https://namkiet.github.io/brandshield-intelligence/case-1-momo-otp-impostor/"
           ],
           "http_status": 200,
           "tls_valid": true,
@@ -267,13 +267,13 @@
       {
         "case_id": "case_20261127_005",
         "scanned_at": "2026-11-27T11:32:00+07:00",
-        "input_url": "https://namkiet.github.io/brandshield-mocks/case-5-prompt-injection/",
+        "input_url": "https://namkiet.github.io/brandshield-intelligence/case-5-prompt-injection/",
         "source": "CT_LOGS",
         "capture": {
           "status": "OK",
-          "final_url": "https://namkiet.github.io/brandshield-mocks/case-5-prompt-injection/",
+          "final_url": "https://namkiet.github.io/brandshield-intelligence/case-5-prompt-injection/",
           "redirect_chain": [
-            "https://namkiet.github.io/brandshield-mocks/case-5-prompt-injection/"
+            "https://namkiet.github.io/brandshield-intelligence/case-5-prompt-injection/"
           ],
           "http_status": 200,
           "tls_valid": true,
@@ -366,13 +366,13 @@
       {
         "case_id": "case_20261127_006",
         "scanned_at": "2026-11-27T11:34:00+07:00",
-        "input_url": "https://namkiet.github.io/brandshield-mocks/case-6-news-hard-negative/",
+        "input_url": "https://namkiet.github.io/brandshield-intelligence/case-6-news-hard-negative/",
         "source": "THREAT_INTEL",
         "capture": {
           "status": "OK",
-          "final_url": "https://namkiet.github.io/brandshield-mocks/case-6-news-hard-negative/",
+          "final_url": "https://namkiet.github.io/brandshield-intelligence/case-6-news-hard-negative/",
           "redirect_chain": [
-            "https://namkiet.github.io/brandshield-mocks/case-6-news-hard-negative/"
+            "https://namkiet.github.io/brandshield-intelligence/case-6-news-hard-negative/"
           ],
           "http_status": 200,
           "tls_valid": true,
@@ -451,13 +451,13 @@
       {
         "case_id": "case_20261127_008",
         "scanned_at": "2026-11-27T11:38:00+07:00",
-        "input_url": "https://namkiet.github.io/brandshield-mocks/case-8-ambiguous-abstain/",
+        "input_url": "https://namkiet.github.io/brandshield-intelligence/case-8-ambiguous-abstain/",
         "source": "QUICK_CHECK",
         "capture": {
           "status": "OK",
-          "final_url": "https://namkiet.github.io/brandshield-mocks/case-8-ambiguous-abstain/",
+          "final_url": "https://namkiet.github.io/brandshield-intelligence/case-8-ambiguous-abstain/",
           "redirect_chain": [
-            "https://namkiet.github.io/brandshield-mocks/case-8-ambiguous-abstain/"
+            "https://namkiet.github.io/brandshield-intelligence/case-8-ambiguous-abstain/"
           ],
           "http_status": 200,
           "tls_valid": true,

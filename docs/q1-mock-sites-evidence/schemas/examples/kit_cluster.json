@@ -1,0 +1,152 @@
+{
+  "schema_version": "1.0.0-draft",
+  "packet_metadata": {
+    "packet_id": "660e8400-e29b-41d4-a716-446655440002",
+    "packet_version": "1.0",
+    "packet_generated_at": "2026-11-28T10:20:00Z",
+    "packet_mode": "MULTI_URL_KIT_CLUSTER",
+    "target_recipient_type": "VNNIC",
+    "recipient_reference": "SIMULATION_RECIPIENT_PLACEHOLDER",
+    "requested_action": "BATCH_REVIEW_VERIFIED_MEMBERS_ONLY",
+    "included_case_ids": [
+      "550e8400-e29b-41d4-a716-446655440001",
+      "550e8400-e29b-41d4-a716-446655440002",
+      "550e8400-e29b-41d4-a716-446655440003"
+    ],
+    "included_evidence_ids": ["EV-SYN-KIT-A-01", "EV-SYN-KIT-A-02", "EV-SYN-KIT-A-03"],
+    "packet_status": "PENDING_REVIEW",
+    "submission_status": "SIMULATION_ONLY",
+    "packet_checksum": null
+  },
+  "case_identity": {
+    "case_id": "550e8400-e29b-41d4-a716-446655440002",
+    "alert_id": "550e8400-e29b-41d4-a716-446655440102",
+    "scan_id": "550e8400-e29b-41d4-a716-446655440202",
+    "source_type": "SYNTHETIC_FIXTURE",
+    "source_reference": "KIT_A Cluster (MS01, MS02, MS03)",
+    "first_seen_at": "2026-11-28T10:00:00Z",
+    "last_seen_at": "2026-11-28T10:15:00Z",
+    "is_synthetic": true
+  },
+  "url_and_network": {
+    "raw_url": "https://portal-update-center.example/account-check",
+    "normalized_url": "https://portal-update-center.example/account-check",
+    "final_url": "https://portal-update-center.example/account-check",
+    "hostname": "portal-update-center.example",
+    "registered_domain": "portal-update-center.example",
+    "hosting_category": "SYNTHETIC_TEST_DOMAIN",
+    "redirect_chain": [],
+    "http_status_code": 200,
+    "fetch_status": "AVAILABLE",
+    "fetch_error": null,
+    "observed_ip": null,
+    "dns_observations": null,
+    "tls_observations": null
+  },
+  "detection_m1": {
+    "evidence_classification": "DERIVED",
+    "url_risk_score": 0.48,
+    "routing_decision": "ESCALATE_M2",
+    "routing_reason": null,
+    "model_version": "m1-lgbm-v1.4-proto-illustrative",
+    "url_inference_latency_ms": 0.31,
+    "html_fetch_required": true,
+    "html_fetch_performed": true
+  },
+  "detection_m2": {
+    "availability": "AVAILABLE",
+    "html_fetch_timestamp": "2026-11-28T10:02:00Z",
+    "html_artifact_reference": "fixture://MS02/static_html",
+    "html_content_hash": null,
+    "page_title": "FinFlow Pay — Cổng Thông tin Kiểm tra Hồ sơ Mô phỏng (Trang Kiểm thử)",
+    "observed_indicator_references": ["EV-SYN-KIT-A-02"],
+    "m2_verdict": "AUTO_PHISH",
+    "m2_risk_score": 0.87,
+    "conformal_output": { "q_low": 0.12, "q_high": 0.74 },
+    "defer_reason": null,
+    "model_version": "m2-lgbm-aci-v1.4-proto-illustrative"
+  },
+  "kit_clustering_m3": {
+    "availability": "AVAILABLE",
+    "kit_cluster_id": "KIT_BUCKET_SYN_A",
+    "simhash_64": "a1b2c3d4e5f60708",
+    "cluster_member_count": 3,
+    "benign_template_guard_status": "CLEAR",
+    "cluster_members": [
+      {
+        "case_id": "550e8400-e29b-41d4-a716-446655440001",
+        "url": "https://promo-finflow-reward.example/claim-2026",
+        "member_verdict": "AUTO_PHISH",
+        "member_verification_status": "CONFIRMED_PHISH",
+        "eligible_for_takedown": false
+      },
+      {
+        "case_id": "550e8400-e29b-41d4-a716-446655440002",
+        "url": "https://portal-update-center.example/account-check",
+        "member_verdict": "AUTO_PHISH",
+        "member_verification_status": "CONFIRMED_PHISH",
+        "eligible_for_takedown": false
+      },
+      {
+        "case_id": "550e8400-e29b-41d4-a716-446655440003",
+        "url": "https://service-limit-review.example/finflow-tier",
+        "member_verdict": "AUTO_PHISH",
+        "member_verification_status": "PENDING_REVIEW",
+        "eligible_for_takedown": false
+      }
+    ]
+  },
+  "brand_attribution_m4a": {
+    "target_brand": "SYN_BRAND_FINFLOW",
+    "candidate_brands": ["SYN_BRAND_FINFLOW"],
+    "brand_confidence_score": 0.88,
+    "brand_dictionary_version": "1.0.0-synthetic",
+    "brand_signal_source": ["title", "html_body"],
+    "matched_evidence_references": ["EV-SYN-KIT-A-02"],
+    "attribution_status": "ATTRIBUTED",
+    "verified_brand": "SYN_BRAND_FINFLOW"
+  },
+  "rdap_infrastructure": {
+    "rdap_lookup_status": "NOT_APPLICABLE",
+    "rdap_lookup_timestamp": null,
+    "registrar_name": null,
+    "registration_date": null,
+    "abuse_contact_reference": null,
+    "asn": null,
+    "network_provider": null
+  },
+  "evidence_integrity": {
+    "artifacts": [
+      {
+        "evidence_id": "EV-SYN-KIT-A-02",
+        "evidence_source": "Static HTML Fixture (MS02)",
+        "evidence_classification": "OBSERVED",
+        "evidence_collected_at": "2026-11-28T10:02:00Z",
+        "artifact_reference": "fixture://MS02/static_html",
+        "artifact_hash": null,
+        "hash_algorithm": "SHA-256"
+      }
+    ],
+    "screenshot_availability": "NOT_COLLECTED",
+    "screenshot_reference": null,
+    "screenshot_hash": null
+  },
+  "technical_summary": {
+    "summary_template_version": "tpl-vi-det-1.0",
+    "summary_text_vi": "[SIMULATION] Cụm Kit KIT_BUCKET_SYN_A gồm 3 URL mô phỏng (MS01, MS02, MS03); trong đó MS01 và MS02 đã được SOC xác minh (EV-SYN-KIT-A-02), riêng MS03 vẫn ở trạng thái PENDING_REVIEW nên chưa tự động gộp vào đề nghị gỡ bỏ. Trạng thái: SIMULATION_ONLY.",
+    "referenced_evidence_ids": ["EV-SYN-KIT-A-02"],
+    "missing_evidence_list": ["MS03 individual SOC verification", "rdap_infrastructure (NOT_APPLICABLE)", "screenshot (NOT_COLLECTED)"]
+  },
+  "human_review": {
+    "review_status": "IN_REVIEW",
+    "analyst_decision": "CONFIRMED_PHISH",
+    "analyst_reference": "SOC-ANALYST-DEMO-01",
+    "reviewed_at": "2026-11-28T10:18:00Z",
+    "review_reason": "Xác minh 2/3 thành viên cụm KIT_A; giữ MS03 chờ xác minh riêng trước khi duyệt theo lô.",
+    "verified_evidence_references": ["EV-SYN-KIT-A-02"],
+    "approval_status": "PENDING_HUMAN_REVIEW",
+    "approved_at": null,
+    "rejection_reason": null,
+    "requested_additional_evidence": "Hoàn tất xác minh độc lập cho thành viên MS03"
+  }
+}

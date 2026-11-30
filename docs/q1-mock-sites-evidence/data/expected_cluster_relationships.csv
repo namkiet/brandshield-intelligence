@@ -1,0 +1,29 @@
+sample_a,sample_b,expected_relationship,rationale,applicable_module,test_status
+MS01,MS02,SAME_KIT,Both share synthetic KIT_A DOM structure,M3,NOT_RUN
+MS01,MS03,SAME_KIT,Both share synthetic KIT_A DOM structure,M3,NOT_RUN
+MS02,MS03,SAME_KIT,Both share synthetic KIT_A DOM structure,M3,NOT_RUN
+MS04,MS05,SAME_KIT,Both share synthetic KIT_B DOM structure,M3,NOT_RUN
+MS01,MS04,DIFFERENT_KIT,KIT_A vs KIT_B distinct DOM structures,M3,NOT_RUN
+MS01,MS05,DIFFERENT_KIT,KIT_A vs KIT_B distinct DOM structures,M3,NOT_RUN
+MS02,MS04,DIFFERENT_KIT,KIT_A vs KIT_B distinct DOM structures,M3,NOT_RUN
+MS02,MS05,DIFFERENT_KIT,KIT_A vs KIT_B distinct DOM structures,M3,NOT_RUN
+MS03,MS04,DIFFERENT_KIT,KIT_A vs KIT_B distinct DOM structures,M3,NOT_RUN
+MS03,MS05,DIFFERENT_KIT,KIT_A vs KIT_B distinct DOM structures,M3,NOT_RUN
+MS01,MS06,PHISH_BENIGN_SEPARATED,PHISH KIT_A must never merge with BENIGN news page,M3,NOT_RUN
+MS01,MS07,PHISH_BENIGN_SEPARATED,PHISH KIT_A must never merge with BENIGN merchant page,M3,NOT_RUN
+MS01,MS08,PHISH_BENIGN_SEPARATED,PHISH KIT_A must never merge with BENIGN safety guide template,M3,NOT_RUN
+MS02,MS06,PHISH_BENIGN_SEPARATED,PHISH KIT_A must never merge with BENIGN news page,M3,NOT_RUN
+MS02,MS07,PHISH_BENIGN_SEPARATED,PHISH KIT_A must never merge with BENIGN merchant page,M3,NOT_RUN
+MS02,MS08,PHISH_BENIGN_SEPARATED,PHISH KIT_A must never merge with BENIGN safety guide template,M3,NOT_RUN
+MS03,MS06,PHISH_BENIGN_SEPARATED,PHISH KIT_A must never merge with BENIGN news page,M3,NOT_RUN
+MS03,MS07,PHISH_BENIGN_SEPARATED,PHISH KIT_A must never merge with BENIGN merchant page,M3,NOT_RUN
+MS03,MS08,PHISH_BENIGN_SEPARATED,PHISH KIT_A must never merge with BENIGN safety guide template,M3,NOT_RUN
+MS04,MS06,PHISH_BENIGN_SEPARATED,PHISH KIT_B must never merge with BENIGN news page,M3,NOT_RUN
+MS04,MS07,PHISH_BENIGN_SEPARATED,PHISH KIT_B must never merge with BENIGN merchant page,M3,NOT_RUN
+MS04,MS08,PHISH_BENIGN_SEPARATED,PHISH KIT_B must never merge with BENIGN safety guide template,M3,NOT_RUN
+MS05,MS06,PHISH_BENIGN_SEPARATED,PHISH KIT_B must never merge with BENIGN news page,M3,NOT_RUN
+MS05,MS07,PHISH_BENIGN_SEPARATED,PHISH KIT_B must never merge with BENIGN merchant page,M3,NOT_RUN
+MS05,MS08,PHISH_BENIGN_SEPARATED,PHISH KIT_B must never merge with BENIGN safety guide template,M3,NOT_RUN
+MS06,MS07,BENIGN_BENIGN_NOT_APPLICABLE,Both are BENIGN controls excluded from phishing kit clustering,M3,NOT_RUN
+MS06,MS08,BENIGN_BENIGN_NOT_APPLICABLE,Both are BENIGN controls excluded from phishing kit clustering,M3,NOT_RUN
+MS07,MS08,BENIGN_BENIGN_NOT_APPLICABLE,Both are BENIGN controls excluded from phishing kit clustering,M3,NOT_RUN
