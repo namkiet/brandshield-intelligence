@@ -1,0 +1,272 @@
+"""Privacy & reflected-secret redaction tests for ScanService + CaseStore + SummaryGenerator."""
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from app.config import load_settings
+from app.services.sandbox import SandboxCapture
+from app.services.scan_service import ScanService, compute_canonical_sha256
+from app.services.url_guard import UrlGuard
+from app.storage import CaseStore
+
+
+class _FakeGuard(UrlGuard):
+    def resolve(self, host: str, port: int) -> tuple[str, ...]:
+        return ("93.184.216.34",)
+
+
+def _make_capture(*, sensitive: bool) -> SandboxCapture:
+    if sensitive:
+        reflected_url = "https://portal.example.com/reset?token=AUDIT_TOKEN_123&phone=0901234567#FRAG_SECRET_999"
+        redirect_url = "https://sso.example.net/cb?session_id=REDIRECT_TOK_777"
+        return SandboxCapture(
+            requested_url=reflected_url,
+            final_url=reflected_url,
+            redirect_chain=[{"url": redirect_url, "status": 302}, {"url": reflected_url, "status": 200}],
+            status_code=200,
+            tls={"hostname_matches": True, "expired": False, "self_signed": False, "error": None},
+            screenshot_png=b"\x89PNG\r\n\x1a\nfake_png_bytes",
+            screenshot_sha256="a" * 64,
+            html=(
+                '<html><head><title>Reset password AUDIT_TOKEN_123</title></head>'
+                '<body><a href="https://portal.example.com/reset?token=AUDIT_TOKEN_123&amp;phone=0901234567">Reset</a>'
+                '<p>Encoded: AUDIT_TOKEN_123%20ok Frag: FRAG_SECRET_999 Redir: REDIRECT_TOK_777</p></body></html>'
+            ),
+            html_sha256="c" * 64,
+            dom={
+                "title": "Reset password - AUDIT_TOKEN_123",
+                "text_excerpt": f"Welcome to portal.example.com Reset password {reflected_url} {redirect_url}",
+                "text_length": 120,
+                "counts": {"forms": 0, "inputs": 0, "iframes": 0},
+                "inputs": [],
+                "forms": [],
+                "buttons": [],
+            },
+            blocked_requests=[],
+            blocked_request_count=0,
+            page_errors=[],
+            warnings=[],
+            partial=False,
+            settle={},
+            dialogs=[{"type": "alert", "message": f"Confirm {reflected_url}"}],
+            opened_pages=[{"url": redirect_url, "title": "SSO REDIRECT_TOK_777"}],
+            timings={"sandbox_ms": 42},
+        )
+    return SandboxCapture(
+        requested_url="https://clean.example.com/home",
+        final_url="https://clean.example.com/home",
+        redirect_chain=[{"url": "https://clean.example.com/home", "status": 200}],
+        status_code=200,
+        tls={"hostname_matches": True, "expired": False, "self_signed": False, "error": None},
+        screenshot_png=b"\x89PNG\r\n\x1a\nclean_png",
+        screenshot_sha256="b" * 64,
+        html="<html><head><title>Clean Merchant</title></head><body>Hello world</body></html>",
+        html_sha256="d" * 64,
+        dom={
+            "title": "Clean Merchant",
+            "text_excerpt": "Clean merchant storefront accepting payments.",
+            "text_length": 45,
+            "counts": {"forms": 0, "inputs": 0, "iframes": 0},
+            "inputs": [],
+            "forms": [],
+            "buttons": [],
+        },
+        blocked_requests=[],
+        blocked_request_count=0,
+        page_errors=[],
+        warnings=[],
+        partial=False,
+        settle={},
+        dialogs=[],
+        opened_pages=[],
+        timings={"sandbox_ms": 25},
+    )
+
+
+@pytest.mark.asyncio
+async def test_reflected_url_secrets_redacted_across_ai_sqlite_html_and_screenshot_blocked(tmp_path: Path) -> None:
+    url = "https://portal.example.com/reset?token=AUDIT_TOKEN_123&phone=0901234567#FRAG_SECRET_999"
+    capture = _make_capture(sensitive=True)
+    captured_posts: list[dict] = []
+
+    async def fake_post(self, post_url, **kwargs):  # noqa: ANN001, ANN202
+        captured_posts.append({"url": str(post_url), "json": kwargs.get("json")})
+        mock_resp = MagicMock()
+        mock_resp.raise_for_status = MagicMock()
+        if "generativelanguage.googleapis.com" in str(post_url):
+            mock_resp.json.return_value = {
+                "candidates": [{"content": {"parts": [{"text": "Ket luan an toan cho portal.example.com"}]}}]
+            }
+        else:
+            mock_resp.json.return_value = {
+                "choices": [{"message": {"content": "Ket luan Groq cho portal.example.com"}}]
+            }
+        return mock_resp
+
+    for provider_env in (
+        {"gemini_api_key": "FAKE_GEMINI_KEY", "gemini_api_keys": ("FAKE_GEMINI_KEY",), "groq_api_key": ""},
+        {"gemini_api_key": "", "gemini_api_keys": (), "groq_api_key": "FAKE_GROQ_KEY"},
+        {"gemini_api_key": "", "gemini_api_keys": (), "groq_api_key": ""},
+    ):
+        captured_posts.clear()
+        settings = replace(
+            load_settings(),
+            data_dir=tmp_path / f"data_{bool(provider_env['gemini_api_key'])}_{bool(provider_env['groq_api_key'])}",
+            visual_enabled=False,
+            **provider_env,
+        )
+        store = CaseStore(settings.data_dir)
+        browser = MagicMock()
+        browser.capture = AsyncMock(return_value=capture)
+        service = ScanService(settings, browser, store, _FakeGuard())
+
+        with patch("httpx.AsyncClient.post", new=fake_post):
+            result = await service.scan(url, force_rescan=True)
+
+        # 1. AI request payloads (Gemini / Groq) must not leak reflected secrets, while keeping benign context
+        if provider_env["gemini_api_key"] or provider_env["groq_api_key"]:
+            assert len(captured_posts) == 1
+            payload_str = json.dumps(captured_posts[0]["json"], ensure_ascii=False)
+            for secret in ("AUDIT_TOKEN_123", "0901234567", "FRAG_SECRET_999", "REDIRECT_TOK_777"):
+                assert secret not in payload_str
+            assert "portal.example.com" in payload_str
+            assert "Reset password" in payload_str
+        else:
+            assert len(captured_posts) == 0
+
+        # 2. API result, SQLite record, dialogs, opened_pages, and saved HTML must be redacted
+        cid = result["case_id"]
+        stored = store.get_case(cid)
+        assert stored is not None
+        html_path = store.html_path(cid)
+        assert html_path is not None
+        saved_html = html_path.read_text(encoding="utf-8")
+
+        for serialized in (
+            json.dumps(result, ensure_ascii=False),
+            json.dumps(stored, ensure_ascii=False),
+            saved_html,
+        ):
+            for secret in ("AUDIT_TOKEN_123", "0901234567", "FRAG_SECRET_999", "REDIRECT_TOK_777"):
+                assert secret not in serialized
+
+        assert "portal.example.com" in saved_html
+
+        # 3. Screenshot must NOT be saved when reflected secrets exist; sha256 matches privacy policy
+        assert result["capture"]["screenshot_url"] is None
+        assert store.screenshot_path(cid) is None
+        expected_hash = compute_canonical_sha256(
+            final_url=result["capture"]["final_url"],
+            scanned_at=result["scanned_at"],
+            screenshot_sha256="REDACTED_FOR_PRIVACY",
+            signals=result["signals"],
+        )
+        assert result["evidence_summary"]["sha256_hash"] == expected_hash
+
+
+@pytest.mark.asyncio
+async def test_clean_page_still_saves_screenshot_and_matches_hash(tmp_path: Path) -> None:
+    settings = replace(
+        load_settings(),
+        data_dir=tmp_path / "clean_data",
+        visual_enabled=False,
+        gemini_api_key="",
+        groq_api_key="",
+    )
+    store = CaseStore(settings.data_dir)
+    browser = MagicMock()
+    browser.capture = AsyncMock(return_value=_make_capture(sensitive=False))
+    service = ScanService(settings, browser, store, _FakeGuard())
+
+    result = await service.scan("https://clean.example.com/home", force_rescan=True)
+    cid = result["case_id"]
+    assert result["capture"]["screenshot_url"] is not None
+    assert store.screenshot_path(cid) is not None
+    expected_hash = compute_canonical_sha256(
+        final_url=result["capture"]["final_url"],
+        scanned_at=result["scanned_at"],
+        screenshot_sha256="b" * 64,
+        signals=result["signals"],
+    )
+    assert result["evidence_summary"]["sha256_hash"] == expected_hash
+
+
+@pytest.mark.asyncio
+async def test_benign_fragments_spa_routes_and_asset_cachebusters_keep_screenshot(tmp_path: Path) -> None:
+    for idx, (scan_url, html_body) in enumerate((
+        ("https://shop.example.com/products#sale", '<html><body><a href="#sale">Big sale today</a></body></html>'),
+        ("https://merchant.example.com/#/login", '<html><body><p>Welcome to merchant portal</p></body></html>'),
+        (
+            "https://cdn.example.com/index",
+            '<html><head><script src="https://cdn.example.com/app.js?v=0123456789abcdef01234567"></script></head><body>OK</body></html>',
+        ),
+    )):
+        settings = replace(
+            load_settings(),
+            data_dir=tmp_path / f"benign_{idx}",
+            visual_enabled=False,
+            gemini_api_key="",
+            gemini_api_keys=(),
+            groq_api_key="",
+        )
+        store = CaseStore(settings.data_dir)
+        cap = replace(_make_capture(sensitive=False), requested_url=scan_url, final_url=scan_url, html=html_body)
+        browser = MagicMock()
+        browser.capture = AsyncMock(return_value=cap)
+        service = ScanService(settings, browser, store, _FakeGuard())
+
+        res = await service.scan(scan_url, force_rescan=True)
+        assert res["capture"]["screenshot_url"] is not None
+        assert store.screenshot_path(res["case_id"]) is not None
+        saved_html = store.html_path(res["case_id"]).read_text(encoding="utf-8")
+        assert "redacted_" not in saved_html
+
+
+@pytest.mark.asyncio
+async def test_path_token_and_qr_token_are_redacted_and_block_screenshot(tmp_path: Path) -> None:
+    settings = replace(
+        load_settings(),
+        data_dir=tmp_path / "path_qr",
+        visual_enabled=False,
+        gemini_api_key="",
+        gemini_api_keys=(),
+        groq_api_key="",
+    )
+    store = CaseStore(settings.data_dir)
+    path_url = "https://portal.example.com/reset/AUDIT_TOKEN_123"
+    cap = replace(
+        _make_capture(sensitive=False),
+        requested_url=path_url,
+        final_url=path_url,
+        redirect_chain=[{"url": path_url, "status": 200}],
+        html='<html><body><p>Token AUDIT_TOKEN_123 and QR QRTOKEN9999</p></body></html>',
+        dom={
+            "title": "Reset",
+            "text_excerpt": "Token AUDIT_TOKEN_123 and QR QRTOKEN9999",
+            "text_length": 42,
+            "counts": {"forms": 0, "inputs": 0, "iframes": 0},
+            "inputs": [],
+            "forms": [],
+            "buttons": [],
+        },
+    )
+    browser = MagicMock()
+    browser.capture = AsyncMock(return_value=cap)
+    service = ScanService(settings, browser, store, _FakeGuard())
+
+    with patch("app.services.scan_service.decode_qr_codes", return_value=[{"type": "url", "text": "https://qr.example.com/p?token=QRTOKEN9999"}]):
+        res = await service.scan(path_url, force_rescan=True)
+
+    serialized = json.dumps(res, ensure_ascii=False)
+    saved_html = store.html_path(res["case_id"]).read_text(encoding="utf-8")
+    assert "AUDIT_TOKEN_123" not in serialized
+    assert "QRTOKEN9999" not in serialized
+    assert "AUDIT_TOKEN_123" not in saved_html
+    assert "QRTOKEN9999" not in saved_html
+    assert res["capture"]["screenshot_url"] is None
+    assert store.screenshot_path(res["case_id"]) is None

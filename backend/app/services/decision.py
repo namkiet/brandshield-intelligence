@@ -61,6 +61,14 @@ def final_verdict(tier1: dict, tier2: dict | None, tier3: dict | None) -> dict:
     tier2_available = bool(tier2.get("available"))
     tier3_available = bool(tier3.get("available", bool(tier3)))
     tier3_label = (tier3.get("label") or "ABSTAIN") if tier3_available else "UNKNOWN"
+    high_risk_financial = bool(
+        tier3_features.get("high_risk_financial_form")
+        or int(tier3_features.get("otp_fields") or 0) > 0
+        or int(tier3_features.get("pin_fields") or 0) > 0
+        or int(tier3_features.get("cccd_fields") or 0) > 0
+        or int(tier3_features.get("card_fields") or 0) > 0
+    )
+    generic_login_only = bool(tier3_features.get("generic_login_form")) and not high_risk_financial
 
     risk = round(0.25 * t1_score + 0.30 * t2_score + 0.45 * t3_score)
     label = "IMPOSTOR" if risk >= 65 else "ABSTAIN" if risk >= 35 else "BENIGN"
@@ -70,6 +78,15 @@ def final_verdict(tier1: dict, tier2: dict | None, tier3: dict | None) -> dict:
         label = "BENIGN"
         risk = min(risk, 20)
         policy = "official_domain_allowlist"
+    elif (
+        generic_login_only
+        and not is_domain_tier1_brand
+        and not tier3_features.get("brand_domain_mismatch")
+        and t1_score < 65
+    ):
+        label = "ABSTAIN"
+        risk = min(max(risk, 45), 64)
+        policy = "generic_login_needs_financial_verification"
     elif tier3_label == "IMPOSTOR" and has_brand_signal:
         label = "IMPOSTOR"
         risk = max(risk, 78)
@@ -119,6 +136,11 @@ def final_verdict(tier1: dict, tier2: dict | None, tier3: dict | None) -> dict:
         confidence = 0.5
 
     reasons: list[str] = []
+    if policy == "generic_login_needs_financial_verification":
+        reasons.append(
+            "Biểu mẫu đăng nhập thông thường (email/mật khẩu), chưa có ô OTP/PIN/CCCD/thẻ — "
+            "kích hoạt cổng ABSTAIN để tránh cảnh báo sai cửa hàng."
+        )
     if visual_brand:
         display_name = visual_brand.get("display_name", visual_brand.get("brand_id", "?"))
         reasons.append(

@@ -350,6 +350,16 @@ class IntentionAnalyzer:
             "password_autocomplete_off": password_autocomplete_off,
             "cta_urgency": cta_urgency,
             "biometric_camera_request": biometric_camera_request,
+            "high_risk_financial_form": bool(
+                otp_fields > 0 or pin_fields > 0 or cccd_fields > 0 or card_fields > 0
+            ),
+            "generic_login_form": bool(
+                password_fields > 0
+                and otp_fields == 0
+                and pin_fields == 0
+                and cccd_fields == 0
+                and card_fields == 0
+            ),
         }
 
         contributions = self._contributions(features)
@@ -370,6 +380,15 @@ class IntentionAnalyzer:
         else:
             points = rule_points
             probability = round(1 / (1 + math.exp(-(points - 50) / 12)), 4)
+        if (
+            features.get("generic_login_form")
+            and not features.get("high_risk_financial_form")
+            and not features.get("brand_domain_mismatch")
+            and not features.get("http_form_actions")
+            and not features.get("tls_error")
+        ):
+            points = min(points, 64)
+            probability = min(probability, 0.64)
         label = "IMPOSTOR" if points >= 65 else "ABSTAIN" if points >= 35 else "BENIGN"
         if label == "IMPOSTOR":
             confidence = min(0.97, 0.6 + (points - 65) / 90)
