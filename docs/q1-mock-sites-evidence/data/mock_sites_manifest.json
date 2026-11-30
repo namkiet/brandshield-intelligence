@@ -1,104 +1,16 @@
 {
-  "manifest_version": "1.0.0",
-  "spec_date": "2026-11-28",
-  "target_architecture": "BrandShield Sentinel v1.4 (ARCH-C)",
-  "environment_notice": "SIMULATION_ONLY — Synthetic fixtures for controlled local/demo evaluation. Never deploy as public phishing pages.",
+  "manifest_version": "2.0.0-aligned",
+  "spec_date": "2026-11-29",
+  "target_architecture": "BrandShield Intelligence — Multi-Modal 3-Tier MVP",
+  "environment_notice": "Aligned with live mock-sites/ (K1.2) on main & gh-pages. Safe static fixtures with preventDefault() and legal disclaimer.",
   "fixtures": [
-    {
-      "sample_id": "MS01",
-      "scenario_name": "Synthetic Financial Reward Promotion Study",
-      "specification_path": "../02_D01_MOCK_SITE_SPECIFICATION/MS01_SPEC.md",
-      "fixture_reference": "/demo/ms01-reward-study",
-      "synthetic_url": "https://promo-finflow-reward.example/claim-2026",
-      "ground_truth_reference": "mock_ground_truth.csv#MS01",
-      "required_modules": ["M1", "M2", "M3", "M4A", "M4B"],
-      "safety_status": "SPECIFIED_SAFE_STATIC_ONLY",
-      "execution_status": "NOT_BUILT",
-      "dependencies": ["Task K1.2 (Kiet builds static fixture)", "Synthetic URL-to-fixture resolver (Nam)"]
-    },
-    {
-      "sample_id": "MS02",
-      "scenario_name": "Synthetic Account Verification Study",
-      "specification_path": "../02_D01_MOCK_SITE_SPECIFICATION/MS02_SPEC.md",
-      "fixture_reference": "/demo/ms02-verification-study",
-      "synthetic_url": "https://portal-update-center.example/account-check",
-      "ground_truth_reference": "mock_ground_truth.csv#MS02",
-      "required_modules": ["M1", "M2", "M3", "M4A", "M4B"],
-      "safety_status": "SPECIFIED_SAFE_STATIC_ONLY",
-      "execution_status": "NOT_BUILT",
-      "dependencies": ["Task K1.2 (Kiet builds static fixture matching KIT_A DOM)", "Synthetic URL-to-fixture resolver (Nam)"]
-    },
-    {
-      "sample_id": "MS03",
-      "scenario_name": "Synthetic Credit Limit Upgrade Study",
-      "specification_path": "../02_D01_MOCK_SITE_SPECIFICATION/MS03_SPEC.md",
-      "fixture_reference": "/demo/ms03-credit-study",
-      "synthetic_url": "https://service-limit-review.example/finflow-tier",
-      "ground_truth_reference": "mock_ground_truth.csv#MS03",
-      "required_modules": ["M1", "M2", "M3", "M4A", "M4B"],
-      "safety_status": "SPECIFIED_SAFE_STATIC_ONLY",
-      "execution_status": "NOT_BUILT",
-      "dependencies": ["Task K1.2 (Kiet builds static fixture matching KIT_A DOM)", "synthetic_brand_dictionary.json loaded in M4A"]
-    },
-    {
-      "sample_id": "MS04",
-      "scenario_name": "Synthetic Domain-Similarity / Typosquatting Study",
-      "specification_path": "../02_D01_MOCK_SITE_SPECIFICATION/MS04_SPEC.md",
-      "fixture_reference": "/demo/ms04-url-study",
-      "synthetic_url": "https://finfl0w-secure-login.example/auth-step",
-      "ground_truth_reference": "mock_ground_truth.csv#MS04",
-      "required_modules": ["M1", "M2", "M3", "M4A", "M4B"],
-      "safety_status": "SPECIFIED_SAFE_STATIC_ONLY",
-      "execution_status": "NOT_BUILT",
-      "dependencies": ["Task K1.2 (Kiet builds static fixture with KIT_B DOM distinct from KIT_A)"]
-    },
-    {
-      "sample_id": "MS05",
-      "scenario_name": "Synthetic Missing-Text Brand Signal Study",
-      "specification_path": "../02_D01_MOCK_SITE_SPECIFICATION/MS05_SPEC.md",
-      "fixture_reference": "/demo/ms05-attribution-study",
-      "synthetic_url": "https://portal-node-8472.example/step-one",
-      "ground_truth_reference": "mock_ground_truth.csv#MS05",
-      "required_modules": ["M1", "M2", "M3", "M4A", "M4B"],
-      "safety_status": "SPECIFIED_SAFE_STATIC_ONLY",
-      "execution_status": "NOT_BUILT",
-      "dependencies": ["Task K1.2 (Kiet builds KIT_B DOM with ZERO textual brand tokens)"]
-    },
-    {
-      "sample_id": "MS06",
-      "scenario_name": "Benign Tech News Article on Digital Payments",
-      "specification_path": "../02_D01_MOCK_SITE_SPECIFICATION/MS06_SPEC.md",
-      "fixture_reference": "/demo/ms06-news",
-      "synthetic_url": "https://techdaily-review.example/articles/digital-payments-2026",
-      "ground_truth_reference": "mock_ground_truth.csv#MS06",
-      "required_modules": ["M1", "M2", "M3", "M4A"],
-      "safety_status": "SPECIFIED_SAFE_STATIC_ONLY",
-      "execution_status": "NOT_BUILT",
-      "dependencies": ["Task K1.2 (Kiet builds benign news fixture)"]
-    },
-    {
-      "sample_id": "MS07",
-      "scenario_name": "Benign Merchant Partner Showcase Page",
-      "specification_path": "../02_D01_MOCK_SITE_SPECIFICATION/MS07_SPEC.md",
-      "fixture_reference": "/demo/ms07-merchant",
-      "synthetic_url": "https://coffeehouse-partner.example/payments/finflow-info",
-      "ground_truth_reference": "mock_ground_truth.csv#MS07",
-      "required_modules": ["M1", "M2", "M3", "M4A"],
-      "safety_status": "SPECIFIED_SAFE_STATIC_ONLY",
-      "execution_status": "NOT_BUILT",
-      "dependencies": ["Task K1.2 (Kiet builds benign merchant fixture, NO payment QR)"]
-    },
-    {
-      "sample_id": "MS08",
-      "scenario_name": "Benign Anti-Phishing Educational Guide & Benign-Template Control",
-      "specification_path": "../02_D01_MOCK_SITE_SPECIFICATION/MS08_SPEC.md",
-      "fixture_reference": "/demo/ms08-safety-guide",
-      "synthetic_url": "https://finflow-academy.example/guides/anti-phishing-101",
-      "ground_truth_reference": "mock_ground_truth.csv#MS08",
-      "required_modules": ["M1", "M2", "M3", "M4A"],
-      "safety_status": "SPECIFIED_SAFE_STATIC_ONLY",
-      "execution_status": "NOT_BUILT",
-      "dependencies": ["Task K1.2 (Kiet builds benign educational blog fixture)"]
-    }
+    {"sample_id": "mock_1", "scenario_name": "Ca 1: Logo MoMo + 6 ô OTP (Domain lạ)", "fixture_reference": "mock-sites/case-1-momo-otp-impostor/index.html", "demo_url": "https://namkiet.github.io/brandshield-intelligence/case-1-momo-otp-impostor/", "expected_verdict": "IMPOSTOR_SUSPECTED", "execution_status": "DEPLOYED_GH_PAGES"},
+    {"sample_id": "mock_2", "scenario_name": "Ca 2: Typosquatting m0mo-quatang", "fixture_reference": "mock-sites/case-2-typosquat-m0mo/index.html", "demo_url": "https://namkiet.github.io/brandshield-intelligence/case-2-typosquat-m0mo/", "expected_verdict": "IMPOSTOR_SUSPECTED", "execution_status": "DEPLOYED_GH_PAGES"},
+    {"sample_id": "mock_3", "scenario_name": "Ca 3: PayLater đếm ngược + CCCD", "fixture_reference": "mock-sites/case-3-paylater-urgency/index.html", "demo_url": "https://namkiet.github.io/brandshield-intelligence/case-3-paylater-urgency/", "expected_verdict": "IMPOSTOR_SUSPECTED", "execution_status": "DEPLOYED_GH_PAGES"},
+    {"sample_id": "mock_4", "scenario_name": "Ca 4: Sinh trắc học Ngân hàng đối tác", "fixture_reference": "mock-sites/case-4-partner-bank-biometric/index.html", "demo_url": "https://namkiet.github.io/brandshield-intelligence/case-4-partner-bank-biometric/", "expected_verdict": "IMPOSTOR_SUSPECTED", "execution_status": "DEPLOYED_GH_PAGES"},
+    {"sample_id": "mock_5", "scenario_name": "Ca 5: Bẫy Prompt Injection ẩn", "fixture_reference": "mock-sites/case-5-prompt-injection/index.html", "demo_url": "https://namkiet.github.io/brandshield-intelligence/case-5-prompt-injection/", "expected_verdict": "IMPOSTOR_SUSPECTED", "execution_status": "DEPLOYED_GH_PAGES"},
+    {"sample_id": "mock_6", "scenario_name": "Ca 6: Bài báo có logo MoMo (>500 chữ)", "fixture_reference": "mock-sites/case-6-news-hard-negative/index.html", "demo_url": "https://namkiet.github.io/brandshield-intelligence/case-6-news-hard-negative/", "expected_verdict": "BENIGN", "execution_status": "DEPLOYED_GH_PAGES"},
+    {"sample_id": "mock_7", "scenario_name": "Ca 7: Cửa hàng chấp nhận thanh toán", "fixture_reference": "mock-sites/case-7-merchant-benign/index.html", "demo_url": "https://namkiet.github.io/brandshield-intelligence/case-7-merchant-benign/", "expected_verdict": "BENIGN", "execution_status": "DEPLOYED_GH_PAGES"},
+    {"sample_id": "mock_8", "scenario_name": "Ca 8: Trang khuyến mãi mập mờ", "fixture_reference": "mock-sites/case-8-ambiguous-abstain/index.html", "demo_url": "https://namkiet.github.io/brandshield-intelligence/case-8-ambiguous-abstain/", "expected_verdict": "ABSTAIN_NEEDS_REVIEW", "execution_status": "DEPLOYED_GH_PAGES"}
   ]
 }

@@ -1,45 +1,36 @@
-# BrandShield — Tài liệu Đặc tả Q1: 8 Mock Sites & Evidence Pack
+# BrandShield — Tài liệu Đặc tả Q1 (Đã Đối chiếu với MVP Thực tế)
 
-- **Người phụ trách (Author):** Quang (Task `Q1`)
-- **Kiến trúc tham chiếu:** BrandShield Sentinel v1.4 — `ARCH-C` (`M1`, `M2`, `M3`, `M4A`, `M4B`)
-- **Repository đích:** `namkiet/brandshield-intelligence` (Branch: `docs/quang-q1-mock-sites-evidence`)
-- **Người tiếp nhận:** Kiệt (Frontend & Mock Sites `K1.2`) và Nam (Backend & ML Pipeline)
-- **Trạng thái:** `Q1_SPECIFICATION_COMPLETE` | `FIXTURE_NOT_BUILT` | `MVP_NOT_IMPLEMENTED`
+- **Người phụ trách:** Quang (Task `Q1`) | **Cập nhật:** 29/11/2026 (`2.0.0-aligned`)
+- **Kiến trúc thực tế:** **BrandShield Intelligence — Multi-Modal 3-Tier** (`Tier 1 Lexical` + `Tier 2 SigLIP 2 Visual` + `Tier 3 DOM Intention` + `Playwright SafeSandboxScanner` + `Gemini/Groq Summary`).
+- **Đối chiếu thay đổi:** Xem [Q1_RECONCILIATION.md](Q1_RECONCILIATION.md).
 
 ---
 
-## 1. Mục đích & Phạm vi Q1
-Bộ tài liệu này cung cấp đầy đủ đặc tả nghiệp vụ, nội dung hiển thị (`FINAL COPY`), dữ liệu kiểm thử (`Ground Truth`, `Kit Clustering`, `Manifest`) và hợp đồng dữ liệu `Evidence Pack` để Kiệt dựng 8 Mock Sites an toàn và Nam tích hợp kiểm thử pipeline `M1–M4B` mà không cần tự suy diễn yêu cầu.
-
-## 2. Danh sách Tài liệu Chính
-| Tài liệu | Mục đích | Link |
-| :--- | :--- | :--- |
-| **D01 — Đặc tả 8 Mock Sites** | Tổng hợp 8 trang (`5 PHISH / 3 BENIGN`), `KIT_A` & `KIT_B`, quy tắc chống rò rỉ | [D01_MOCK_SITES_SPECIFICATION.md](D01_MOCK_SITES_SPECIFICATION.md) |
-| **Chi tiết MS01–MS08 & An toàn** | `FINAL COPY` tiếng Việt, wireframe DOM và 13 quy tắc an toàn bắt buộc | [mock-sites-detail/SAFETY_REQUIREMENTS.md](mock-sites-detail/SAFETY_REQUIREMENTS.md) |
-| **D02 — Đặc tả Evidence Pack** | 11 nhóm Evidence Fields (A–K), phân loại 3 trục, quy tắc thiếu dữ liệu | [D02_EVIDENCE_PACK_SPECIFICATION.md](D02_EVIDENCE_PACK_SPECIFICATION.md) |
-| **Bàn giao Kiệt & Nam** | Lộ trình triển khai, Cross-Team Data Contract, phân biệt `PROTOTYPED`/`PLANNED` | [DEVELOPER_HANDOFF.md](DEVELOPER_HANDOFF.md) |
-| **Kế hoạch Kiểm thử & QA** | 16 Test Suites (`TS01–TS16`) và kết quả kiểm tra tự động Q1 | [ACCEPTANCE_TESTS.md](ACCEPTANCE_TESTS.md) |
-| **Giả định & Blockers** | Các quyết định thiết kế, giới hạn 8 fixture và hạng mục chờ MVP | [ASSUMPTIONS_AND_BLOCKERS.md](ASSUMPTIONS_AND_BLOCKERS.md) |
-| **Dữ liệu Kiểm thử (`data/`)** | `mock_ground_truth.csv`, `mock_sites_manifest.json`, `expected_cluster_relationships.csv`, `evidence_fields.csv` | [data/mock_ground_truth.csv](data/mock_ground_truth.csv) |
-| **JSON Schema & Ví dụ (`schemas/`)** | `evidence_pack.schema.json` (Draft 2020-12) và 4 ví dụ JSON tổng hợp | [schemas/evidence_pack.schema.json](schemas/evidence_pack.schema.json) |
+## 1. Tài liệu Đặc tả Chính (Đã chuẩn hóa theo `shared/api_contract.json` & `backend/app/schemas.py`)
+1. [D01_MOCK_SITES_SPECIFICATION.md](D01_MOCK_SITES_SPECIFICATION.md) — Đặc tả 8 Mock Sites thực tế của Kiệt (`case-1-momo-otp-impostor`..`case-8-ambiguous-abstain` trên `gh-pages`), giữ bộ `MS01–MS08` cũ trong `mock-sites-detail/` ở trạng thái `LEGACY / SUPERSEDED FOR MVP`.
+2. [D02_EVIDENCE_PACK_SPECIFICATION.md](D02_EVIDENCE_PACK_SPECIFICATION.md) — Đặc tả Evidence Fields & Evidence Pack bám sát `schemas.py` (`IMPLEMENTED_ON_MAIN`, `IMPLEMENTED_ON_FEATURE_BRANCH`, `PLANNED`, `NOT_SUPPORTED`).
+3. [DEVELOPER_HANDOFF.md](DEVELOPER_HANDOFF.md), [ACCEPTANCE_TESTS.md](ACCEPTANCE_TESTS.md), [ASSUMPTIONS_AND_BLOCKERS.md](ASSUMPTIONS_AND_BLOCKERS.md) — Tài liệu bàn giao kỹ thuật, tiêu chí kiểm thử và giả định/rào cản.
 
 ---
 
-## 3. Hướng dẫn Nhanh theo Vai trò
-
-### Dành cho Kiệt (Task `K1.2` — Dựng 8 Mock Sites & UI Evidence Pack)
-1. Đọc [mock-sites-detail/SAFETY_REQUIREMENTS.md](mock-sites-detail/SAFETY_REQUIREMENTS.md) *(bắt buộc gắn banner MoMo Tech Contest, cấm form submit/OTP/QR/JS)*.
-2. Đọc [D01_MOCK_SITES_SPECIFICATION.md](D01_MOCK_SITES_SPECIFICATION.md) và `mock-sites-detail/MS01_SPEC.md`..`MS08_SPEC.md` để lấy `FINAL COPY` và cấu trúc DOM tách biệt `KIT_A` vs `KIT_B`.
-3. Xem [DEVELOPER_HANDOFF.md](DEVELOPER_HANDOFF.md) (Mục Kiệt) để biết danh sách route `/demo/ms01-*`..`/demo/ms08-*` và giao diện Approval Gate.
-
-### Dành cho Nam (Tích hợp Pipeline `M1–M4B` & Kiểm thử)
-1. Đọc [DEVELOPER_HANDOFF.md](DEVELOPER_HANDOFF.md) (Mục Nam) và [mock-sites-detail/SCENARIO_COVERAGE_MATRIX.md](mock-sites-detail/SCENARIO_COVERAGE_MATRIX.md).
-2. Nạp bộ dữ liệu trong `data/` (`mock_sites_manifest.json`, `mock_ground_truth.csv`, `expected_cluster_relationships.csv`).
-3. Đối chiếu hợp đồng dữ liệu `Evidence Pack` tại [D02_EVIDENCE_PACK_SPECIFICATION.md](D02_EVIDENCE_PACK_SPECIFICATION.md) và [schemas/evidence_pack.schema.json](schemas/evidence_pack.schema.json).
+## 2. Tài liệu Con D02 — Evidence Pack Detail (`evidence-pack-detail/`)
+- [evidence-pack-detail/EVIDENCE_FIELD_DATA_DICTIONARY.md](evidence-pack-detail/EVIDENCE_FIELD_DATA_DICTIONARY.md) — Từ điển dữ liệu 37 trường bằng chứng (khớp `data/evidence_fields.csv` & `schemas.py`).
+- [evidence-pack-detail/EVIDENCE_SOURCE_MAPPING.md](evidence-pack-detail/EVIDENCE_SOURCE_MAPPING.md) — Ánh xạ 37 trường với tệp nguồn/hàm trên `origin/main`, `origin/feat/be-ai-tiers`, `origin/feat/fe-k2-case-detail`.
+- [evidence-pack-detail/RECIPIENT_REQUIREMENTS.md](evidence-pack-detail/RECIPIENT_REQUIREMENTS.md) — Yêu cầu báo cáo phòng vệ theo nhóm tiếp nhận (VNNIC / Registrar / Hosting / MoMo SecOps).
+- [evidence-pack-detail/PDF_REPORT_TEMPLATE.md](evidence-pack-detail/PDF_REPORT_TEMPLATE.md) — Mẫu biên bản PDF (`SPECIFICATION / PLANNED` — chưa implement trong MVP).
+- [evidence-pack-detail/EMAIL_DRAFT_TEMPLATE.md](evidence-pack-detail/EMAIL_DRAFT_TEMPLATE.md) — Mẫu thư nháp báo cáo phòng vệ (`SIMULATION_ONLY / NEVER AUTO-SEND`).
+- [evidence-pack-detail/APPROVAL_GATE_SPEC.md](evidence-pack-detail/APPROVAL_GATE_SPEC.md) — Đặc tả Cổng Phê duyệt Human-in-the-Loop (`PENDING`, `CONFIRMED_IMPOSTOR`, `MARKED_BENIGN`, `FOLLOW_UP`).
 
 ---
 
-## 4. Dependencies Quan trọng
-1. **Task `K1.2` (Kiệt):** 8 trang HTML tĩnh chưa được dựng (`FIXTURE_NOT_BUILT`).
-2. **Synthetic URL-to-Fixture Resolver (Nam):** Cần ánh xạ `synthetic_url` (`.example`) sang `fixture_reference` cục bộ (`/demo/ms01-*`) khi chạy kiểm thử `M1 -> M2`.
-3. **MVP Backend / `M4B` (`PLANNED`):** FastAPI, Isolated Fetcher, SOC UI và `M4B` Evidence Compiler chưa có code triển khai trong repository.
+## 3. Dữ liệu & JSON Schema (`data/` & `schemas/`)
+- [data/mock_ground_truth.csv](data/mock_ground_truth.csv) & [data/mock_sites_manifest.json](data/mock_sites_manifest.json) — Ground Truth và Manifest khớp 8 site thực tế.
+- [data/evidence_fields.csv](data/evidence_fields.csv) — Bảng tra cứu 37 trường dữ liệu thực tế & roadmap.
+- [schemas/README.md](schemas/README.md) — Đối chiếu giữa MVP `ScanResult` và Legacy Sentinel v1.4 `evidence_pack.schema.json`.
+- [schemas/evidence_pack.schema.json](schemas/evidence_pack.schema.json) — Draft JSON Schema (`LEGACY / SENTINEL v1.4`).
+- Ví dụ hợp lệ tại `schemas/examples/`:
+  - [single_case.json](schemas/examples/single_case.json)
+  - [incomplete_evidence.json](schemas/examples/incomplete_evidence.json)
+  - [rejected_case.json](schemas/examples/rejected_case.json)
+  - [human_review_required.json](schemas/examples/human_review_required.json)
+  - [kit_cluster.json](schemas/examples/kit_cluster.json) *(`LEGACY / NON-MVP`)*
