@@ -93,12 +93,15 @@ _VN_PHONE_VALUE_RE = re.compile(r"^(?:\+?84|0)\d{9,10}$")
 
 _ASSET_CACHE_KEYS = frozenset({"v", "ver", "version", "cb", "_", "t", "ts", "w", "h", "q", "fit", "auto", "dpr", "fmt", "quality"})
 _SENSITIVE_PATH_PARENTS = frozenset({"reset", "verify", "token", "invite", "magic", "auth", "activate", "confirm", "session", "sso"})
+_JWT_RE = re.compile(r"^eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{4,}$")
 
 
 def _is_token_value(value: str, *, key: str = "") -> bool:
     v = value.strip()
     if not v or key.lower() in _ASSET_CACHE_KEYS or key.lower().startswith("utm_"):
         return False
+    if _JWT_RE.fullmatch(v):
+        return True
     if len(v) >= 24 and re.fullmatch(r"[A-Za-z0-9\-_.=+/]+", v):
         return any(c.isdigit() for c in v) and any(c.isalpha() for c in v)
     return False
@@ -106,12 +109,15 @@ def _is_token_value(value: str, *, key: str = "") -> bool:
 
 def _is_sensitive_path_segment(seg: str, prev_seg: str = "") -> bool:
     s = seg.strip()
-    if len(s) < 10 or "." in s:
+    if not s:
+        return False
+    if _JWT_RE.fullmatch(s):
+        return True
+    if "." in s:
         return False
     has_digit = any(c.isdigit() for c in s)
     has_alpha = any(c.isalpha() for c in s)
-    has_upper = any(c.isupper() for c in s)
-    if prev_seg.lower() in _SENSITIVE_PATH_PARENTS and has_digit and has_alpha and (has_upper or "_" in s or len(s) >= 16):
+    if prev_seg.lower() in _SENSITIVE_PATH_PARENTS and len(s) >= 8 and has_digit and has_alpha:
         return True
     if len(s) >= 24 and has_digit and has_alpha and re.fullmatch(r"[A-Za-z0-9\-_.=+/]+", s):
         return True
@@ -137,7 +143,7 @@ def _sanitize_path(path: str, *, salt: bytes | None = None) -> str:
     return "/".join(out)
 
 
-def sanitize_url(raw_url: str) -> str:
+def sanitize_url(raw_url: str, *, salt: bytes | None = None) -> str:
     """Redact/hash sensitive query, path tokens, and drop fragments before DB/LLM/logs."""
     raw = str(raw_url or "").strip()
     if not raw:
@@ -147,7 +153,7 @@ def sanitize_url(raw_url: str) -> str:
     except ValueError:
         return raw
 
-    clean_path = _sanitize_path(parts.path)
+    clean_path = _sanitize_path(parts.path, salt=salt)
     if not parts.query:
         return urlunsplit((parts.scheme, parts.netloc, clean_path, "", ""))
 
@@ -158,7 +164,11 @@ def sanitize_url(raw_url: str) -> str:
         is_long_token = _is_token_value(value, key=key)
         if is_sensitive_key or is_phone_val or is_long_token:
             if value:
-                digest = hashlib.sha256(value.encode("utf-8")).hexdigest()[:8]
+                digest = (
+                    hmac.new(salt, value.encode("utf-8"), hashlib.sha256).hexdigest()[:8]
+                    if salt
+                    else hashlib.sha256(value.encode("utf-8")).hexdigest()[:8]
+                )
                 sanitized_pairs.append((key, f"redacted_{digest}"))
             else:
                 sanitized_pairs.append((key, "REDACTED"))
@@ -225,16 +235,20 @@ def _extract_url_secrets(raw_url: str, *, salt: bytes) -> dict[str, str]:
 
     if parts.fragment:
         frag = parts.fragment.strip()
-        if frag and not frag.startswith("/"):
-            if "=" in frag:
-                for k, v in parse_qsl(frag, keep_blank_values=False):
+        if frag:
+            frag_query = frag.split("?", 1)[1] if (frag.startswith("/") and "?" in frag) else (frag if "=" in frag else "")
+            if frag_query:
+                for k, v in parse_qsl(frag_query, keep_blank_values=False):
                     if (
                         _SENSITIVE_QUERY_KEY_RE.search(k)
                         or _VN_PHONE_VALUE_RE.fullmatch(v.strip())
                         or _is_token_value(v, key=k)
                     ):
                         _add(v, key=k)
-            elif len(frag) >= 10 and any(c.isdigit() for c in frag) and any(c.isalpha() for c in frag) and (any(c.isupper() for c in frag) or "_" in frag or len(frag) >= 24):
+            elif not frag.startswith("/") and (
+                _JWT_RE.fullmatch(frag)
+                or (len(frag) >= 10 and any(c.isdigit() for c in frag) and any(c.isalpha() for c in frag) and (any(c.isupper() for c in frag) or "_" in frag or len(frag) >= 24))
+            ):
                 _add(frag)
     return secrets
 
@@ -242,9 +256,13 @@ def _extract_url_secrets(raw_url: str, *, salt: bytes) -> dict[str, str]:
 class ScanRedactionContext:
     """Per-scan salted redactor that masks URL-derived secrets across DOM, HTML, dialogs, and LLM prompts."""
 
-    def __init__(self, mapping: dict[str, str] | None = None, *, primary_secrets: set[str] | None = None) -> None:
+    def __init__(self, mapping: dict[str, str] | None = None, *, primary_secrets: set[str] | None = None, salt: bytes | None = None) -> None:
         self._mapping: dict[str, str] = dict(mapping or {})
         self._primary_secrets: set[str] = set(primary_secrets or ())
+        self._salt: bytes = salt or os.urandom(16)
+
+    def redact_url(self, raw_url: str) -> str:
+        return sanitize_url(raw_url, salt=self._salt)
 
     @classmethod
     def from_scan(
@@ -269,7 +287,7 @@ class ScanRedactionContext:
             extra_urls.extend(_URL_IN_TEXT_RE.findall(blob_str))
         for u in extra_urls:
             mapping.update(_extract_url_secrets(u, salt=salt))
-        return cls(mapping, primary_secrets=primary_secrets)
+        return cls(mapping, primary_secrets=primary_secrets, salt=salt)
 
     def has_secrets(self) -> bool:
         return bool(self._mapping)

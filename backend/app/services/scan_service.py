@@ -420,8 +420,10 @@ class ScanService:
             text_blobs=[capture.html, capture.dom, raw_dialogs, raw_opened_pages],
         )
 
+        final_url = redactor.redact_url(raw_final_url)
+
         qr_codes = [
-            {**q, "text": sanitize_url(q["text"])} if (q.get("type") == "url" and q.get("text")) else dict(q)
+            {**q, "text": redactor.redact_url(q["text"])} if (q.get("type") == "url" and q.get("text")) else dict(q)
             for q in raw_qr_codes
         ]
 
@@ -443,7 +445,7 @@ class ScanService:
         redacted_dom = redactor.redact_obj(capture.dom)
         dialogs = redactor.redact_obj(raw_dialogs)
         opened_pages = [
-            {**redactor.redact_obj(p), "url": sanitize_url(p.get("url", ""))}
+            {**redactor.redact_obj(p), "url": redactor.redact_url(p.get("url", ""))}
             for p in raw_opened_pages
         ]
         qr_codes = redactor.redact_obj(qr_codes)
@@ -548,7 +550,7 @@ class ScanService:
 
         raw_chain = capture.redirect_chain or []
         redirect_chain = [
-            sanitize_url(item["url"] if isinstance(item, dict) else str(item))
+            redactor.redact_url(item["url"] if isinstance(item, dict) else str(item))
             for item in raw_chain
             if (isinstance(item, dict) and item.get("url")) or isinstance(item, str)
         ] or [final_url]

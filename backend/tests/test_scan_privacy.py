@@ -270,3 +270,49 @@ async def test_path_token_and_qr_token_are_redacted_and_block_screenshot(tmp_pat
     assert "QRTOKEN9999" not in saved_html
     assert res["capture"]["screenshot_url"] is None
     assert store.screenshot_path(res["case_id"]) is None
+
+
+@pytest.mark.asyncio
+async def test_spa_route_fragment_lowercase_hex_and_jwt_path_tokens_redacted(tmp_path: Path) -> None:
+    jwt_tok = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.abcdef123456"
+    for idx, (scan_url, secret) in enumerate((
+        ("https://portal.example.com/app#/callback?access_token=FRAGTOKEN9001", "FRAGTOKEN9001"),
+        ("https://portal.example.com/reset/abcdef123456", "abcdef123456"),
+        (f"https://portal.example.com/verify/{jwt_tok}", jwt_tok),
+    )):
+        settings = replace(
+            load_settings(),
+            data_dir=tmp_path / f"edge_{idx}",
+            visual_enabled=False,
+            gemini_api_key="",
+            gemini_api_keys=(),
+            groq_api_key="",
+        )
+        store = CaseStore(settings.data_dir)
+        cap = replace(
+            _make_capture(sensitive=False),
+            requested_url=scan_url,
+            final_url=scan_url,
+            redirect_chain=[{"url": scan_url, "status": 200}],
+            html=f"<html><body><p>Reflected {secret}</p></body></html>",
+            dom={
+                "title": f"Page {secret}",
+                "text_excerpt": f"Reflected {secret}",
+                "text_length": 32,
+                "counts": {"forms": 0, "inputs": 0, "iframes": 0},
+                "inputs": [],
+                "forms": [],
+                "buttons": [],
+            },
+        )
+        browser = MagicMock()
+        browser.capture = AsyncMock(return_value=cap)
+        service = ScanService(settings, browser, store, _FakeGuard())
+
+        res = await service.scan(scan_url, force_rescan=True)
+        serialized = json.dumps(res, ensure_ascii=False)
+        saved_html = store.html_path(res["case_id"]).read_text(encoding="utf-8")
+        assert secret not in serialized
+        assert secret not in saved_html
+        assert res["capture"]["screenshot_url"] is None
+        assert store.screenshot_path(res["case_id"]) is None

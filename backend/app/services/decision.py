@@ -205,10 +205,13 @@ def build_contract_decision(
 
     abstain_reason = None
     if verdict == "ABSTAIN_NEEDS_REVIEW":
-        abstain_reason = (
-            f"Xác suất hiệu chỉnh ({calibrated_prob:.2f}) hoặc tín hiệu đa tầng chưa đủ chắc chắn "
-            f"(policy={fv['policy']})."
-        )
+        if fv["policy"] == "generic_login_needs_financial_verification" and fv.get("reasons"):
+            abstain_reason = f"{fv['reasons'][0]} (policy={fv['policy']})."
+        else:
+            abstain_reason = (
+                f"Xác suất hiệu chỉnh ({calibrated_prob:.2f}) hoặc tín hiệu đa tầng chưa đủ chắc chắn "
+                f"(policy={fv['policy']})."
+            )
 
     return {
         "verdict": verdict,
