@@ -10,15 +10,17 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "npm run sync-contract && node --test tests/k1-contract.test.mjs"
+    "test": "npm run sync-contract && node --test tests/k1-contract.test.mjs tests/k2-case-detail.test.mjs tests/k2-2-hitl.test.mjs"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.5.0",
     "@radix-ui/react-tabs": "^1.2.1",
+    "@types/pdfmake": "^0.3.5",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.82.0",
     "next": "^15.2.0",
+    "pdfmake": "^0.3.15",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "recharts": "^3.11.1",

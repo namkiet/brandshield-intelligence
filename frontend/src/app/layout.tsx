@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
 import { AppProvider } from "@/components/providers/app-provider";
-import { Navbar } from "@/components/layout/navbar";
-import { Footer } from "@/components/layout/footer";
+import { AppShell } from "@/components/layout/app-shell";
 import "./globals.css";
 
 const ibmPlexSans = IBM_Plex_Sans({
@@ -33,17 +32,13 @@ export default function RootLayout({
   return (
     <html
       lang="vi"
-      data-theme="dark"
+      data-theme="light"
       className={`${ibmPlexSans.variable} ${ibmPlexMono.variable}`}
       suppressHydrationWarning
     >
-      <body className="flex min-h-screen flex-col bs-ground antialiased">
+      <body className="min-h-screen bs-ground antialiased">
         <AppProvider>
-          <Navbar />
-          <main className="mx-auto w-full max-w-[1280px] flex-1 px-5 py-5 lg:px-8">
-            {children}
-          </main>
-          <Footer />
+          <AppShell>{children}</AppShell>
         </AppProvider>
       </body>
     </html>
