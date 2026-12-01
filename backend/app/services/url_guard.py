@@ -203,6 +203,9 @@ def _is_sensitive_path_segment(seg: str, prev_seg: str = "") -> bool:
         return True
     if "." in s:
         return False
+    # Multi-word lowercase hyphenated slugs (e.g. "case-4-partner-bank-biometric") are URL paths, not tokens.
+    if s.count("-") >= 2 and s == s.lower() and "_" not in s:
+        return False
     has_digit = any(c.isdigit() for c in s)
     has_alpha = any(c.isalpha() for c in s)
     if prev_seg.lower() in _SENSITIVE_PATH_PARENTS and len(s) >= 8 and has_digit and has_alpha:
