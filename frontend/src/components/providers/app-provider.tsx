@@ -2,7 +2,7 @@
 
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { INITIAL_MOCK_CASES } from "@/lib/mock-data";
-import { checkHealth, USE_MOCK } from "@/lib/api";
+import { checkHealth, getCases, USE_MOCK } from "@/lib/api";
 import type { CaseReview, ScanResult } from "@/lib/types";
 
 export type ThemeMode = "dark" | "light";
@@ -50,6 +50,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // Ignore malformed localStorage cache
       }
+    } else {
+      getCases({ limit: 50 })
+        .then((res) => {
+          if (res.items.length > 0) {
+            setCases(res.items);
+            setActiveScan(res.items[0]);
+          }
+        })
+        .catch(() => {});
     }
 
     // Silent pre-warm call (noop in Mock mode, wakes HF Spaces in Live mode)

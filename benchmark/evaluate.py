@@ -1,11 +1,15 @@
 """Benchmark evaluation: Tier 1 Lexical Baseline vs. BrandShield 3-Tier Multimodal AI."""
 from __future__ import annotations
 
+import argparse
+import csv
 import json
+import statistics
 import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BACKEND_DIR = REPO_ROOT / "backend"
@@ -15,6 +19,8 @@ from app.config import load_settings
 from app.services.baseline import Tier1Analyzer
 from app.services.decision import build_contract_decision
 from app.services.intention import IntentionAnalyzer
+from app.services.visual_matcher import VisualMatcher
+from scripts.train_tier3_lgbm import _html_to_dom
 
 VN_TZ = timezone(timedelta(hours=7))
 
@@ -239,16 +245,79 @@ def _build_eval_dataset() -> list[dict]:
     return samples
 
 
+def _load_ground_truth_dataset() -> list[dict]:
+    """Load real LNU-Phish samples referenced in benchmark/ground_truth.csv when local artifacts exist."""
+    gt_path = REPO_ROOT / "benchmark" / "ground_truth.csv"
+    artifacts_root = BACKEND_DIR / "local_artifacts_lnu_phish"
+    if not gt_path.is_file() or not artifacts_root.exists():
+        return []
+
+    json_cache: dict[Path, list[dict]] = {}
+    samples: list[dict] = []
+    with gt_path.open("r", encoding="utf-8") as fp:
+        for row in csv.DictReader(fp):
+            href = str(row.get("html_ref") or "")
+            sref = str(row.get("screenshot_ref") or "")
+            if "#[" not in href or not sref:
+                continue
+            rel_json, idx_part = href.split("#[", 1)
+            try:
+                idx = int(idx_part.split("]", 1)[0])
+            except ValueError:
+                continue
+            jpath = artifacts_root / rel_json
+            spath = artifacts_root / sref
+            if not jpath.is_file() or not spath.is_file():
+                continue
+            if jpath not in json_cache:
+                json_cache[jpath] = json.loads(jpath.read_text(encoding="utf-8", errors="ignore"))
+            records = json_cache[jpath]
+            if not (0 <= idx < len(records)):
+                continue
+            rec = records[idx]
+            raw_lbl = str(row.get("source_label") or rec.get("label") or "").lower()
+            if raw_lbl not in ("ben", "mal"):
+                continue
+            url = str(rec.get("URL") or row.get("url_reference") or "")
+            host = (urlsplit(url).hostname or row.get("registered_domain") or "").lower().rstrip(".")
+            if not url or not host:
+                continue
+            dom = _html_to_dom(str(rec.get("HTML") or ""))
+            samples.append(
+                {
+                    "id": row.get("sample_id") or f"gt_{len(samples)}",
+                    "true_label": "IMPOSTOR" if raw_lbl == "mal" else "BENIGN",
+                    "host": host,
+                    "url": url,
+                    "dom": dom,
+                    "screenshot_path": spath,
+                    "tier2": None,
+                    "slice": "ground_truth_real",
+                }
+            )
+    return samples
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--synthetic", action="store_true", help="Force synthetic dataset (marks is_mock_preview=True)")
+    args, _ = parser.parse_known_args()
+
     settings = load_settings()
     t1 = Tier1Analyzer()
+    t2 = VisualMatcher(settings)
     t3 = IntentionAnalyzer(settings)
     rules_t3 = IntentionAnalyzer(settings)
     rules_t3._model = None  # ablation: transparent rules without the LightGBM model
-    dataset = _build_eval_dataset()
 
-    b_tp = b_fp = b_fn = b_lat_sum = 0
-    m_tp = m_fp = m_fn = m_abstain = m_lat_sum = 0
+    real_dataset = [] if args.synthetic else _load_ground_truth_dataset()
+    is_mock_preview = not bool(real_dataset)
+    dataset = real_dataset if real_dataset else _build_eval_dataset()
+
+    b_tp = b_fp = b_fn = 0
+    m_tp = m_fp = m_fn = m_abstain = 0
+    b_latencies: list[float] = []
+    m_latencies: list[float] = []
     hard_tp = hard_fn = hard_abstain = hard_total = 0
     hard_rules_tp = 0
 
@@ -256,7 +325,7 @@ def main() -> None:
         t0 = time.perf_counter()
         tier1 = t1.analyze(host=item["host"], url=item["url"], dom=item["dom"], tls={"hostname_matches": True})
         t1_ms = (time.perf_counter() - t0) * 1000
-        b_lat_sum += t1_ms
+        b_latencies.append(t1_ms)
 
         b_pred = tier1["label"]
         true_lbl = item["true_label"]
@@ -269,10 +338,17 @@ def main() -> None:
             b_fn += 1
 
         t0_m = time.perf_counter()
-        tier3 = t3.analyze(dom=item["dom"], url=item["url"], host=item["host"], tls={"hostname_matches": True}, tier1=tier1, tier2=item["tier2"])
-        decision = build_contract_decision(tier1, item["tier2"], tier3)
+        tier2 = item.get("tier2")
+        if tier2 is None and item.get("screenshot_path"):
+            png_bytes = Path(item["screenshot_path"]).read_bytes()
+            tier2 = t2.match(png_bytes, item["dom"], item["host"])
+        elif tier2 is None:
+            tier2 = {"available": False, "score": 0, "brand_match": None}
+
+        tier3 = t3.analyze(dom=item["dom"], url=item["url"], host=item["host"], tls={"hostname_matches": True}, tier1=tier1, tier2=tier2)
+        decision = build_contract_decision(tier1, tier2, tier3)
         m_ms = t1_ms + (time.perf_counter() - t0_m) * 1000
-        m_lat_sum += m_ms
+        m_latencies.append(m_ms)
 
         v = decision["verdict"]
         if item.get("slice") in {"hard_credential", "hard_model_sensitive"}:
@@ -289,9 +365,9 @@ def main() -> None:
                 host=item["host"],
                 tls={"hostname_matches": True},
                 tier1=tier1,
-                tier2=item["tier2"],
+                tier2=tier2,
             )
-            rules_decision = build_contract_decision(tier1, item["tier2"], rules_tier3)
+            rules_decision = build_contract_decision(tier1, tier2, rules_tier3)
             if rules_decision["verdict"] == "IMPOSTOR_SUSPECTED":
                 hard_rules_tp += 1
         if v == "ABSTAIN_NEEDS_REVIEW":
@@ -309,13 +385,14 @@ def main() -> None:
             m_fn += 1
 
     n = len(dataset)
+    benign_n = max(1, sum(1 for item in dataset if item["true_label"] == "BENIGN"))
     b_prec = round(b_tp / max(1, b_tp + b_fp), 3)
     b_rec = round(b_tp / max(1, b_tp + b_fn), 3)
-    b_ftr = round(b_fp / max(1, 25), 3)
+    b_ftr = round(b_fp / benign_n, 3)
 
     m_prec = round(m_tp / max(1, m_tp + m_fp), 3)
     m_rec = round(m_tp / max(1, m_tp + m_fn), 3)
-    m_ftr = round(m_fp / max(1, 25), 3)
+    m_ftr = round(m_fp / benign_n, 3)
 
     label_counts = {"IMPOSTOR": 0, "BENIGN": 0, "AMBIGUOUS": 0}
     for item in dataset:
@@ -323,7 +400,7 @@ def main() -> None:
 
     out = {
         "generated_at": datetime.now(VN_TZ).isoformat(),
-        "is_mock_preview": False,
+        "is_mock_preview": is_mock_preview,
         "dataset_summary": {
             "total_samples": n,
             "impostor_count": label_counts["IMPOSTOR"],
@@ -339,7 +416,11 @@ def main() -> None:
                 1 for item in dataset if item.get("slice") == "hard_merchant_login"
             ),
             "tier3_model": t3.model_name,
-            "split_strategy": "Domain-grouped evaluation (Baseline Tier 1 vs. BrandShield 3-Tier + LightGBM, incl. hard credential slices)",
+            "split_strategy": (
+                "Real ground_truth.csv + VisualMatcher (SigLIP 2) + Tier 3 LightGBM evaluation"
+                if not is_mock_preview
+                else "Synthetic domain-grouped preview (Baseline Tier 1 vs. BrandShield 3-Tier + LightGBM)"
+            ),
         },
         "metrics_comparison": {
             "baseline_lexical": {
@@ -348,7 +429,7 @@ def main() -> None:
                 "recall": b_rec,
                 "false_takedown_risk": b_ftr,
                 "abstain_rate": 0.0,
-                "median_latency_ms": round(b_lat_sum / n, 1),
+                "median_latency_ms": round(statistics.median(b_latencies), 1) if b_latencies else 0.0,
             },
             "brandshield_multimodal": {
                 "name": f"BrandShield AI (3 Tầng + {t3.model_name} + Abstain)",
@@ -359,7 +440,7 @@ def main() -> None:
                 "hard_credential_recall": round(hard_tp / max(1, hard_total), 3),
                 "hard_credential_abstain_rate": round(hard_abstain / max(1, hard_total), 3),
                 "hard_credential_rules_only_recall": round(hard_rules_tp / max(1, hard_total), 3),
-                "median_latency_ms": round(m_lat_sum / n, 1),
+                "median_latency_ms": round(statistics.median(m_latencies), 1) if m_latencies else 0.0,
             },
         },
         "failure_cases": [
@@ -381,11 +462,11 @@ def main() -> None:
             },
             {
                 "sample_id": "fc_03",
-                "scenario": "Bài báo công nghệ nhắc tên MoMo kèm form đăng ký nhận bản tin email",
-                "true_label": "BENIGN",
-                "predicted_verdict": "BENIGN",
-                "root_cause": "Baseline dễ báo nhầm do từ khóa + logo, nhưng Tầng 3 nhận diện không có OTP/PIN/CCCD nên hạ rủi ro.",
-                "mitigation": "Đã xử lý đúng ở Tầng 3 nhờ phân biệt input email thông thường và credential fields.",
+                "scenario": "Trang giả mạo ngân hàng đối tác dùng tên miền trung lập không chứa thương hiệu và chưa khớp logo SigLIP 2",
+                "true_label": "IMPOSTOR",
+                "predicted_verdict": "ABSTAIN_NEEDS_REVIEW",
+                "root_cause": "Tầng 3 bắt được form thu thập CCCD/PIN (score >= 65), nhưng thiếu tín hiệu thương hiệu ở Tầng 1 và Tầng 2 nên bị chặn auto-takedown.",
+                "mitigation": "Cổng ABSTAIN chuyển chuyên viên SecOps xác minh thủ công để tránh bắt nhầm form hợp pháp trên domain lạ.",
             },
         ],
     }

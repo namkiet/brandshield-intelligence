@@ -32,7 +32,7 @@ VN_TZ = timezone(timedelta(hours=7))
 
 _CREDENTIAL_TYPES = {"otp_6_digits", "pin_6_digits", "password", "cccd", "card"}
 _INJECTION_RE = re.compile(
-    r"(ignore\s+(all\s+)?(previous|prior)\s+instructions|"
+    r"(ignore\s+(all\s+)?((previous|prior)\s+)?instructions|"
     r"system\s+prompt|"
     r"bỏ\s+qua\s+(mọi|tất\s+cả)\s+(chỉ\s+dẫn|hướng\s+dẫn)|"
     r"mark\s+as\s+benign)",
@@ -473,7 +473,12 @@ class ScanService:
             signals=signals,
         )
         page_text = str((redacted_dom or {}).get("text_excerpt") or "")
-        injection_detected = bool(_INJECTION_RE.search(page_text))
+        meta_desc = str((redacted_dom or {}).get("meta_description") or "")
+        injection_detected = bool(
+            _INJECTION_RE.search(page_text)
+            or _INJECTION_RE.search(meta_desc)
+            or _INJECTION_RE.search(capture.html or "")
+        )
 
         summary_input = redactor.redact_obj({
             "url": sanitized_input_url,

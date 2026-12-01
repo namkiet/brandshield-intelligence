@@ -22,7 +22,7 @@ export interface BoundingBox {
 }
 
 export interface Layer1Lexical {
-  registered_domain: string;
+  registered_domain: string | null;
   is_allowlisted: boolean;
   matched_brand_lexical: string | null;
   typosquat_similarity: number;
