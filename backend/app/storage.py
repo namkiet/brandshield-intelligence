@@ -146,7 +146,7 @@ class CaseStore:
                     "scanned_at": result["scanned_at"],
                     "expires_at": expires_at,
                 }
-                httpx.post(
+                resp = httpx.post(
                     f"{self.supabase_url}/rest/v1/scan_cases",
                     headers={
                         **self._sb_headers(),
@@ -154,7 +154,19 @@ class CaseStore:
                     },
                     json=row,
                     timeout=5.0,
-                ).raise_for_status()
+                )
+                if resp.status_code == 400 and "expires_at" in row:
+                    fallback_row = {k: v for k, v in row.items() if k != "expires_at"}
+                    resp = httpx.post(
+                        f"{self.supabase_url}/rest/v1/scan_cases",
+                        headers={
+                            **self._sb_headers(),
+                            "Prefer": "resolution=merge-duplicates",
+                        },
+                        json=fallback_row,
+                        timeout=5.0,
+                    )
+                resp.raise_for_status()
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Supabase save_case failed (SQLite kept): %s", type(exc).__name__)
 
@@ -222,11 +234,28 @@ class CaseStore:
                     },
                     timeout=5.0,
                 )
+                if resp.status_code == 400:
+                    resp = httpx.get(
+                        f"{self.supabase_url}/rest/v1/scan_cases",
+                        headers=self._sb_headers(),
+                        params={
+                            "input_url": f"eq.{input_url}",
+                            "order": "scanned_at.desc",
+                            "limit": "1",
+                            "select": "payload,scanned_at",
+                        },
+                        timeout=5.0,
+                    )
                 resp.raise_for_status()
                 items = resp.json()
                 if isinstance(items, list) and items and isinstance(items[0].get("payload"), dict):
-                    self._hydrate_local(items[0]["payload"], expires_at=items[0].get("expires_at"))
-                    return items[0]["payload"]
+                    item0 = items[0]
+                    if "expires_at" not in item0 and item0.get("scanned_at"):
+                        scanned_dt = datetime.fromisoformat(str(item0["scanned_at"]))
+                        if scanned_dt + timedelta(minutes=15) <= datetime.now(VN_TZ):
+                            return None
+                    self._hydrate_local(item0["payload"], expires_at=item0.get("expires_at"))
+                    return item0["payload"]
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Supabase get_cached_case failed: %s", type(exc).__name__)
         return None
