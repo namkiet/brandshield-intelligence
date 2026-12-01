@@ -16,7 +16,7 @@ from .config import APP_DIR, load_settings
 from .schemas import ReviewRequest, ScanRequest, ScanResult
 from .services.sandbox import BrowserManager
 from .services.scan_service import ScanRejectedError, ScanService
-from .services.url_guard import UrlGuard
+from .services.url_guard import ScanRedactionContext, UrlGuard, sanitize_url
 from .storage import CaseStore
 
 logging.basicConfig(
@@ -38,7 +38,12 @@ async def lifespan(app: FastAPI):
             "Never use this on the public deployment."
         )
 
-    store = CaseStore(settings.data_dir)
+    store = CaseStore(
+        settings.data_dir,
+        supabase_url=settings.supabase_url,
+        supabase_key=settings.supabase_service_role_key,
+        supabase_bucket=settings.supabase_storage_bucket,
+    )
     guard = UrlGuard(
         max_url_length=settings.max_url_length,
         allowed_ports=settings.allowed_ports,
@@ -146,13 +151,15 @@ async def scan(payload: ScanRequest):
             },
         ) from exc
     except Exception as exc:  # noqa: BLE001
-        logger.exception("Unhandled scan error for %s", payload.url)
+        safe_url = sanitize_url(payload.url)
+        logger.exception("Unhandled scan error for %s", safe_url)
+        safe_detail = ScanRedactionContext.from_scan(urls=[payload.url]).redact_text(str(exc)[:300])
         raise HTTPException(
             status_code=500,
             detail={
                 "code": "INTERNAL_ERROR",
                 "message": "Lỗi xử lý scan.",
-                "detail": str(exc)[:300],
+                "detail": safe_detail,
             },
         ) from exc
 

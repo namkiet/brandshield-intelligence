@@ -334,7 +334,7 @@ export default function CasesPage() {
         item.case_id.toLowerCase().includes(q) ||
         item.input_url.toLowerCase().includes(q) ||
         getDisplayUrl(item.input_url).toLowerCase().includes(q) ||
-        item.signals.layer1_lexical.registered_domain.toLowerCase().includes(q)
+        (item.signals.layer1_lexical.registered_domain ?? "").toLowerCase().includes(q)
       );
     }
     return true;

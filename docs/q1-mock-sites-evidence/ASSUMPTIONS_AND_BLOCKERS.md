@@ -1,16 +1,13 @@
-# Assumptions & Blockers — Giả định, Điểm chưa Xác minh & Điểm Nghẽn
+# Assumptions & Blockers — Giả định, Điểm chưa Xác minh & Điểm Nghẽn (Reconciled)
 
-## 1. Các quyết định nghiệp vụ do Agent tự thiết lập trong phạm vi Q1
-- Chọn bộ thương hiệu hư cấu (`FinFlow Pay`, `VietNova Bank`, `CoffeeHouse Partner`) và tên miền kiểm thử chuẩn RFC 2606 (`.example`) để tuyệt đối không gây nhầm lẫn với MoMo hay ngân hàng thật.
-- Tách biệt cấu trúc thẻ DOM giữa `KIT_A` (`<header>/<nav>/<main>/<section>/<aside>/<footer>`) và `KIT_B` (`<div>/<table>/<dl>/<ul>`) để `M3` SimHash 64-bit có căn cứ kỹ thuật phân tách rõ ràng.
-- Giữ `artifact_hash = null` trong các ví dụ JSON tổng hợp thay vì tạo chuỗi SHA-256 giả khi Kiệt chưa dựng file HTML fixture thật.
+## 1. Các quyết định nghiệp vụ & đối chiếu kiến trúc (Q1)
+- Bộ 8 mock sites thực tế là `case-1-momo-otp-impostor` .. `case-8-ambiguous-abstain` (`mock_1`..`mock_8`) của Kiệt trên GitHub Pages, thay thế cho `MS01–MS08` (`.example`) trong thiết kế Sentinel v1.4 ban đầu.
+- Ground truth của `mock_8` (`case-8-ambiguous-abstain`) được gán `AMBIGUOUS` / `ABSTAIN_NEEDS_REVIEW` theo `shared/api_contract.json`, kèm trạng thái `NEEDS_LABEL_CONFIRMATION` để Kiệt/Nam xác nhận thêm nếu cần phân loại nhị phân cuối cùng.
+- Các trường takedown/evidence mở rộng ngoài `backend/app/schemas.py` (như `evidence_hash`, `rdap_abuse_email`, `submission_status`) được giữ trong `evidence_fields.csv` dưới trạng thái `ROADMAP_V2` để không gây breaking change cho MVP.
 
-## 2. Những điểm chưa xác minh & Giới hạn của bộ 8 Fixture
-- Bộ 8 mẫu tổng hợp chỉ phục vụ kiểm thử chức năng và kịch bản nghiệp vụ, **không** dùng để chứng minh độ chính xác (accuracy/recall/FPR) tổng quát của hệ thống.
-- `MS05` chứng minh giới hạn thực tế của `M4A`: khi thiếu tín hiệu văn bản, `M4A` trả về `UNATTRIBUTED` (không dùng Computer Vision/OCR để đọc ảnh SVG).
-- Chưa xác minh thực tế phản hồi của mô hình `M1`/`M2` đã huấn luyện trên PhreshPhish (83,7% tiếng Anh) khi chạy trên 8 trang tiếng Việt tổng hợp — cần Nam chạy đo thực tế sau `K1.2`.
+## 2. Những điểm chưa xác minh & Giới hạn của bộ 8 Mock Sites
+- Bộ 8 mock sites chỉ dùng cho kiểm thử chức năng, demo UI và smoke test hợp đồng API; **không** dùng để chứng minh độ chính xác thống kê (F1/FPR/Recall) của mô hình AI. Đánh giá định lượng được chuyển sang bộ dữ liệu Q2 tại `benchmark/` (123 mẫu).
 
-## 3. Tính năng chưa có trong Repository (Blockers cho Live Demo)
-1. **8 Mock Site HTML Fixtures (`FIXTURE_NOT_BUILT`):** Phụ thuộc Kiệt hoàn thành Task `K1.2`.
-2. **Synthetic URL-to-Fixture Resolver:** Phụ thuộc Nam bổ sung lớp ánh xạ `synthetic_url -> fixture_reference` khi chạy kiểm thử `M1 -> M2`.
-3. **Backend FastAPI, Isolated Static Fetcher, SOC UI & `M4B` Evidence Compiler/PDF Exporter (`PLANNED` / `BLOCKED`):** Chưa có code triển khai trong repository; do đó mọi kiểm thử end-to-end Live UI/PDF hiện ở trạng thái `BLOCKED`.
+## 3. Điểm nghẽn hiện tại trên `main` (thuộc phạm vi tích hợp của Nam & Kiệt)
+1. **Nhánh `feat/be-ai-tiers` và `feat/fe-k2-case-detail` chưa merge vào `main`:** Do đó trên `main` chưa có endpoint `/api/scan` live và chưa có ảnh chụp màn hình 1280x720 cho `mock_1`..`mock_8`.
+2. **Độ phủ Modality Q2 (đã cập nhật):** Primary dataset (`benchmark/ground_truth.csv`, `132` mẫu) hiện có `128/132` screenshot PIL-verified (`99` LNU-Phish archived + `21/25` VN benign live capture + `8/8` mock sites), `107/132` multimodal complete (`tier1=132`, `tier2=128`, `tier3=107`), nhưng `99` mẫu LNU-Phish cần offline replay adapter của Nam (`full_pipeline_runtime_ready = 8`) và chưa có nhãn `target_brand` độc lập (`brand_impersonation_label = UNKNOWN`).

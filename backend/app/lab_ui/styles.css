@@ -220,6 +220,7 @@ pre {
   background: rgba(239, 68, 68, 0.12);
 }
 .bbox.form { border-color: var(--warn); background: rgba(245, 158, 11, 0.12); }
+.bbox.biometric { border-color: #e11d48; border-style: dashed; background: rgba(225, 29, 72, 0.14); }
 .bbox.qr { border-color: #22d3ee; border-style: dashed; background: rgba(34, 211, 238, 0.10); }
 .bbox-label {
   position: absolute;

@@ -1,0 +1,62 @@
+{
+  "generated_at": "2026-12-01T18:36:22.488705+07:00",
+  "is_mock_preview": true,
+  "dataset_summary": {
+    "total_samples": 80,
+    "impostor_count": 40,
+    "benign_count": 25,
+    "ambiguous_count": 15,
+    "hard_credential_count": 12,
+    "hard_model_sensitive_count": 3,
+    "hard_merchant_login_count": 5,
+    "tier3_model": "lightgbm-calibrated-v1",
+    "split_strategy": "Synthetic domain-grouped preview (Baseline Tier 1 vs. BrandShield 3-Tier + LightGBM)"
+  },
+  "metrics_comparison": {
+    "baseline_lexical": {
+      "name": "Tầng 1: Lexical & Domain Baseline",
+      "precision_at_k": 1.0,
+      "recall": 0.4,
+      "false_takedown_risk": 0.0,
+      "abstain_rate": 0.0,
+      "median_latency_ms": 0.6
+    },
+    "brandshield_multimodal": {
+      "name": "BrandShield AI (3 Tầng + lightgbm-calibrated-v1 + Abstain)",
+      "precision_at_k": 1.0,
+      "recall": 0.925,
+      "false_takedown_risk": 0.0,
+      "abstain_rate": 0.35,
+      "hard_credential_recall": 0.8,
+      "hard_credential_abstain_rate": 0.2,
+      "hard_credential_rules_only_recall": 0.6,
+      "median_latency_ms": 7.1
+    }
+  },
+  "failure_cases": [
+    {
+      "sample_id": "fc_01",
+      "scenario": "Trang giả mạo chèn logo biến thể rất nhỏ (<24x24px) trong ảnh nền banner",
+      "true_label": "IMPOSTOR",
+      "predicted_verdict": "ABSTAIN_NEEDS_REVIEW",
+      "root_cause": "DOM candidate crop cắt theo vùng thẻ <img> không bao trọn chữ thương hiệu trong banner lớn.",
+      "mitigation": "Đã bổ sung header_fallback crop vùng đầu trang và đẩy ca mập mờ sang SecOps duyệt."
+    },
+    {
+      "sample_id": "fc_02",
+      "scenario": "Trang khuyến mãi mập mờ có màu sắc thương hiệu nhưng chưa có form thu thập OTP",
+      "true_label": "AMBIGUOUS",
+      "predicted_verdict": "ABSTAIN_NEEDS_REVIEW",
+      "root_cause": "Tín hiệu thị giác trung bình (0.71) và không có credential form.",
+      "mitigation": "Cổng Abstain giữ nguyên quyết định chuyển chuyên viên, không đoán mò."
+    },
+    {
+      "sample_id": "fc_03",
+      "scenario": "Trang giả mạo ngân hàng đối tác dùng tên miền trung lập không chứa thương hiệu và chưa khớp logo SigLIP 2",
+      "true_label": "IMPOSTOR",
+      "predicted_verdict": "ABSTAIN_NEEDS_REVIEW",
+      "root_cause": "Tầng 3 bắt được form thu thập CCCD/PIN (score >= 65), nhưng thiếu tín hiệu thương hiệu ở Tầng 1 và Tầng 2 nên bị chặn auto-takedown.",
+      "mitigation": "Cổng ABSTAIN chuyển chuyên viên SecOps xác minh thủ công để tránh bắt nhầm form hợp pháp trên domain lạ."
+    }
+  ]
+}

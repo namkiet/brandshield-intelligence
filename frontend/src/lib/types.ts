@@ -22,7 +22,7 @@ export interface BoundingBox {
 }
 
 export interface Layer1Lexical {
-  registered_domain: string;
+  registered_domain: string | null;
   is_allowlisted: boolean;
   matched_brand_lexical: string | null;
   typosquat_similarity: number;
@@ -49,6 +49,7 @@ export interface Layer3Intention {
   urgency_cues: string[];
   intention_score: number;
   form_bbox: BoundingBox | null;
+  biometric_bbox?: BoundingBox | null;
 }
 
 export interface ScanCapture {
