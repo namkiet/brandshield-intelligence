@@ -10,3 +10,27 @@ Web Application bằng **Next.js 15 (App Router) + TypeScript + Tailwind CSS + s
 ## Chế độ Mock-First
 Đặt `NEXT_PUBLIC_USE_MOCK=true` trong `.env.local` để sử dụng trực tiếp dữ liệu mẫu trong `../shared/api_contract.json`.
 Xem chi tiết đặc tả API tại [../shared/API_CONTRACT.md](../shared/API_CONTRACT.md).
+
+## Live API mode
+
+The live `/cases` queue requests 50 cases per page and uses the response's
+`total`, `limit`, and `offset` for navigation. Verdict and review-status filters
+run on the API and reset to the first page. Source and text filters apply only
+to the current API page. The verdict chart uses global `summary_counts`; source
+and review charts describe the current API page before local filtering. Errors
+do not display zero-valued summary charts as if the queue had loaded.
+
+The backend declares `GET /api/v1/cases` (default limit 50, maximum 100) and
+`PATCH /api/v1/cases/{case_id}/review`, but no GET-by-ID endpoint. A direct
+`/cases/[id]` link missing from the loaded cache walks unfiltered API pages until
+the case is found or the API total is exhausted. Failed requests display a
+retryable load error rather than a missing-case result. The detail switcher
+counts only loaded cases; the navigation badge is hidden in live mode because
+the provider cache is not a global total. Offset pagination follows the backend's newest-first
+order; concurrent inserts/deletes can shift results between requests.
+
+Run `node --test tests/*.test.mjs`, `npm run typecheck`, and `npm run build` to check the frontend.
+Pagination regressions exercise the actual API module and component state,
+including cases beyond the first 100, filter changes, retries, and cancellation.
+
+Đặt `NEXT_PUBLIC_USE_MOCK=false` và cấu hình `NEXT_PUBLIC_API_BASE_URL` để tải hàng đợi hồ sơ, quét URL và lấy báo cáo Benchmark Lab từ backend. Nếu API hoặc benchmark artifact chưa sẵn sàng, giao diện hiển thị lỗi/trạng thái chưa sẵn sàng thay vì dùng dữ liệu mẫu như số liệu đã đo.

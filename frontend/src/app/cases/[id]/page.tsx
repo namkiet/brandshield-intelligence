@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   Check,
@@ -31,7 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { USE_MOCK, getCases, reviewCase } from "@/lib/api";
+import { USE_MOCK, findCaseById, reviewCase } from "@/lib/api";
 import {
   downloadEvidenceJson,
   downloadEvidencePdf,
@@ -146,7 +146,7 @@ function CaseDetailContent({
           >
             {allCases.map((c, idx) => (
               <option key={c.case_id} value={c.case_id}>
-                {idx + 1}/{allCases.length} · {c.case_id} (
+                {idx + 1}/{allCases.length} đã tải · {c.case_id} (
                 {parseUrlParts(c.input_url).host})
               </option>
             ))}
@@ -466,31 +466,54 @@ export default function CaseDetailPage() {
   const params = useParams<{ id: string }>();
   const { cases, upsertCase } = useAppState();
   const matched = cases.find((c) => c.case_id === params.id);
-  const [loadingRemote, setLoadingRemote] = useState(false);
-  const [checkedRemote, setCheckedRemote] = useState(false);
+  const upsertRef = useRef(upsertCase);
+  upsertRef.current = upsertCase;
+  const [remote, setRemote] = useState<{
+    id: string;
+    loading: boolean;
+    error: string | null;
+  } | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
+  const hasMatch = Boolean(matched);
+  const loadingRemote = !USE_MOCK && !matched &&
+    (remote?.id !== params.id || remote.loading);
+  const remoteError = remote?.id === params.id ? remote.error : null;
 
   useEffect(() => {
-    if (matched || USE_MOCK || checkedRemote) return;
-    let cancelled = false;
-    setLoadingRemote(true);
-    getCases({ limit: 100 })
-      .then((res) => {
-        if (cancelled) return;
-        for (const c of res.items) {
-          upsertCase(c);
-        }
+    if (hasMatch || USE_MOCK) return;
+    const id = params.id;
+    const controller = new AbortController();
+    setRemote({ id, loading: true, error: null });
+    findCaseById(id, controller.signal)
+      .then((item) => {
+        if (controller.signal.aborted) return;
+        if (item) upsertRef.current(item);
+        setRemote({ id, loading: false, error: null });
       })
-      .catch(() => {})
-      .finally(() => {
-        if (!cancelled) {
-          setLoadingRemote(false);
-          setCheckedRemote(true);
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) {
+          setRemote({
+            id, loading: false,
+            error: err instanceof Error ? err.message : "Cannot load case",
+          });
         }
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [matched, checkedRemote, upsertCase]);
+    return () => controller.abort();
+  }, [params.id, hasMatch, retryKey]);
+
+  if (!matched && remoteError) {
+    return (
+      <Card>
+        <CardContent className="space-y-4 p-6">
+          <p role="alert">Không thể tải hồ sơ: {remoteError}</p>
+          <Button type="button" variant="secondary" onClick={() => setRetryKey((prev) => prev + 1)}>
+            Thử tải lại
+          </Button>
+          <Button variant="outline" asChild><Link href="/cases">Quay lại hàng đợi</Link></Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   if (!matched && loadingRemote) {
     return (

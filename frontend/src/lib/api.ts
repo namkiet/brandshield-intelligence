@@ -39,6 +39,31 @@ export function resolveArtifactUrl(url: string | null | undefined): string | nul
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+async function getErrorMessage(res: Response, fallback: string): Promise<string> {
+  const body = await res.text();
+  if (!body) return fallback;
+
+  try {
+    const parsed = JSON.parse(body) as Record<string, unknown>;
+    const detail = parsed.detail;
+    if (typeof detail === "string" && detail.trim()) return detail;
+    if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+      const detailMessage = (detail as Record<string, unknown>).message;
+      if (typeof detailMessage === "string" && detailMessage.trim()) {
+        return detailMessage;
+      }
+    }
+
+    for (const candidate of [parsed.message, parsed.error]) {
+      if (typeof candidate === "string" && candidate.trim()) return candidate;
+    }
+  } catch {
+    // Keep plain-text API errors readable.
+  }
+
+  return body;
+}
+
 export async function checkHealth(): Promise<HealthResponse> {
   if (USE_MOCK) {
     return {
@@ -73,18 +98,22 @@ export async function scanUrl(
     body: JSON.stringify(payload),
   });
   if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(errText || `Scan failed with HTTP ${res.status}`);
+    throw new Error(
+      await getErrorMessage(res, `Scan failed with HTTP ${res.status}`)
+    );
   }
   return res.json();
 }
 
-export async function getCases(params?: {
-  verdict?: Verdict | "ALL";
-  review_status?: ReviewStatus | "ALL";
-  limit?: number;
-  offset?: number;
-}): Promise<CasesListResponse> {
+export async function getCases(
+  params?: {
+    verdict?: Verdict | "ALL";
+    review_status?: ReviewStatus | "ALL";
+    limit?: number;
+    offset?: number;
+  },
+  signal?: AbortSignal
+): Promise<CasesListResponse> {
   if (USE_MOCK) {
     let items = [...INITIAL_MOCK_CASES];
     if (params?.verdict && params.verdict !== "ALL") {
@@ -108,7 +137,10 @@ export async function getCases(params?: {
           (c) => c.decision.verdict === "BENIGN"
         ).length,
       },
-      items,
+      items: items.slice(
+        params?.offset ?? 0,
+        (params?.offset ?? 0) + (params?.limit ?? 50)
+      ),
     };
   }
 
@@ -124,9 +156,34 @@ export async function getCases(params?: {
 
   const res = await fetch(`${API_BASE_URL}/api/v1/cases?${query.toString()}`, {
     cache: "no-store",
+    signal,
   });
-  if (!res.ok) throw new Error(`Failed to fetch cases: ${res.status}`);
+  if (!res.ok) {
+    throw new Error(
+      await getErrorMessage(res, `Failed to fetch cases: HTTP ${res.status}`)
+    );
+  }
   return res.json();
+}
+
+// The API has no GET-by-ID route; resolve deep links through its paginated list.
+export async function findCaseById(
+  caseId: string,
+  signal?: AbortSignal
+): Promise<ScanResult | null> {
+  let offset = 0;
+  while (true) {
+    signal?.throwIfAborted();
+    const page = await getCases({ limit: 100, offset }, signal);
+    const match = page.items.find((item) => item.case_id === caseId);
+    if (match) return match;
+    const nextOffset = page.offset + page.limit;
+    if (nextOffset >= page.total) return null;
+    if (nextOffset <= offset || page.items.length === 0) {
+      throw new Error("Case lookup could not advance through API pages");
+    }
+    offset = nextOffset;
+  }
 }
 
 export async function reviewCase(

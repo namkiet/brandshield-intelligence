@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test": "npm run sync-contract && node --test tests/k1-contract.test.mjs tests/k2-case-detail.test.mjs tests/k2-2-hitl.test.mjs"
+    "test": "npm run sync-contract && node --test tests/*.test.mjs"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.5.0",

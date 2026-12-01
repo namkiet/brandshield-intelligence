@@ -1,6 +1,13 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { INITIAL_MOCK_CASES } from "@/lib/mock-data";
 import { checkHealth, getCases, USE_MOCK } from "@/lib/api";
 import type { CaseReview, ScanResult } from "@/lib/types";
@@ -13,8 +20,11 @@ interface AppContextValue {
   demoLoggedIn: boolean;
   toggleDemoAuth: () => void;
   cases: ScanResult[];
-  activeScan: ScanResult;
-  setActiveScan: (result: ScanResult) => void;
+  casesLoading: boolean;
+  casesError: string | null;
+  refreshCases: () => Promise<void>;
+  activeScan: ScanResult | null;
+  setActiveScan: (result: ScanResult | null) => void;
   upsertCase: (result: ScanResult) => void;
   updateCaseReview: (caseId: string, review: CaseReview) => void;
 }
@@ -24,10 +34,54 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<ThemeMode>("light");
   const [demoLoggedIn, setDemoLoggedIn] = useState(false);
-  const [cases, setCases] = useState<ScanResult[]>(INITIAL_MOCK_CASES);
-  const [activeScan, setActiveScan] = useState<ScanResult>(
-    INITIAL_MOCK_CASES[0]
+  const [cases, setCases] = useState<ScanResult[]>(
+    USE_MOCK ? INITIAL_MOCK_CASES : []
   );
+  const [casesLoading, setCasesLoading] = useState(!USE_MOCK);
+  const [casesError, setCasesError] = useState<string | null>(null);
+  const [activeScan, setActiveScan] = useState<ScanResult | null>(
+    USE_MOCK ? INITIAL_MOCK_CASES[0] : null
+  );
+  const requestVersion = useRef(0);
+  const mutationVersion = useRef(0);
+  const caseMutations = useRef(new Map<string, { version: number; item: ScanResult }>());
+  const reviewMutations = useRef(new Map<string, { version: number; review: CaseReview }>());
+
+  const refreshCases = useCallback(async () => {
+    if (USE_MOCK) return;
+    const request = ++requestVersion.current;
+    const startedAt = mutationVersion.current;
+    setCasesLoading(true);
+    setCasesError(null);
+    try {
+      const response = await getCases({ limit: 100 });
+      if (request !== requestVersion.current) return;
+      const merged = new Map(response.items.map((item) => [item.case_id, item]));
+      const additions: ScanResult[] = [];
+      for (const [id, mutation] of caseMutations.current) {
+        if (mutation.version <= startedAt) continue;
+        if (!merged.has(id)) additions.push(mutation.item);
+        else merged.set(id, mutation.item);
+      }
+      const items = [...additions.reverse(), ...merged.values()].map((item) => {
+        const mutation = reviewMutations.current.get(item.case_id);
+        return mutation && mutation.version > startedAt
+          ? { ...item, review: mutation.review }
+          : item;
+      });
+      setCases(items);
+      setActiveScan((previous) =>
+        items.find((item) => item.case_id === previous?.case_id) ?? items[0] ?? null
+      );
+    } catch (err) {
+      if (request !== requestVersion.current) return;
+      setCasesError(
+        err instanceof Error ? err.message : "Không thể tải hàng đợi hồ sơ"
+      );
+    } finally {
+      if (request === requestVersion.current) setCasesLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     const saved = window.localStorage.getItem("bs_theme") as ThemeMode | null;
@@ -44,26 +98,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             prev.map((c) => (parsed[c.case_id] ? { ...c, review: parsed[c.case_id] } : c))
           );
           setActiveScan((prev) =>
-            parsed[prev.case_id] ? { ...prev, review: parsed[prev.case_id] } : prev
+            prev && parsed[prev.case_id]
+              ? { ...prev, review: parsed[prev.case_id] }
+              : prev
           );
         }
       } catch {
         // Ignore malformed localStorage cache
       }
-    } else {
-      getCases({ limit: 50 })
-        .then((res) => {
-          if (res.items.length > 0) {
-            setCases(res.items);
-            setActiveScan(res.items[0]);
-          }
-        })
-        .catch(() => {});
     }
 
-    // Silent pre-warm call (noop in Mock mode, wakes HF Spaces in Live mode)
-    checkHealth().catch(() => {});
-  }, []);
+    if (!USE_MOCK) {
+      checkHealth().catch(() => {});
+      void refreshCases();
+    }
+  }, [refreshCases]);
 
   const toggleTheme = () => {
     setTheme((prev) => {
@@ -78,7 +127,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setDemoLoggedIn((prev) => !prev);
   };
 
-  const upsertCase = (result: ScanResult) => {
+  const upsertCase = useCallback((result: ScanResult) => {
+    caseMutations.current.set(result.case_id, {
+      version: ++mutationVersion.current,
+      item: result,
+    });
+    reviewMutations.current.delete(result.case_id);
+    if (!USE_MOCK) setCasesError(null);
     setCases((prev) => {
       const exists = prev.some((c) => c.case_id === result.case_id);
       if (exists) {
@@ -86,14 +141,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       return [result, ...prev];
     });
-  };
+    setActiveScan((previous) => previous?.case_id === result.case_id ? result : previous);
+  }, []);
 
   const updateCaseReview = (caseId: string, review: CaseReview) => {
+    reviewMutations.current.set(caseId, {
+      version: ++mutationVersion.current,
+      review,
+    });
     setCases((prev) =>
       prev.map((c) => (c.case_id === caseId ? { ...c, review } : c))
     );
     setActiveScan((prev) =>
-      prev.case_id === caseId ? { ...prev, review } : prev
+      prev?.case_id === caseId ? { ...prev, review } : prev
     );
     if (USE_MOCK) {
       try {
@@ -115,6 +175,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         demoLoggedIn,
         toggleDemoAuth,
         cases,
+        casesLoading,
+        casesError,
+        refreshCases,
         activeScan,
         setActiveScan,
         upsertCase,
