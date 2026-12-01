@@ -15,11 +15,14 @@ blocked, including IPv4-mapped IPv6, 6to4 and NAT64 forms.
 from __future__ import annotations
 
 import hashlib
+import hmac
+import html as html_lib
 import ipaddress
+import os
 import re
 import socket
 from dataclasses import dataclass
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, quote_plus, unquote, urlencode, urlsplit, urlunsplit
 
 import idna
 
@@ -80,43 +83,347 @@ _BLOCKED_V6 = tuple(
 )
 _NAT64 = ipaddress.ip_network("64:ff9b::/96")
 
-_SENSITIVE_QUERY_KEY_RE = re.compile(
-    r"(phone|sdt|tel|mobile|otp|pin|token|auth|session|sid|code|secret|key|"
-    r"password|passwd|pwd|cccd|cmnd|id_card|card|email|account|signature|sig)",
-    re.IGNORECASE,
+_SENSITIVE_KEY_TOKENS = frozenset(
+    {
+        "phone", "sdt", "tel", "mobile", "otp", "pin", "token", "auth",
+        "session", "sid", "code", "secret", "key", "password", "passwd",
+        "pwd", "cccd", "cmnd", "card", "email", "account", "signature", "sig",
+    }
 )
+_SENSITIVE_KEY_COMPOUNDS = frozenset(
+    {
+        "apikey", "accesskey", "secretkey", "privatekey", "clientsecret",
+        "accesstoken", "refreshtoken", "idtoken", "authtoken", "bearertoken",
+        "csrftoken", "xsrftoken", "authorization", "sessionid", "sessiontoken",
+        "verificationcode", "verifycode", "resetcode", "otpcode", "pincode",
+        "cardnumber", "cardholder", "emailaddress", "accountnumber", "idcard",
+    }
+)
+_CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+_KEY_SPLIT_RE = re.compile(r"[^a-z0-9]+")
+
+
+def _is_sensitive_query_key(key: str) -> bool:
+    """True only for credential-ish query keys, matched as words not substrings.
+
+    Plain substring matching used to redact benign parameters such as
+    ``author``, ``keyword``, ``hotel``, ``design``, ``postcode`` and ``zipcode``,
+    and because any URL-derived secret suppresses the screenshot those harmless
+    URLs also lost their evidence image.
+    """
+    raw = str(key or "").strip()
+    if not raw:
+        return False
+    lowered = raw.lower()
+    if lowered in _ASSET_CACHE_KEYS or lowered.startswith("utm_"):
+        return False
+    if lowered in _SENSITIVE_KEY_COMPOUNDS:
+        return True
+    parts: list[str] = []
+    for chunk in _CAMEL_BOUNDARY_RE.split(raw):
+        parts.extend(piece for piece in _KEY_SPLIT_RE.split(chunk.lower()) if piece)
+    for piece in parts:
+        if piece in _SENSITIVE_KEY_TOKENS:
+            return True
+        if len(piece) >= 5 and any(
+            len(token) >= 5 and piece.endswith(token) for token in _SENSITIVE_KEY_TOKENS
+        ):
+            return True
+    return False
 _VN_PHONE_VALUE_RE = re.compile(r"^(?:\+?84|0)\d{9,10}$")
 
 
-def sanitize_url(raw_url: str) -> str:
-    """Redact/hash sensitive query params and drop fragments before DB/LLM/logs."""
+_ASSET_CACHE_KEYS = frozenset({"v", "ver", "version", "cb", "_", "t", "ts", "w", "h", "q", "fit", "auto", "dpr", "fmt", "quality"})
+_SENSITIVE_PATH_PARENTS = frozenset(
+    {
+        "reset", "verify", "token", "invite", "magic", "auth", "activate",
+        "confirm", "session", "sso", "callback", "oauth", "redirect", "authorize",
+    }
+)
+# 3-part JWTs, 5-part JWEs and padding are all credentials.
+_JWT_RE = re.compile(r"^eyJ[A-Za-z0-9_-]{4,}=*(?:\.[A-Za-z0-9_-]*=*){1,7}$")
+_HEX12_RE = re.compile(r"^[0-9a-f]{12}$", re.IGNORECASE)
+
+_REDACTION_SALT_ENV = "BRANDSHIELD_REDACTION_SALT"
+_DEFAULT_SALT: bytes | None = None
+
+
+def _salt_from_env() -> bytes | None:
+    raw = os.environ.get(_REDACTION_SALT_ENV, "").strip()
+    if not raw:
+        return None
+    if len(raw) == 64:
+        try:
+            return bytes.fromhex(raw)
+        except ValueError:
+            pass
+    return raw.encode("utf-8")
+
+
+def default_redaction_salt() -> bytes:
+    """The single salt shared by sanitize_url() and ScanRedactionContext.
+
+    Set BRANDSHIELD_REDACTION_SALT (hex or raw text) to keep hashes stable
+    across restarts; otherwise a random per-process salt is used. It is never
+    empty, so no code path falls back to an unsalted sha256 digest.
+    """
+    global _DEFAULT_SALT
+    if _DEFAULT_SALT is None:
+        _DEFAULT_SALT = _salt_from_env() or os.urandom(32)
+    return _DEFAULT_SALT
+
+
+def _redaction_token(value: str, salt: bytes) -> str:
+    digest = hmac.new(salt, value.encode("utf-8"), hashlib.sha256).hexdigest()[:8]
+    return f"redacted_{digest}"
+
+
+def _is_token_value(value: str, *, key: str = "") -> bool:
+    v = value.strip()
+    if not v:
+        return False
+    # A JWT is a credential even under a cache-buster key such as t/v/ts.
+    if _JWT_RE.fullmatch(v):
+        return True
+    k = key.lower()
+    if k in _ASSET_CACHE_KEYS or k.startswith("utm_"):
+        return False
+    if len(v) >= 24 and re.fullmatch(r"[A-Za-z0-9\-_.=+/]+", v):
+        return any(c.isdigit() for c in v) and any(c.isalpha() for c in v)
+    return False
+
+
+def _is_sensitive_path_segment(seg: str, prev_seg: str = "") -> bool:
+    s = unquote(seg.strip())
+    if not s:
+        return False
+    if _JWT_RE.fullmatch(s):
+        return True
+    if _HEX12_RE.fullmatch(s):
+        return True
+    if "." in s:
+        return False
+    has_digit = any(c.isdigit() for c in s)
+    has_alpha = any(c.isalpha() for c in s)
+    if prev_seg.lower() in _SENSITIVE_PATH_PARENTS and len(s) >= 8 and has_digit and has_alpha:
+        return True
+    if len(s) >= 24 and has_digit and has_alpha and re.fullmatch(r"[A-Za-z0-9\-_.=+/]+", s):
+        return True
+    return False
+
+
+def _sanitize_path(path: str, *, salt: bytes) -> str:
+    if not path or "/" not in path:
+        return path
+    parts = path.split("/")
+    out: list[str] = []
+    for idx, seg in enumerate(parts):
+        prev = parts[idx - 1] if idx > 0 else ""
+        if seg and _is_sensitive_path_segment(seg, prev):
+            out.append(_redaction_token(seg, salt))
+        else:
+            out.append(seg)
+    return "/".join(out)
+
+
+def sanitize_url(raw_url: str, *, salt: bytes | None = None) -> str:
+    """Redact/hash sensitive query, path tokens, and drop fragments before DB/LLM/logs.
+
+    Hashing always uses HMAC-SHA256 with the shared redaction salt, so the same
+    secret yields the same token here and in ScanRedactionContext, and the
+    digest cannot be precomputed offline the way the old bare sha256[:8] could.
+    """
     raw = str(raw_url or "").strip()
     if not raw:
         return ""
+    salt = salt or default_redaction_salt()
     try:
         parts = urlsplit(raw)
     except ValueError:
         return raw
 
+    # Never echo user:pass@ userinfo, even though the guard rejects it upstream.
+    netloc = parts.netloc.rsplit("@", 1)[-1] if "@" in parts.netloc else parts.netloc
+    clean_path = _sanitize_path(parts.path, salt=salt)
     if not parts.query:
-        return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+        return urlunsplit((parts.scheme, netloc, clean_path, "", ""))
 
     sanitized_pairs: list[tuple[str, str]] = []
     for key, value in parse_qsl(parts.query, keep_blank_values=True):
-        is_sensitive_key = bool(_SENSITIVE_QUERY_KEY_RE.search(key))
+        is_sensitive_key = _is_sensitive_query_key(key)
         is_phone_val = bool(_VN_PHONE_VALUE_RE.fullmatch(value.strip()))
-        is_long_token = len(value) >= 24 and re.fullmatch(r"[A-Za-z0-9\-_.=+/]+", value) is not None
+        is_long_token = _is_token_value(value, key=key)
         if is_sensitive_key or is_phone_val or is_long_token:
             if value:
-                digest = hashlib.sha256(value.encode("utf-8")).hexdigest()[:8]
-                sanitized_pairs.append((key, f"redacted_{digest}"))
+                sanitized_pairs.append((key, _redaction_token(value, salt)))
             else:
                 sanitized_pairs.append((key, "REDACTED"))
         else:
             sanitized_pairs.append((key, value))
 
     clean_query = urlencode(sanitized_pairs, doseq=True)
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, clean_query, ""))
+    return urlunsplit((parts.scheme, netloc, clean_path, clean_query, ""))
+
+
+_URL_IN_TEXT_RE = re.compile(r"https?://[^\s\"'<>]+", re.IGNORECASE)
+
+
+def _extract_url_secrets(raw_url: str, *, salt: bytes) -> dict[str, str]:
+    """Return {secret_value: salted_redacted_replacement} for sensitive path/query/fragment values."""
+    secrets: dict[str, str] = {}
+    raw = str(raw_url or "").strip().rstrip(").,;")
+    if not raw:
+        return secrets
+    try:
+        parts = urlsplit(raw)
+    except ValueError:
+        return secrets
+
+    def _token_for(val: str) -> str:
+        return _redaction_token(val, salt)
+
+    def _add(val: str, *, key: str = "") -> None:
+        v = val.strip()
+        if not v:
+            return
+        token = _token_for(v)
+        if len(v) < 4:
+            if key:
+                secrets[f"{key}={v}"] = f"{key}={token}"
+            return
+        q_upper = quote(v, safe="")
+        q_lower = re.sub(r"%[0-9A-F]{2}", lambda m: m.group(0).lower(), q_upper)
+        for variant in (
+            v,
+            q_upper,
+            q_lower,
+            quote(q_upper, safe=""),
+            quote_plus(v),
+            html_lib.escape(v, quote=True),
+        ):
+            if len(variant) >= 4:
+                secrets[variant] = token
+
+    path_segs = parts.path.split("/") if parts.path else []
+    for idx, seg in enumerate(path_segs):
+        prev = path_segs[idx - 1] if idx > 0 else ""
+        if seg and _is_sensitive_path_segment(seg, prev):
+            _add(seg)
+
+    if parts.query:
+        for key, value in parse_qsl(parts.query, keep_blank_values=True):
+            is_sensitive_key = _is_sensitive_query_key(key)
+            is_phone_val = bool(_VN_PHONE_VALUE_RE.fullmatch(value.strip()))
+            is_long_token = _is_token_value(value, key=key)
+            if (is_sensitive_key or is_phone_val or is_long_token) and value.strip():
+                _add(value, key=key)
+
+    if parts.fragment:
+        frag = unquote(parts.fragment.strip())
+        if frag:
+            if frag.startswith("/"):
+                frag_path, _, frag_query = frag.partition("?")
+            else:
+                frag_path = ""
+                frag_query = frag if "=" in frag else ""
+
+            if frag_path:
+                frag_segs = frag_path.split("/")
+                for idx, seg in enumerate(frag_segs):
+                    prev = frag_segs[idx - 1] if idx > 0 else ""
+                    if seg and _is_sensitive_path_segment(seg, prev):
+                        _add(seg)
+
+            if frag_query:
+                for k, v in parse_qsl(frag_query, keep_blank_values=False):
+                    if (
+                        _is_sensitive_query_key(k)
+                        or _VN_PHONE_VALUE_RE.fullmatch(v.strip())
+                        or _is_token_value(v, key=k)
+                    ):
+                        _add(v, key=k)
+            elif not frag_path and (
+                _JWT_RE.fullmatch(frag)
+                or _HEX12_RE.fullmatch(frag)
+                or (len(frag) >= 10 and any(c.isdigit() for c in frag) and any(c.isalpha() for c in frag) and (any(c.isupper() for c in frag) or "_" in frag or len(frag) >= 24))
+            ):
+                _add(frag)
+    return secrets
+
+
+class ScanRedactionContext:
+    """Per-scan salted redactor that masks URL-derived secrets across DOM, HTML, dialogs, and LLM prompts."""
+
+    def __init__(self, mapping: dict[str, str] | None = None, *, primary_secrets: set[str] | None = None, salt: bytes | None = None) -> None:
+        self._mapping: dict[str, str] = dict(mapping or {})
+        self._primary_secrets: set[str] = set(primary_secrets or ())
+        # Same salt as sanitize_url() so both paths emit identical redacted_hash tokens.
+        self._salt: bytes = salt or default_redaction_salt()
+
+    def redact_url(self, raw_url: str) -> str:
+        return sanitize_url(raw_url, salt=self._salt)
+
+    @classmethod
+    def from_scan(
+        cls,
+        *,
+        urls: list[str] | None = None,
+        text_blobs: list[object] | None = None,
+    ) -> "ScanRedactionContext":
+        salt = default_redaction_salt()
+        mapping: dict[str, str] = {}
+        primary_secrets: set[str] = set()
+        for u in urls or []:
+            extracted = _extract_url_secrets(u, salt=salt)
+            mapping.update(extracted)
+            primary_secrets.update(extracted.keys())
+
+        extra_urls: list[str] = []
+        for blob in text_blobs or []:
+            if blob is None:
+                continue
+            blob_str = blob if isinstance(blob, str) else str(blob)
+            extra_urls.extend(_URL_IN_TEXT_RE.findall(blob_str))
+        for u in extra_urls:
+            mapping.update(_extract_url_secrets(u, salt=salt))
+        return cls(mapping, primary_secrets=primary_secrets, salt=salt)
+
+    def has_secrets(self) -> bool:
+        return bool(self._mapping)
+
+    def has_primary_secrets(self) -> bool:
+        return bool(self._primary_secrets)
+
+    def contains_sensitive_reflection(self, value: object) -> bool:
+        if not self._primary_secrets or value is None:
+            return False
+        text = value if isinstance(value, str) else str(value)
+        return any(secret in text for secret in self._primary_secrets)
+
+    def redact_text(self, text: str) -> str:
+        if not self._mapping or not text:
+            return text
+        out = text
+        for secret in sorted(self._mapping.keys(), key=len, reverse=True):
+            if secret in out:
+                out = out.replace(secret, self._mapping[secret])
+        return out
+
+    def redact_obj(self, obj: object):  # noqa: ANN201
+        if not self._mapping:
+            return obj
+        if isinstance(obj, str):
+            return self.redact_text(obj)
+        if isinstance(obj, list):
+            return [self.redact_obj(item) for item in obj]
+        if isinstance(obj, tuple):
+            return tuple(self.redact_obj(item) for item in obj)
+        if isinstance(obj, dict):
+            return {
+                (self.redact_text(k) if isinstance(k, str) else k): self.redact_obj(v)
+                for k, v in obj.items()
+            }
+        return obj
 
 
 class GuardError(ValueError):

@@ -25,7 +25,7 @@ from .intention import (
 from .qr_decoder import decode_qr_codes
 from .sandbox import BrowserManager, SandboxError
 from .summary import SummaryGenerator
-from .url_guard import GuardError, UrlGuard, sanitize_url
+from .url_guard import GuardError, ScanRedactionContext, UrlGuard, sanitize_url
 from .visual_matcher import VisualMatcher
 
 VN_TZ = timezone(timedelta(hours=7))
@@ -201,6 +201,7 @@ def _extract_preliminary_layer3(
         "urgency_cues": urgency_cues[:8],
         "intention_score": round(float(intention_prob), 3),
         "form_bbox": form_bbox,
+        "biometric_bbox": None,
         "has_modal": bool(modals),
         "modal_credential_form": modal_credential_form,
         "qr_present": bool(qrs),
@@ -361,9 +362,6 @@ class ScanService:
                 capture_ms=int((time.perf_counter() - started) * 1000),
             )
 
-        self.store.save_screenshot(case_id, capture.screenshot_png)
-        self.store.save_html(case_id, capture.html)
-
         # Step 4: AI Core (Tier 1 + Tier 2 SigLIP 2 + Tier 3 Intention)
         raw_final_url = capture.final_url or normalized_url
         final_url = sanitize_url(raw_final_url)
@@ -401,30 +399,68 @@ class ScanService:
             tier2=tier2_raw,
         )
 
-        qr_codes = decode_qr_codes(capture.screenshot_png)
-        for q in qr_codes:
-            if q.get("type") == "url" and q.get("text"):
-                q["text"] = sanitize_url(q["text"])
-        dialogs = list(getattr(capture, "dialogs", None) or [])
-        opened_pages = [
-            {**p, "url": sanitize_url(p.get("url", ""))}
-            for p in (getattr(capture, "opened_pages", None) or [])
+        raw_qr_codes = decode_qr_codes(capture.screenshot_png)
+        raw_qr_urls = [str(q.get("text") or "") for q in raw_qr_codes if q.get("type") == "url" and q.get("text")]
+        raw_dialogs = list(getattr(capture, "dialogs", None) or [])
+        raw_opened_pages = list(getattr(capture, "opened_pages", None) or [])
+        raw_chain = capture.redirect_chain or []
+        chain_urls = [
+            item["url"] if isinstance(item, dict) else str(item)
+            for item in raw_chain
+            if (isinstance(item, dict) and item.get("url")) or isinstance(item, str)
+        ]
+        redactor = ScanRedactionContext.from_scan(
+            urls=[
+                raw_url,
+                str(getattr(capture, "requested_url", "") or ""),
+                normalized_url,
+                raw_final_url,
+                *chain_urls,
+                *[str(p.get("url") or "") for p in raw_opened_pages],
+                *raw_qr_urls,
+            ],
+            text_blobs=[capture.html, capture.dom, raw_dialogs, raw_opened_pages],
+        )
+
+        final_url = redactor.redact_url(raw_final_url)
+
+        qr_codes = [
+            {**q, "text": redactor.redact_url(q["text"])} if (q.get("type") == "url" and q.get("text")) else dict(q)
+            for q in raw_qr_codes
         ]
 
-        layer1 = _map_layer1(tier1_raw)
-        layer2 = _map_layer2(tier2_raw, allowlisted=layer1["is_allowlisted"])
+        screenshot_blocked = redactor.has_primary_secrets()
+        if screenshot_blocked:
+            screenshot_url = None
+            effective_screenshot_sha256 = "REDACTED_FOR_PRIVACY"
+        else:
+            screenshot_url = self.store.save_screenshot(case_id, capture.screenshot_png)
+            effective_screenshot_sha256 = capture.screenshot_sha256
+        self.store.save_html(case_id, redactor.redact_text(capture.html))
+
+        redacted_dom = redactor.redact_obj(capture.dom)
+        dialogs = redactor.redact_obj(raw_dialogs)
+        opened_pages = [
+            {**redactor.redact_obj(p), "url": redactor.redact_url(p.get("url", ""))}
+            for p in raw_opened_pages
+        ]
+        qr_codes = redactor.redact_obj(qr_codes)
+
+        layer1 = _map_layer1(redactor.redact_obj(tier1_raw))
+        layer2 = _map_layer2(redactor.redact_obj(tier2_raw), allowlisted=layer1["is_allowlisted"])
         layer3 = _extract_preliminary_layer3(
-            capture.dom,
+            redacted_dom,
             host=final_host,
-            tier1=tier1_raw,
-            tier3_raw=tier3_raw,
+            tier1=redactor.redact_obj(tier1_raw),
+            tier3_raw=redactor.redact_obj(tier3_raw),
             qr_codes=qr_codes,
         )
-        signals = {
+        layer3["biometric_bbox"] = tier3_raw.get("biometric_bbox")
+        signals = redactor.redact_obj({
             "layer1_lexical": layer1,
             "layer2_visual": layer2,
             "layer3_intention": layer3,
-        }
+        })
 
         # Step 5: 3-Tier Decision Layer
         decision = build_contract_decision(tier1_raw, tier2_raw, tier3_raw)
@@ -433,13 +469,13 @@ class ScanService:
         sha256_hash = compute_canonical_sha256(
             final_url=final_url,
             scanned_at=scanned_at,
-            screenshot_sha256=capture.screenshot_sha256,
+            screenshot_sha256=effective_screenshot_sha256,
             signals=signals,
         )
-        page_text = str((capture.dom or {}).get("text_excerpt") or "")
+        page_text = str((redacted_dom or {}).get("text_excerpt") or "")
         injection_detected = bool(_INJECTION_RE.search(page_text))
 
-        summary_input = {
+        summary_input = redactor.redact_obj({
             "url": sanitized_input_url,
             "final_url": final_url,
             "verdict": {
@@ -457,9 +493,9 @@ class ScanService:
             "tier1": tier1_raw,
             "tier2": tier2_raw,
             "tier3": tier3_raw,
-            "dom": capture.dom,
-        }
-        summary_out = await self.summary_gen.summarize(summary_input)
+            "dom": redacted_dom,
+        })
+        summary_out = redactor.redact_obj(await self.summary_gen.summarize(summary_input))
 
         bullets = [
             f"Tầng 1 (Lexical): điểm {layer1['baseline_score']}, từ khóa: {', '.join(layer1['suspicious_keywords']) or 'không có'}.",
@@ -489,6 +525,11 @@ class ScanService:
             bullets.append(f"Ghi nhận {len(dialogs)} hộp thoại trình duyệt (alert/confirm) tự bật.")
         if opened_pages:
             bullets.append(f"Ghi nhận {len(opened_pages)} tab/cửa sổ mới tự mở ({opened_pages[0]['url']}).")
+        if screenshot_blocked:
+            bullets.append(
+                "Ảnh chụp màn hình không được lưu để bảo vệ quyền riêng tư do URL chứa giá trị nhạy cảm."
+            )
+        bullets = redactor.redact_obj(bullets)
 
         action_map = {
             "IMPOSTOR_SUSPECTED": "Chuyển chuyên viên SecOps xác nhận cảnh báo sớm và lập hồ sơ yêu cầu chặn tên miền.",
@@ -505,7 +546,7 @@ class ScanService:
 
         raw_chain = capture.redirect_chain or []
         redirect_chain = [
-            sanitize_url(item["url"] if isinstance(item, dict) else str(item))
+            redactor.redact_url(item["url"] if isinstance(item, dict) else str(item))
             for item in raw_chain
             if (isinstance(item, dict) and item.get("url")) or isinstance(item, str)
         ] or [final_url]
@@ -532,7 +573,7 @@ class ScanService:
                 "http_status": capture.status_code,
                 "tls_valid": tls_valid,
                 "tls_issuer": tls_issuer,
-                "screenshot_url": f"/api/v1/artifacts/{case_id}/screenshot",
+                "screenshot_url": screenshot_url,
                 "official_reference_url": None,
                 "capture_ms": int(capture.timings.get("sandbox_ms", 0)),
                 "dialogs": dialogs,
@@ -563,6 +604,7 @@ class ScanService:
         reason: str,
         capture_ms: int,
     ) -> dict:
+        reason = ScanRedactionContext.from_scan(urls=[input_url, reason], text_blobs=[reason]).redact_text(reason)
         signals = {
             "layer1_lexical": {
                 "registered_domain": None,

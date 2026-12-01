@@ -146,6 +146,7 @@
       dl.classList.remove("hidden");
       drawBbox(bboxLayer, l2.logo_bbox, "logo");
       drawBbox(bboxLayer, l3.form_bbox, "form");
+      if (l3.biometric_bbox) drawBbox(bboxLayer, l3.biometric_bbox, "biometric");
       (data.capture.qr_codes || []).forEach((q) => {
         if (q.bbox) drawBbox(bboxLayer, q.bbox, "qr");
       });

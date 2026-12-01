@@ -80,6 +80,7 @@ class Layer3Intention(BaseModel):
     urgency_cues: list[str] = Field(default_factory=list)
     intention_score: float = 0.0
     form_bbox: BoundingBox | None = None
+    biometric_bbox: BoundingBox | None = None
     has_modal: bool = False
     modal_credential_form: bool = False
     qr_present: bool = False

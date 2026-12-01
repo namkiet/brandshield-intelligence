@@ -1,0 +1,396 @@
+{
+  "config_version": "1.0.0",
+  "project": "BrandShield Intelligence",
+  "description": "Configuration for BrandShield Q1/Q2 Automated QA & Reproducibility Audit Tool.",
+  "git_scope": {
+    "base_ref": "origin/main",
+    "protected_paths": [
+      "backend/",
+      "frontend/",
+      "mock-sites/",
+      "shared/",
+      ".github/",
+      "README.md",
+      ".gitignore"
+    ],
+    "allowed_write_prefixes": [
+      "docs/q1-mock-sites-evidence/",
+      "benchmark/"
+    ],
+    "prohibited_extensions": [
+      ".png",
+      ".jpg",
+      ".jpeg",
+      ".webp",
+      ".gif",
+      ".bmp",
+      ".ico",
+      ".tif",
+      ".tiff",
+      ".html",
+      ".htm",
+      ".mhtml",
+      ".pdf",
+      ".zip",
+      ".tar",
+      ".gz",
+      ".7z",
+      ".rar",
+      ".exe",
+      ".dll",
+      ".so",
+      ".dylib",
+      ".pyc",
+      ".pkl",
+      ".pt",
+      ".pth",
+      ".onnx",
+      ".safetensors",
+      ".bin"
+    ]
+  },
+  "markdown_scan_roots": [
+    "docs/q1-mock-sites-evidence",
+    "benchmark"
+  ],
+  "semantic_reference_extensions": [
+    ".md",
+    ".csv",
+    ".json",
+    ".py",
+    ".yaml",
+    ".yml",
+    ".txt",
+    ".sql"
+  ],
+  "semantic_reference_mandatory_files": [
+    "EVIDENCE_FIELD_DATA_DICTIONARY.md",
+    "EVIDENCE_SOURCE_MAPPING.md",
+    "RECIPIENT_REQUIREMENTS.md",
+    "PDF_REPORT_TEMPLATE.md",
+    "EMAIL_DRAFT_TEMPLATE.md",
+    "APPROVAL_GATE_SPEC.md",
+    "D01_MOCK_SITES_SPECIFICATION.md",
+    "D02_EVIDENCE_PACK_SPECIFICATION.md",
+    "Q1_RECONCILIATION.md",
+    "evidence_pack.schema.json",
+    "evidence_fields.csv",
+    "mock_ground_truth.csv",
+    "mock_sites_manifest.json",
+    "ground_truth.csv",
+    "evaluation_manifest.csv",
+    "dataset_summary.json",
+    "screenshot_manifest.csv",
+    "screenshot_quality_report.csv",
+    "image_preprocessing_manifest.csv",
+    "artifact_manifest.csv",
+    "brands.verified.json",
+    "official_domains.csv",
+    "logo_manifest.csv",
+    "validate_dataset.py",
+    "prepare_dataset.py"
+  ],
+  "semantic_reference_ignore_names": [
+    "AGENT_SHARED_CONTRACT.json",
+    "case_001.png",
+    "example.json",
+    "report.json",
+    "output.json",
+    "config.json",
+    "package.json",
+    "tsconfig.json",
+    "requirements.txt",
+    "requirements-dev.txt",
+    "packages.txt",
+    ".env",
+    ".env.example"
+  ],
+  "expected_counts": {
+    "evidence_fields_rows": 37,
+    "mock_ground_truth_rows": 8,
+    "official_brands": 12,
+    "official_domains_rows": 26,
+    "logo_manifest_rows": 12,
+    "brand_sources_rows": 12,
+    "brand_annotation_rows": 40
+  },
+  "csv_schemas": {
+    "docs/q1-mock-sites-evidence/data/evidence_fields.csv": {
+      "task_id": "Q1",
+      "primary_key": "field_name",
+      "required_columns": [
+        "field_name",
+        "business_meaning",
+        "data_type",
+        "source_component",
+        "availability",
+        "required_optional",
+        "missing_data_behavior",
+        "implementation_status"
+      ],
+      "enums": {
+        "availability": ["AVAILABLE", "NOT_COLLECTED", "NOT_PRESENT", "UNAVAILABLE", "NOT_APPLICABLE"],
+        "required_optional": ["Required", "Optional"],
+        "implementation_status": [
+          "IMPLEMENTED_ON_MAIN",
+          "IMPLEMENTED_ON_FEATURE_BRANCH",
+          "PLANNED",
+          "NOT_SUPPORTED"
+        ]
+      }
+    },
+    "docs/q1-mock-sites-evidence/data/mock_ground_truth.csv": {
+      "task_id": "Q1",
+      "primary_key": "sample_id",
+      "required_columns": [
+        "sample_id",
+        "fixture_reference",
+        "synthetic_url",
+        "ground_truth_label",
+        "ground_truth_kit_id",
+        "ground_truth_brand_id",
+        "mentioned_brand_id",
+        "label_rationale",
+        "is_synthetic",
+        "primary_test_objective",
+        "spec_version"
+      ],
+      "enums": {
+        "is_synthetic": ["true", "false"],
+        "ground_truth_label": ["IMPOSTOR", "BENIGN", "AMBIGUOUS", "NEEDS_LABEL_CONFIRMATION"]
+      }
+    },
+    "benchmark/ground_truth.csv": {
+      "task_id": "Q2",
+      "primary_key": "sample_id",
+      "required_columns": [
+        "sample_id",
+        "source_dataset",
+        "source_record_id",
+        "phishing_label",
+        "brand_impersonation_label",
+        "ground_truth_label",
+        "registered_domain",
+        "domain_group",
+        "brand_id",
+        "brand_mapping_status",
+        "is_synthetic",
+        "tier1_eligible",
+        "tier2_eligible",
+        "tier3_eligible",
+        "multimodal_complete",
+        "full_pipeline_runtime_ready",
+        "offline_adapter_required",
+        "screenshot_available",
+        "html_available"
+      ],
+      "enums": {
+        "phishing_label": ["PHISHING", "BENIGN", "UNKNOWN"],
+        "brand_impersonation_label": ["IMPOSTOR", "BENIGN", "AMBIGUOUS", "UNKNOWN"],
+        "ground_truth_label": ["IMPOSTOR", "BENIGN", "AMBIGUOUS", "UNKNOWN"],
+        "is_synthetic": ["true", "false"]
+      }
+    },
+    "benchmark/evaluation_manifest.csv": {
+      "task_id": "Q2",
+      "primary_key": "sample_id",
+      "required_columns": [
+        "sample_id",
+        "source_dataset",
+        "source_record_id",
+        "phishing_label",
+        "brand_impersonation_label",
+        "ground_truth_label",
+        "brand_id",
+        "brand_mapping_status",
+        "registered_domain",
+        "domain_group"
+      ],
+      "enums": {
+        "phishing_label": ["PHISHING", "BENIGN", "UNKNOWN"],
+        "brand_impersonation_label": ["IMPOSTOR", "BENIGN", "AMBIGUOUS", "UNKNOWN"],
+        "ground_truth_label": ["IMPOSTOR", "BENIGN", "AMBIGUOUS", "UNKNOWN"]
+      }
+    },
+    "benchmark/screenshot_manifest.csv": {
+      "task_id": "Q2",
+      "primary_key": "sample_id",
+      "required_columns": [
+        "sample_id",
+        "source_id",
+        "relative_path",
+        "width",
+        "height",
+        "format",
+        "mode",
+        "file_size_bytes",
+        "sha256",
+        "pil_valid"
+      ],
+      "enums": {}
+    },
+    "benchmark/screenshot_quality_report.csv": {
+      "task_id": "Q2",
+      "primary_key": "sample_id",
+      "required_columns": [
+        "sample_id",
+        "source_id",
+        "relative_path",
+        "file_exists",
+        "pil_valid",
+        "corrupted",
+        "width",
+        "height",
+        "aspect_ratio_h_over_w",
+        "format"
+      ],
+      "enums": {}
+    },
+    "benchmark/image_preprocessing_manifest.csv": {
+      "task_id": "Q2",
+      "primary_key": "sample_id",
+      "required_columns": [
+        "sample_id",
+        "source_dataset",
+        "relative_path",
+        "original_mode",
+        "original_width",
+        "original_height"
+      ],
+      "enums": {}
+    },
+    "benchmark/artifact_manifest.csv": {
+      "task_id": "Q2",
+      "primary_key": "sample_id",
+      "required_columns": [
+        "sample_id",
+        "source_id",
+        "evaluation_slice",
+        "screenshot_available",
+        "screenshot_relative_path",
+        "screenshot_sha256",
+        "dom_available",
+        "dom_relative_path"
+      ],
+      "enums": {}
+    },
+    "benchmark/brand_annotation.csv": {
+      "task_id": "Q2",
+      "primary_key": "sample_id",
+      "required_columns": [
+        "sample_id",
+        "source_label",
+        "phishing_label",
+        "candidate_target_brand",
+        "normalized_brand_id",
+        "brand_impersonation_label",
+        "annotation_method"
+      ],
+      "enums": {}
+    },
+    "benchmark/annotation_review_queue.csv": {
+      "task_id": "Q2",
+      "primary_key": "sample_id",
+      "required_columns": [
+        "sample_id",
+        "source_label",
+        "phishing_label",
+        "candidate_target_brand",
+        "normalized_brand_id",
+        "brand_impersonation_label",
+        "annotation_method"
+      ],
+      "enums": {}
+    },
+    "benchmark/reference_brands/official_domains.csv": {
+      "task_id": "Q2",
+      "primary_key": "official_domain",
+      "required_columns": [
+        "brand_id",
+        "display_name",
+        "official_domain",
+        "domain_scope",
+        "verified_source_url",
+        "verified_date",
+        "verification_status"
+      ],
+      "enums": {}
+    },
+    "benchmark/reference_brands/logo_manifest.csv": {
+      "task_id": "Q2",
+      "primary_key": "asset_id",
+      "required_columns": [
+        "asset_id",
+        "brand_id",
+        "asset_type",
+        "source_page_url",
+        "original_asset_url",
+        "local_reference",
+        "file_format"
+      ],
+      "enums": {}
+    },
+    "benchmark/reference_brands/brand_sources.csv": {
+      "task_id": "Q2",
+      "primary_key": "brand_id",
+      "required_columns": [
+        "brand_id",
+        "brand_name",
+        "rights_holder",
+        "official_website",
+        "source_verification_status",
+        "logo_permission_status",
+        "redistribution_allowed"
+      ],
+      "enums": {}
+    }
+  },
+  "secret_patterns": [
+    {
+      "name": "AWS Access Key ID",
+      "regex": "AKIA[0-9A-Z]{16}"
+    },
+    {
+      "name": "GitHub Personal Access Token",
+      "regex": "gh[pousr]_[A-Za-z0-9_]{36,}"
+    },
+    {
+      "name": "OpenAI / Groq Secret Key",
+      "regex": "(?:sk-|gsk_)[A-Za-z0-9]{20,}"
+    },
+    {
+      "name": "Google API Key",
+      "regex": "AIza[0-9A-Za-z\\-_]{35}"
+    },
+    {
+      "name": "Private Key Block",
+      "regex": "-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----"
+    },
+    {
+      "name": "JWT Token",
+      "regex": "eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}"
+    },
+    {
+      "name": "Supabase Service Role Assignment",
+      "regex": "(?i)SUPABASE_SERVICE_ROLE_KEY\\s*=\\s*['\"]?[A-Za-z0-9._-]{20,}"
+    }
+  ],
+  "artifact_integrity": {
+    "spot_check_limit": 50,
+    "manifests": [
+      {
+        "manifest_path": "benchmark/screenshot_manifest.csv",
+        "path_column": "relative_path",
+        "sha256_column": "sha256",
+        "id_column": "sample_id"
+      },
+      {
+        "manifest_path": "benchmark/artifact_manifest.csv",
+        "path_column": "screenshot_relative_path",
+        "sha256_column": "screenshot_sha256",
+        "id_column": "sample_id",
+        "availability_column": "screenshot_available"
+      }
+    ]
+  }
+}

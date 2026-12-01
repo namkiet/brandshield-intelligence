@@ -46,7 +46,11 @@ test("All normalized bounding boxes in api_contract.json lie strictly in [0, 1]"
     fs.readFileSync(path.join(repoRoot, "shared", "api_contract.json"), "utf8")
   );
   for (const c of contract.mock_data.cases) {
-    for (const bbox of [c.signals.layer2_visual.logo_bbox, c.signals.layer3_intention.form_bbox]) {
+    for (const bbox of [
+      c.signals.layer2_visual.logo_bbox,
+      c.signals.layer3_intention.form_bbox,
+      c.signals.layer3_intention.biometric_bbox,
+    ]) {
       if (!bbox) continue;
       assert.ok(bbox.x >= 0 && bbox.x <= 1, `Invalid bbox.x in ${c.case_id}`);
       assert.ok(bbox.y >= 0 && bbox.y <= 1, `Invalid bbox.y in ${c.case_id}`);
@@ -55,6 +59,24 @@ test("All normalized bounding boxes in api_contract.json lie strictly in [0, 1]"
       assert.ok(bbox.confidence >= 0 && bbox.confidence <= 1, `Invalid confidence in ${c.case_id}`);
     }
   }
+});
+
+test("K2.2 Case 4 mock carries a biometric bbox and the viewer binds it", () => {
+  const mockSrc = readFrontend("src/lib/mock-data.ts");
+  const viewerSrc = readFrontend("src/components/cases/visual-evidence-viewer.tsx");
+
+  assert.match(mockSrc, /biometric_bbox/);
+  assert.match(mockSrc, /BIOMETRIC CAMERA/);
+  assert.match(mockSrc, /biometric_bbox: preset\.biometric_bbox \?\? null/);
+  assert.match(mockSrc, /screenshot_url: preset\.screenshot_url \?\?/);
+  assert.match(mockSrc, /logo_bbox: preset\.logo_bbox \?\?/);
+  assert.match(mockSrc, /form_bbox:\s*preset\.form_bbox \?\?/);
+  assert.match(mockSrc, /case_004\.png/);
+  assertPngFile("/mock-assets/screenshots/case_004.png");
+
+  assert.match(viewerSrc, /activeBiometric/);
+  assert.match(viewerSrc, /biometricBbox=\{l3\.biometric_bbox\}/);
+  assert.match(viewerSrc, /clampedBiometric/);
 });
 
 test("K2.1 Case Detail components exist and enforce positioning & missing-case rules", () => {

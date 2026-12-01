@@ -55,6 +55,18 @@ _CTA_WORDS = (
     "xac minh ngay",
 )
 
+_BIOMETRIC_WORDS = (
+    "sinh trac hoc",
+    "quet khuon mat",
+    "mo camera",
+    "khuon mat",
+    "face id",
+    "ekyc",
+    "biometric",
+    "camera xac thuc",
+    "2345",
+)
+
 
 def _norm(value: object) -> str:
     text = str(value or "").replace("đ", "d").replace("Đ", "D")
@@ -105,16 +117,26 @@ class IntentionAnalyzer:
 
     def _load_optional_model(self) -> None:
         path = self.settings.tier3_model_path
+        if not path:
+            default_path = APP_DIR / "data" / "tier3_lgbm.joblib"
+            if default_path.is_file():
+                path = str(default_path)
         if not path or not Path(path).is_file():
             return
         try:
             import joblib
 
-            self._model = joblib.load(path)
-            # Rules-v1 remains active until LightGBM inference is wired into analyze()
-            self._model_name = "calibrated-rules-v1"
+            loaded = joblib.load(path)
+            if isinstance(loaded, dict) and "model" in loaded:
+                self._model = loaded["model"]
+                self._feature_names = list(loaded.get("feature_names") or [])
+            else:
+                self._model = loaded
+                self._feature_names = []
+            self._model_name = "lightgbm-calibrated-v1"
         except Exception:  # noqa: BLE001 - optional model must not break scans
             self._model = None
+            self._feature_names = []
             self._model_name = "calibrated-rules-v1"
 
     def analyze(
@@ -206,6 +228,16 @@ class IntentionAnalyzer:
                     credential_form = True
                     break
 
+        # A form that pairs a phone number with OTP/password/CCCD/PIN is a much
+        # stronger credential-harvesting pattern than any single field alone.
+        # This is a rule feature, so it stays auditable and can be replaced by
+        # the calibrated model later.
+        credential_combo = bool(
+            credential_form
+            and phone_fields > 0
+            and (password_fields or otp_fields or cccd_fields or pin_fields or card_fields)
+        )
+
         keyword_hits = tier1.get("keyword_hits") or {}
         credential_keywords = len(keyword_hits.get("credential") or [])
         urgency_keywords = len(keyword_hits.get("urgency") or [])
@@ -248,6 +280,34 @@ class IntentionAnalyzer:
             any(word in _norm(button.get("text")) for word in _CTA_WORDS)
             for button in buttons
         )
+        biometric_btn = next(
+            (
+                button
+                for button in buttons
+                if any(word in _norm(button.get("text")) for word in ("camera", "khuon mat", "sinh trac"))
+                and isinstance(button.get("bbox"), list)
+                and len(button.get("bbox")) == 4
+                and float(button["bbox"][2]) > 0
+                and float(button["bbox"][3]) > 0
+            ),
+            None,
+        )
+        biometric_bbox = (
+            {
+                "x": round(max(0.0, float(biometric_btn["bbox"][0])), 4),
+                "y": round(max(0.0, float(biometric_btn["bbox"][1])), 4),
+                "w": round(min(1.0, float(biometric_btn["bbox"][2])), 4),
+                "h": round(min(1.0, float(biometric_btn["bbox"][3])), 4),
+                "label": "BIOMETRIC CAMERA",
+                "confidence": 0.9,
+            }
+            if biometric_btn is not None
+            else None
+        )
+        biometric_camera_request = (
+            _count_words(text + " " + title, _BIOMETRIC_WORDS) >= 2
+            or biometric_btn is not None
+        )
         iframe_count = int(counts.get("iframes") or 0)
         text_length = int(dom.get("text_length") or len(text))
         form_count = len(forms)
@@ -263,6 +323,7 @@ class IntentionAnalyzer:
             "email_fields": email_fields,
             "credential_fields": credential_fields,
             "credential_form": credential_form,
+            "credential_combo": credential_combo,
             "forms": form_count,
             "inputs": input_count,
             "external_form_actions": external_form_actions,
@@ -288,11 +349,55 @@ class IntentionAnalyzer:
             "iframe_count": iframe_count,
             "password_autocomplete_off": password_autocomplete_off,
             "cta_urgency": cta_urgency,
+            "biometric_camera_request": biometric_camera_request,
+            "high_risk_financial_form": bool(
+                otp_fields > 0 or pin_fields > 0 or cccd_fields > 0 or card_fields > 0
+            ),
+            "generic_login_form": bool(
+                password_fields > 0
+                and otp_fields == 0
+                and pin_fields == 0
+                and cccd_fields == 0
+                and card_fields == 0
+            ),
         }
 
         contributions = self._contributions(features)
-        points = max(0, min(100, round(sum(item["points"] for item in contributions))))
-        probability = round(1 / (1 + math.exp(-(points - 50) / 12)), 4)
+        rule_points = max(0, min(100, round(sum(item["points"] for item in contributions))))
+        if self._model is not None and getattr(self, "_feature_names", None):
+            try:
+                vec = [[float(features.get(name, 0) or 0) for name in self._feature_names]]
+                lgb_prob = float(self._model.predict_proba(vec)[0][1])
+                if features.get("allowlisted"):
+                    lgb_prob = min(lgb_prob, 0.15) if rule_points > 0 else 0.0
+                probability = round(max(0.0, min(1.0, lgb_prob)), 4)
+                points = max(0, min(100, round(probability * 100)))
+                if features.get("allowlisted"):
+                    points = min(points, rule_points)
+            except Exception:  # noqa: BLE001
+                points = rule_points
+                probability = round(1 / (1 + math.exp(-(points - 50) / 12)), 4)
+        else:
+            points = rule_points
+            probability = round(1 / (1 + math.exp(-(points - 50) / 12)), 4)
+        # Safety floor: a calibrated model must never downgrade a page that
+        # visibly collects OTP/PIN/CCCD/card below the transparent rule score.
+        # This matters most when Tier 2 is unavailable and the weighted blend
+        # has less evidence, which previously let such pages fall to BENIGN.
+        if features.get("high_risk_financial_form") and points < rule_points:
+            points = rule_points
+            probability = round(
+                max(probability, 1 / (1 + math.exp(-(points - 50) / 12))), 4
+            )
+        if (
+            features.get("generic_login_form")
+            and not features.get("high_risk_financial_form")
+            and not features.get("brand_domain_mismatch")
+            and not features.get("http_form_actions")
+            and not features.get("tls_error")
+        ):
+            points = min(points, 64)
+            probability = min(probability, 0.64)
         label = "IMPOSTOR" if points >= 65 else "ABSTAIN" if points >= 35 else "BENIGN"
         if label == "IMPOSTOR":
             confidence = min(0.97, 0.6 + (points - 65) / 90)
@@ -311,12 +416,14 @@ class IntentionAnalyzer:
             "model": self._model_name,
             "features": features,
             "top_features": contributions[:8],
+            "biometric_bbox": biometric_bbox,
             "duration_ms": round((time.perf_counter() - started) * 1000, 2),
         }
 
     def _contributions(self, features: dict) -> list[dict]:
         weights = [
             ("credential_form", 12, "Form có ô mật khẩu/OTP/thẻ"),
+            ("credential_combo", 10, "Form thu thập SĐT + OTP/mật khẩu/CCCD"),
             ("password_fields", 10, "Có ô mật khẩu"),
             ("otp_fields", 10, "Có ô OTP/PIN/CCCD"),
             ("pin_fields", 4, "Có ô PIN"),
@@ -339,6 +446,7 @@ class IntentionAnalyzer:
             ("iframe_count", 3, "Có iframe nhúng"),
             ("password_autocomplete_off", 4, "Ô mật khẩu tắt autocomplete"),
             ("cta_urgency", 4, "Nút CTA hối thúc"),
+            ("biometric_camera_request", 8, "Yêu cầu mở Camera / Sinh trắc học (eKYC)"),
         ]
         contributions: list[dict] = []
         for code, points, label in weights:

@@ -1,26 +1,54 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import httpx
+
 VN_TZ = timezone(timedelta(hours=7))
+logger = logging.getLogger(__name__)
 
 
 class CaseStore:
-    """Local SQLite + artifact store mirroring Supabase `scan_cases` schema."""
+    """Case & artifact store: uses Supabase Postgres/Storage when configured, SQLite locally."""
 
-    def __init__(self, data_dir: Path) -> None:
+    def __init__(
+        self,
+        data_dir: Path,
+        *,
+        supabase_url: str | None = None,
+        supabase_key: str | None = None,
+        supabase_bucket: str = "scan-screenshots",
+    ) -> None:
         self.data_dir = data_dir
         self.screenshots_dir = data_dir / "screenshots"
         self.html_dir = data_dir / "html"
         self.db_path = data_dir / "brandshield.sqlite3"
         self.screenshots_dir.mkdir(parents=True, exist_ok=True)
         self.html_dir.mkdir(parents=True, exist_ok=True)
+        sb_url = (supabase_url or "").strip().rstrip("/")
+        if sb_url.endswith("/rest/v1"):
+            sb_url = sb_url[: -len("/rest/v1")].rstrip("/")
+        self.supabase_url = sb_url or None
+        self.supabase_key = supabase_key or None
+        self.supabase_bucket = supabase_bucket or "scan-screenshots"
         self._init_db()
+
+    @property
+    def supabase_enabled(self) -> bool:
+        return bool(self.supabase_url and self.supabase_key)
+
+    def _sb_headers(self, *, content_type: str = "application/json") -> dict[str, str]:
+        return {
+            "apikey": self.supabase_key or "",
+            "Authorization": f"Bearer {self.supabase_key or ''}",
+            "Content-Type": content_type,
+        }
 
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
@@ -98,6 +126,36 @@ class CaseStore:
                     expires_at,
                 ),
             )
+
+        if self.supabase_enabled:
+            try:
+                row = {
+                    "case_id": result["case_id"],
+                    "input_url": result["input_url"],
+                    "final_url": capture.get("final_url"),
+                    "source": result.get("source", "QUICK_CHECK"),
+                    "verdict": decision.get("verdict", "ABSTAIN_NEEDS_REVIEW"),
+                    "risk_score": float(decision.get("risk_score", 0.0)),
+                    "calibrated_prob": float(decision.get("calibrated_prob", 0.0)),
+                    "review_status": review.get("status", "PENDING"),
+                    "analyst_note": review.get("analyst_note", ""),
+                    "reviewed_by": review.get("reviewed_by"),
+                    "reviewed_at": review.get("reviewed_at"),
+                    "sha256_hash": evidence.get("sha256_hash", ""),
+                    "payload": result,
+                    "scanned_at": result["scanned_at"],
+                }
+                httpx.post(
+                    f"{self.supabase_url}/rest/v1/scan_cases",
+                    headers={
+                        **self._sb_headers(),
+                        "Prefer": "resolution=merge-duplicates",
+                    },
+                    json=row,
+                    timeout=5.0,
+                ).raise_for_status()
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Supabase save_case failed (SQLite kept): %s", type(exc).__name__)
 
     def get_cached_case(self, input_url: str) -> dict | None:
         now_iso = datetime.now(VN_TZ).isoformat()
@@ -212,12 +270,44 @@ class CaseStore:
                 (status, analyst_note, reviewed_by, reviewed_at, payload_json, case_id),
             )
 
+        if self.supabase_enabled:
+            try:
+                httpx.patch(
+                    f"{self.supabase_url}/rest/v1/scan_cases?case_id=eq.{case_id}",
+                    headers=self._sb_headers(),
+                    json={
+                        "review_status": status,
+                        "analyst_note": analyst_note,
+                        "reviewed_by": reviewed_by,
+                        "reviewed_at": reviewed_at,
+                        "payload": existing,
+                    },
+                    timeout=5.0,
+                ).raise_for_status()
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Supabase update_review failed: %s", type(exc).__name__)
+
         return {"case_id": case_id, "review": review_obj}
 
-    def save_screenshot(self, case_id: str, png: bytes) -> Path:
+    def save_screenshot(self, case_id: str, png: bytes) -> str:
         path = self.screenshots_dir / f"{case_id}.png"
         path.write_bytes(png)
-        return path
+        if self.supabase_enabled:
+            try:
+                obj_path = f"{case_id}.png"
+                httpx.post(
+                    f"{self.supabase_url}/storage/v1/object/{self.supabase_bucket}/{obj_path}",
+                    headers={
+                        **self._sb_headers(content_type="image/png"),
+                        "x-upsert": "true",
+                    },
+                    content=png,
+                    timeout=8.0,
+                ).raise_for_status()
+                return f"{self.supabase_url}/storage/v1/object/public/{self.supabase_bucket}/{obj_path}"
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Supabase screenshot upload failed: %s", type(exc).__name__)
+        return f"/api/v1/artifacts/{case_id}/screenshot"
 
     def save_html(self, case_id: str, html: str) -> Path:
         path = self.html_dir / f"{case_id}.html"

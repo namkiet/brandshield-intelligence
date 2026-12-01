@@ -61,6 +61,7 @@ function getLogoBoxStyle(item: ScanResult, bbox: BoundingBox): BoxStyle {
 function NormalizedBboxLayer({
   logoBbox,
   formBbox,
+  biometricBbox,
   logoStyle,
   showLogo,
   showForm,
@@ -68,6 +69,7 @@ function NormalizedBboxLayer({
 }: {
   logoBbox: BoundingBox | null;
   formBbox: BoundingBox | null;
+  biometricBbox?: BoundingBox | null;
   logoStyle: BoxStyle | null;
   showLogo: boolean;
   showForm: boolean;
@@ -75,11 +77,13 @@ function NormalizedBboxLayer({
 }) {
   const activeLogo = showLogo && logoBbox && logoStyle ? logoBbox : null;
   const activeForm = showForm && formBbox ? formBbox : null;
+  const activeBiometric = showForm && biometricBbox ? biometricBbox : null;
 
-  if (!activeLogo && !activeForm) return null;
+  if (!activeLogo && !activeForm && !activeBiometric) return null;
 
   const clampedLogo = activeLogo ? clampNormalizedBbox(activeLogo) : null;
   const clampedForm = activeForm ? clampNormalizedBbox(activeForm) : null;
+  const clampedBiometric = activeBiometric ? clampNormalizedBbox(activeBiometric) : null;
 
   return (
     <>
@@ -111,6 +115,19 @@ function NormalizedBboxLayer({
             fill="rgba(245, 158, 11, 0.14)"
             stroke="#f59e0b"
             strokeWidth={highlighted === "form" ? 3 : 2}
+            vectorEffect="non-scaling-stroke"
+            rx={0.5}
+          />
+        )}
+        {clampedBiometric && (
+          <rect
+            x={clampedBiometric.x * 100}
+            y={clampedBiometric.y * 100}
+            width={clampedBiometric.w * 100}
+            height={clampedBiometric.h * 100}
+            fill="rgba(225, 29, 72, 0.14)"
+            stroke="#e11d48"
+            strokeWidth={2}
             vectorEffect="non-scaling-stroke"
             rx={0.5}
           />
@@ -155,6 +172,27 @@ function NormalizedBboxLayer({
             } ${clampedForm.alignRight ? "right-0" : "left-0"}`}
           >
             {activeForm.label} {Math.round(activeForm.confidence * 100)}%
+          </span>
+        </div>
+      )}
+
+      {activeBiometric && clampedBiometric && (
+        <div
+          style={{
+            left: `${clampedBiometric.x * 100}%`,
+            top: `${clampedBiometric.y * 100}%`,
+            width: `${clampedBiometric.w * 100}%`,
+            height: `${clampedBiometric.h * 100}%`,
+          }}
+          className="pointer-events-none absolute"
+        >
+          <span
+            style={{ backgroundColor: "#e11d48" }}
+            className={`font-mono-tech absolute whitespace-nowrap rounded-[2px] px-1.5 py-0.5 text-[10px] font-semibold text-white shadow-sm ${
+              clampedBiometric.pushLabelBelow ? "top-full mt-1" : "-top-5"
+            } ${clampedBiometric.alignRight ? "right-0" : "left-0"}`}
+          >
+            {activeBiometric.label || "BIOMETRIC CAMERA"} {Math.round(activeBiometric.confidence * 100)}%
           </span>
         </div>
       )}
@@ -301,6 +339,7 @@ export function VisualEvidenceViewer({
               <NormalizedBboxLayer
                 logoBbox={l2.logo_bbox}
                 formBbox={l3.form_bbox}
+                biometricBbox={l3.biometric_bbox}
                 logoStyle={logoStyle}
                 showLogo={showLogo}
                 showForm={showForm}
@@ -496,6 +535,7 @@ export function VisualEvidenceViewer({
                   <NormalizedBboxLayer
                     logoBbox={l2.logo_bbox}
                     formBbox={l3.form_bbox}
+                    biometricBbox={l3.biometric_bbox}
                     logoStyle={logoStyle}
                     showLogo={showLogo}
                     showForm={showForm}

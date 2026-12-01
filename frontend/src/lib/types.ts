@@ -49,6 +49,7 @@ export interface Layer3Intention {
   urgency_cues: string[];
   intention_score: number;
   form_bbox: BoundingBox | null;
+  biometric_bbox?: BoundingBox | null;
 }
 
 export interface ScanCapture {
