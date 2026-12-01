@@ -143,9 +143,14 @@ def _extract_preliminary_layer3(
                 sensitive_fields.append(f)
         if set(m_fields) & _CREDENTIAL_TYPES:
             modal_credential_form = True
-            if best_form is None and modal.get("bbox") is not None:
-                best_form = modal
-                best_fields = m_fields
+            if modal.get("bbox") is not None:
+                m_box = modal["bbox"]
+                m_area = float(m_box[2]) * float(m_box[3]) if isinstance(m_box, (list, tuple)) and len(m_box) == 4 else 0.0
+                b_box = best_form.get("bbox") if best_form else None
+                b_area = float(b_box[2]) * float(b_box[3]) if isinstance(b_box, (list, tuple)) and len(b_box) == 4 else 0.0
+                if best_form is None or m_area > b_area:
+                    best_form = modal
+                    best_fields = m_fields
 
     if not sensitive_fields and flat_inputs:
         sensitive_fields = _classify_inputs(flat_inputs)
