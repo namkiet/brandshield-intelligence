@@ -144,8 +144,9 @@ class CaseStore:
                     "sha256_hash": evidence.get("sha256_hash", ""),
                     "payload": result,
                     "scanned_at": result["scanned_at"],
+                    "expires_at": expires_at,
                 }
-                httpx.post(
+                resp = httpx.post(
                     f"{self.supabase_url}/rest/v1/scan_cases",
                     headers={
                         **self._sb_headers(),
@@ -153,9 +154,56 @@ class CaseStore:
                     },
                     json=row,
                     timeout=5.0,
-                ).raise_for_status()
+                )
+                if resp.status_code == 400 and "expires_at" in row:
+                    fallback_row = {k: v for k, v in row.items() if k != "expires_at"}
+                    resp = httpx.post(
+                        f"{self.supabase_url}/rest/v1/scan_cases",
+                        headers={
+                            **self._sb_headers(),
+                            "Prefer": "resolution=merge-duplicates",
+                        },
+                        json=fallback_row,
+                        timeout=5.0,
+                    )
+                resp.raise_for_status()
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Supabase save_case failed (SQLite kept): %s", type(exc).__name__)
+
+    def _hydrate_local(self, payload: dict, *, expires_at: str | None = None) -> None:
+        decision = payload.get("decision") or {}
+        review = payload.get("review") or {}
+        capture = payload.get("capture") or {}
+        evidence = payload.get("evidence_summary") or {}
+        exp = expires_at or (datetime.now(VN_TZ) + timedelta(minutes=15)).isoformat()
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT OR REPLACE INTO scan_cases (
+                    case_id, input_url, final_url, source, verdict,
+                    risk_score, calibrated_prob, review_status, analyst_note,
+                    reviewed_by, reviewed_at, sha256_hash, payload,
+                    scanned_at, expires_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    payload["case_id"],
+                    payload["input_url"],
+                    capture.get("final_url"),
+                    payload.get("source", "QUICK_CHECK"),
+                    decision.get("verdict", "ABSTAIN_NEEDS_REVIEW"),
+                    float(decision.get("risk_score", 0.0)),
+                    float(decision.get("calibrated_prob", 0.0)),
+                    review.get("status", "PENDING"),
+                    review.get("analyst_note", ""),
+                    review.get("reviewed_by"),
+                    review.get("reviewed_at"),
+                    evidence.get("sha256_hash", ""),
+                    json.dumps(payload, ensure_ascii=False),
+                    payload["scanned_at"],
+                    exp,
+                ),
+            )
 
     def get_cached_case(self, input_url: str) -> dict | None:
         now_iso = datetime.now(VN_TZ).isoformat()
@@ -169,9 +217,48 @@ class CaseStore:
                 """,
                 (input_url, now_iso),
             ).fetchone()
-        if row is None:
-            return None
-        return json.loads(row["payload"])
+        if row is not None:
+            return json.loads(row["payload"])
+
+        if self.supabase_enabled:
+            try:
+                resp = httpx.get(
+                    f"{self.supabase_url}/rest/v1/scan_cases",
+                    headers=self._sb_headers(),
+                    params={
+                        "input_url": f"eq.{input_url}",
+                        "expires_at": f"gt.{now_iso}",
+                        "order": "scanned_at.desc",
+                        "limit": "1",
+                        "select": "payload,expires_at",
+                    },
+                    timeout=5.0,
+                )
+                if resp.status_code == 400:
+                    resp = httpx.get(
+                        f"{self.supabase_url}/rest/v1/scan_cases",
+                        headers=self._sb_headers(),
+                        params={
+                            "input_url": f"eq.{input_url}",
+                            "order": "scanned_at.desc",
+                            "limit": "1",
+                            "select": "payload,scanned_at",
+                        },
+                        timeout=5.0,
+                    )
+                resp.raise_for_status()
+                items = resp.json()
+                if isinstance(items, list) and items and isinstance(items[0].get("payload"), dict):
+                    item0 = items[0]
+                    if "expires_at" not in item0 and item0.get("scanned_at"):
+                        scanned_dt = datetime.fromisoformat(str(item0["scanned_at"]))
+                        if scanned_dt + timedelta(minutes=15) <= datetime.now(VN_TZ):
+                            return None
+                    self._hydrate_local(item0["payload"], expires_at=item0.get("expires_at"))
+                    return item0["payload"]
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Supabase get_cached_case failed: %s", type(exc).__name__)
+        return None
 
     def get_case(self, case_id: str) -> dict | None:
         with self._connect() as connection:
@@ -179,9 +266,25 @@ class CaseStore:
                 "SELECT payload FROM scan_cases WHERE case_id = ?",
                 (case_id,),
             ).fetchone()
-        if row is None:
-            return None
-        return json.loads(row["payload"])
+        if row is not None:
+            return json.loads(row["payload"])
+
+        if self.supabase_enabled:
+            try:
+                resp = httpx.get(
+                    f"{self.supabase_url}/rest/v1/scan_cases",
+                    headers=self._sb_headers(),
+                    params={"case_id": f"eq.{case_id}", "select": "payload,expires_at", "limit": "1"},
+                    timeout=5.0,
+                )
+                resp.raise_for_status()
+                items = resp.json()
+                if isinstance(items, list) and items and isinstance(items[0].get("payload"), dict):
+                    self._hydrate_local(items[0]["payload"], expires_at=items[0].get("expires_at"))
+                    return items[0]["payload"]
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Supabase get_case failed: %s", type(exc).__name__)
+        return None
 
     def list_cases(
         self,
@@ -191,6 +294,47 @@ class CaseStore:
         limit: int = 50,
         offset: int = 0,
     ) -> dict:
+        if self.supabase_enabled:
+            try:
+                params: dict[str, str] = {"order": "scanned_at.desc", "select": "verdict,payload"}
+                if verdict:
+                    params["verdict"] = f"eq.{verdict}"
+                if review_status:
+                    params["review_status"] = f"eq.{review_status}"
+                resp = httpx.get(
+                    f"{self.supabase_url}/rest/v1/scan_cases",
+                    headers=self._sb_headers(),
+                    params=params,
+                    timeout=5.0,
+                )
+                resp.raise_for_status()
+                all_rows = resp.json()
+                all_resp = httpx.get(
+                    f"{self.supabase_url}/rest/v1/scan_cases",
+                    headers=self._sb_headers(),
+                    params={"select": "verdict"},
+                    timeout=5.0,
+                )
+                all_resp.raise_for_status()
+                summary_counts = {
+                    "IMPOSTOR_SUSPECTED": 0,
+                    "ABSTAIN_NEEDS_REVIEW": 0,
+                    "BENIGN": 0,
+                }
+                for r in all_resp.json():
+                    v = r.get("verdict")
+                    if v in summary_counts:
+                        summary_counts[v] += 1
+                sliced = all_rows[offset : offset + limit]
+                return {
+                    "total": len(all_rows),
+                    "limit": limit,
+                    "offset": offset,
+                    "summary_counts": summary_counts,
+                    "items": [r["payload"] for r in sliced if isinstance(r.get("payload"), dict)],
+                }
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Supabase list_cases failed (falling back to SQLite): %s", type(exc).__name__)
         clauses: list[str] = []
         params: list[object] = []
         if verdict:

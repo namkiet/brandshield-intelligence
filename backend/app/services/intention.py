@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import re
 import time
@@ -9,6 +10,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from ..config import Settings
+
+logger = logging.getLogger(__name__)
 
 APP_DIR = Path(__file__).resolve().parent.parent
 BRANDS_PATH = APP_DIR / "data" / "brands.json"
@@ -134,7 +137,8 @@ class IntentionAnalyzer:
                 self._model = loaded
                 self._feature_names = []
             self._model_name = "lightgbm-calibrated-v1"
-        except Exception:  # noqa: BLE001 - optional model must not break scans
+        except Exception as exc:  # noqa: BLE001 - optional model must not break scans
+            logger.warning("Failed to load Tier 3 LightGBM model (%s): %s", path, exc)
             self._model = None
             self._feature_names = []
             self._model_name = "calibrated-rules-v1"
@@ -292,18 +296,21 @@ class IntentionAnalyzer:
             ),
             None,
         )
-        biometric_bbox = (
-            {
-                "x": round(max(0.0, float(biometric_btn["bbox"][0])), 4),
-                "y": round(max(0.0, float(biometric_btn["bbox"][1])), 4),
-                "w": round(min(1.0, float(biometric_btn["bbox"][2])), 4),
-                "h": round(min(1.0, float(biometric_btn["bbox"][3])), 4),
-                "label": "BIOMETRIC CAMERA",
-                "confidence": 0.9,
-            }
-            if biometric_btn is not None
-            else None
-        )
+        biometric_bbox = None
+        if biometric_btn is not None:
+            bx = float(biometric_btn["bbox"][0])
+            by = float(biometric_btn["bbox"][1])
+            bw = float(biometric_btn["bbox"][2])
+            bh = float(biometric_btn["bbox"][3])
+            if 0.0 <= bx < 1.0 and 0.0 <= by < 1.0:
+                biometric_bbox = {
+                    "x": round(bx, 4),
+                    "y": round(by, 4),
+                    "w": round(min(bw, 1.0 - bx), 4),
+                    "h": round(min(bh, 1.0 - by), 4),
+                    "label": "BIOMETRIC CAMERA",
+                    "confidence": 0.9,
+                }
         biometric_camera_request = (
             _count_words(text + " " + title, _BIOMETRIC_WORDS) >= 2
             or biometric_btn is not None

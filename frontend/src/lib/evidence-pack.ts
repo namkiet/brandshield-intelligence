@@ -309,7 +309,7 @@ export async function downloadEvidencePdf(item: ScanResult): Promise<void> {
     { text: "3. PHÂN TÍCH ĐA PHƯƠNG THỨC 3 TẦNG", style: "sectionTitle" },
     {
       ul: [
-        `Tầng 1 (Lexical & Allowlist): Domain ${l1.registered_domain} · Allowlist: ${l1.is_allowlisted ? "Có" : "Không"} · Typosquat: ${(l1.typosquat_similarity * 100).toFixed(0)}% · Điểm: ${(l1.baseline_score * 100).toFixed(0)}%`,
+        `Tầng 1 (Lexical & Allowlist): Domain ${l1.registered_domain ?? "—"} · Allowlist: ${l1.is_allowlisted ? "Có" : "Không"} · Typosquat: ${(l1.typosquat_similarity * 100).toFixed(0)}% · Điểm: ${(l1.baseline_score * 100).toFixed(0)}%`,
         `Tầng 2 (Visual Brand ONNX): Thương hiệu ${l2.detected_brand ?? "Không khớp"} · Độ tương đồng: ${(l2.visual_similarity * 100).toFixed(0)}% · Brand Mismatch: ${l2.brand_domain_mismatch ? "Có" : "Không"} · ${l2.visual_latency_ms} ms`,
         `Tầng 3 (DOM Intention): Credential form: ${l3.has_credential_form ? "Có" : "Không"} · Trường nhạy cảm: ${l3.sensitive_fields.join(", ") || "Không"} · Gửi ngoài domain: ${l3.external_form_action ? "Có" : "Không"} · Điểm: ${(l3.intention_score * 100).toFixed(0)}%`,
       ],
