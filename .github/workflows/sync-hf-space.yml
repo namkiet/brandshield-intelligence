@@ -1,0 +1,127 @@
+name: Sync Backend to HF Space
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/app/**"
+      - "backend/packages.txt"
+      - "backend/requirements.txt"
+      - "shared/api_contract.json"
+      - "benchmark/benchmark_results.json"
+      - "benchmark/README.md"
+      - ".github/workflows/sync-hf-space.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: sync-hf-space
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install huggingface_hub
+        run: pip install --no-cache-dir "huggingface_hub>=0.26,<1.0"
+
+      - name: Sync changed backend files to Hugging Face Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          SPACE_ID: namkiett/brandshield-backend
+        run: |
+          python - << 'PY'
+          import hashlib
+          import os
+          import pathlib
+          import subprocess
+          import sys
+          from huggingface_hub import CommitOperationAdd, CommitOperationDelete, HfApi
+          from huggingface_hub.hf_api import RepoFile
+
+          token = os.environ.get("HF_TOKEN", "").strip()
+          if not token:
+              print("::error::Missing HF_TOKEN secret in GitHub repository settings (Settings -> Secrets and variables -> Actions).")
+              sys.exit(1)
+
+          space_id = os.environ["SPACE_ID"]
+          root = pathlib.Path(".")
+
+          tracked = subprocess.check_output(
+              [
+                  "git",
+                  "ls-files",
+                  "backend/app/",
+                  "shared/api_contract.json",
+                  "benchmark/README.md",
+                  "benchmark/benchmark_results.json",
+              ],
+              text=True,
+          ).splitlines()
+
+          desired: dict[str, bytes] = {}
+          for rel in tracked:
+              p = root / rel
+              if p.is_file():
+                  desired[rel] = p.read_bytes()
+
+          desired["packages.txt"] = (root / "backend" / "packages.txt").read_bytes()
+
+          req_lines = []
+          for line in (root / "backend" / "requirements.txt").read_text(encoding="utf-8").splitlines():
+              if line.startswith("gradio"):
+                  req_lines.append("# Gradio is pinned by the Hugging Face Spaces SDK.")
+              elif line.startswith("# Testing") or line.startswith("pytest-asyncio"):
+                  continue
+              else:
+                  req_lines.append(line)
+          desired["requirements.txt"] = ("\n".join(req_lines).rstrip() + "\n").encode("utf-8")
+
+          api = HfApi(token=token)
+          remote_hashes: dict[str, tuple[str, str]] = {}
+          for item in api.list_repo_tree(space_id, repo_type="space", recursive=True):
+              if isinstance(item, RepoFile):
+                  if item.lfs is not None:
+                      remote_hashes[item.path] = ("lfs", item.lfs.sha256)
+                  elif item.blob_id:
+                      remote_hashes[item.path] = ("git", item.blob_id)
+
+          def git_blob_sha1(data: bytes) -> str:
+              header = f"blob {len(data)}\0".encode("utf-8")
+              return hashlib.sha1(header + data).hexdigest()
+
+          ops = []
+          for rel, data in sorted(desired.items()):
+              remote = remote_hashes.get(rel)
+              if remote is not None:
+                  kind, digest = remote
+                  local_digest = hashlib.sha256(data).hexdigest() if kind == "lfs" else git_blob_sha1(data)
+                  if local_digest == digest:
+                      continue
+              ops.append(CommitOperationAdd(path_in_repo=rel, path_or_fileobj=data))
+
+          # Only prune deleted files inside backend/app/; preserve Space README.md, backend/app.py, .gitattributes.
+          for rel in sorted(remote_hashes):
+              if rel.startswith("backend/app/") and rel not in desired:
+                  ops.append(CommitOperationDelete(path_in_repo=rel))
+
+          if not ops:
+              print("HF Space is already up to date.")
+              sys.exit(0)
+
+          sha = os.environ.get("GITHUB_SHA", "manual")[:7]
+          info = api.create_commit(
+              repo_id=space_id,
+              repo_type="space",
+              operations=ops,
+              commit_message=f"chore(sync): sync backend from main ({sha})",
+          )
+          print(f"Synced {len(ops)} operation(s) to {space_id}: {info.commit_url}")
+          PY
