@@ -34,12 +34,17 @@
 ### Benchmark Performance (`131` Samples — Live Replay, `is_mock_preview: false`)
 Evaluated on [`benchmark/benchmark_results.json`](benchmark/benchmark_results.json) using 5-fold domain-grouped cross-validation (`130` domain groups, `dup:DUP-001` leakage guard):
 
+**1. Model Comparison (`131` Samples Overall)**
+| Model | Samples | Precision@K | Threat Recall | False Takedown Risk | Abstain Rate | Median Latency |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **BrandShield Multimodal (4-Tier + Conformal Gate)** | `131` | **`100.0%`** | **`89.2%`** | **`0.0%`** | `32.1%` | `795.6 ms` |
+| *Lexical Baseline (Tier 1 only)* | `131` | `—` | `0.0%` | `0.0%` | `0.0%` | `2.1 ms` |
+
+**2. 2-Slice Breakdown (`BrandShield Multimodal`)**
 | Evaluation Slice | Samples | Precision@K | Threat Recall | False Takedown Risk | Abstain Rate | Median Latency |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Overall (`BrandShield Multimodal`)** | `131` | **`100.0%`** | **`89.2%`** | **`0.0%`** | `32.1%` | `795.6 ms` |
 | **Cross-Domain Public Split** (`LNU-Phish` + public benign) | `99` | **`100.0%`** | **`87.5%`** | **`0.0%`** | `37.4%` | `791.6 ms` |
 | **VN Fintech Hard-Negative Stress Test** | `32` | `—` | **`100.0%`** | **`0.0%`** | `15.6%` | `815.5 ms` |
-| *Lexical Baseline (Overall comparison)* | `131` | `—` | `0.0%` | `0.0%` | `0.0%` | `2.1 ms` |
 
 ---
 
