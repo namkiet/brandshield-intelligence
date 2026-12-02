@@ -128,6 +128,7 @@ def _load_offline_replay_dataset(artifacts_root: Path) -> list[dict]:
                         "dom": _html_to_dom(str(rec.get("HTML") or "")),
                         "screenshot_path": spath,
                         "domain_group": domain_group,
+                        "brand_id": str(row.get("brand_id") or "NONE").upper(),
                         "slice": "cross_domain_public_split",
                         "sub_slice": eval_slice,
                     }
@@ -154,6 +155,7 @@ def _load_offline_replay_dataset(artifacts_root: Path) -> list[dict]:
                         "dom": dom,
                         "screenshot_path": spath if (spath.is_file() and spath.stat().st_size > 1000) else None,
                         "domain_group": domain_group,
+                        "brand_id": str(row.get("brand_id") or "NONE").upper(),
                         "slice": "vn_fintech_hard_negative_stress_test",
                         "sub_slice": eval_slice,
                     }
@@ -180,6 +182,7 @@ def _load_offline_replay_dataset(artifacts_root: Path) -> list[dict]:
                         "dom": dom,
                         "screenshot_path": spath if (spath and spath.is_file() and spath.stat().st_size > 1000) else None,
                         "domain_group": domain_group,
+                        "brand_id": str(row.get("brand_id") or "NONE").upper(),
                         "slice": "vn_fintech_hard_negative_stress_test",
                         "sub_slice": eval_slice,
                     }
@@ -421,6 +424,7 @@ def main() -> None:
                 "true_label": item["true_label"],
                 "slice": item["slice"],
                 "sub_slice": item["sub_slice"],
+                "brand_id": item.get("brand_id", "NONE"),
                 "domain_group": item["domain_group"],
                 "fold": group_to_fold[item["domain_group"]],
                 "b_pred": tier1["label"],
@@ -457,6 +461,17 @@ def main() -> None:
     vn_visual_evaluated = sum(
         1 for item in dataset if item["slice"] == "vn_fintech_hard_negative_stress_test" and item.get("screenshot_path") is not None
     )
+    vn_official_count = sum(1 for r in records if r["sub_slice"] == "vn_official_control")
+    vn_hard_negative_count = sum(1 for r in records if r["sub_slice"] == "vn_hard_negative_candidate")
+    vn_mock_sites_count = sum(1 for r in records if r["sub_slice"] == "synthetic_mock_sites")
+    vn_benign_count = vn_official_count + vn_hard_negative_count
+    vn_brand_count = len(
+        {
+            r["brand_id"]
+            for r in records
+            if r["slice"] == "vn_fintech_hard_negative_stress_test" and r["brand_id"] not in ("", "NONE")
+        }
+    )
 
     out = {
         "generated_at": datetime.now(VN_TZ).isoformat(),
@@ -469,13 +484,14 @@ def main() -> None:
             "ambiguous_count": overall["ambiguous_count"],
             "cross_domain_public_count": slice_public["sample_count"],
             "vn_fintech_stress_count": slice_vn["sample_count"],
-            "vn_official_control_count": sum(1 for r in records if r["sub_slice"] == "vn_official_control"),
-            "vn_hard_negative_count": sum(1 for r in records if r["sub_slice"] == "vn_hard_negative_candidate"),
-            "vn_mock_sites_count": sum(1 for r in records if r["sub_slice"] == "synthetic_mock_sites"),
+            "vn_official_control_count": vn_official_count,
+            "vn_hard_negative_count": vn_hard_negative_count,
+            "vn_mock_sites_count": vn_mock_sites_count,
             "vn_visual_evaluated_count": vn_visual_evaluated,
             "tier3_model": t3.model_name,
             "split_strategy": (
-                "2-Slice Offline Replay (99 LNU-Phish Cross-Domain + 33 VN Fintech Hard-Negative Stress-Test) "
+                f"2-Slice Offline Replay ({slice_public['sample_count']} LNU-Phish Cross-Domain + "
+                f"{slice_vn['sample_count']} VN Fintech Hard-Negative Stress-Test) "
                 "with 5-fold GroupKFold by domain_group & DUP-001 visual duplicate grouping"
             ),
         },
@@ -491,13 +507,19 @@ def main() -> None:
         },
         "slices": {
             "cross_domain_public_split": {
-                "label": "Cross-Domain Public Split (LNU-Phish Open-Set, 99 mẫu)",
-                "scope_note": "40 mẫu phishing quốc tế ngoài từ điển 12 thương hiệu VN — đo khả năng giữ 0% false takedown và chuyển sang ABSTAIN (threat_coverage_recall).",
+                "label": f"Cross-Domain Public Split (LNU-Phish Open-Set, {slice_public['sample_count']} mẫu)",
+                "scope_note": (
+                    f"{slice_public['impostor_count']} mẫu phishing quốc tế ngoài từ điển 12 thương hiệu VN — "
+                    "đo khả năng giữ 0% false takedown và chuyển sang ABSTAIN (threat_coverage_recall)."
+                ),
                 **slice_public,
             },
             "vn_fintech_hard_negative_stress_test": {
-                "label": "VN Fintech Hard-Negative Stress-Test (25 VN Benign + 8 VN Mock Sites)",
-                "scope_note": "Đo trực tiếp trên 12 thương hiệu VN, 13 trang báo chí/ví/TMĐT hard-negative và 8 trang kịch bản VN.",
+                "label": f"VN Fintech Hard-Negative Stress-Test ({vn_benign_count} VN Benign + {vn_mock_sites_count} VN Mock Sites)",
+                "scope_note": (
+                    f"Đo trực tiếp trên {vn_brand_count} thương hiệu VN, {vn_hard_negative_count} trang báo chí/ví/TMĐT "
+                    f"hard-negative và {vn_mock_sites_count} trang kịch bản VN."
+                ),
                 **slice_vn,
             },
         },

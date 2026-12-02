@@ -1,20 +1,20 @@
 {
-  "generated_at": "2026-12-02T18:33:01.175782+07:00",
+  "generated_at": "2026-12-02T18:58:49.038334+07:00",
   "is_mock_preview": false,
   "dataset_summary": {
-    "total_samples": 132,
-    "visual_evaluated_samples": 129,
+    "total_samples": 131,
+    "visual_evaluated_samples": 131,
     "impostor_count": 37,
-    "benign_count": 90,
+    "benign_count": 89,
     "ambiguous_count": 5,
     "cross_domain_public_count": 99,
-    "vn_fintech_stress_count": 33,
-    "vn_official_control_count": 12,
+    "vn_fintech_stress_count": 32,
+    "vn_official_control_count": 11,
     "vn_hard_negative_count": 13,
     "vn_mock_sites_count": 8,
-    "vn_visual_evaluated_count": 30,
+    "vn_visual_evaluated_count": 32,
     "tier3_model": "lightgbm-calibrated-v1",
-    "split_strategy": "2-Slice Offline Replay (99 LNU-Phish Cross-Domain + 33 VN Fintech Hard-Negative Stress-Test) with 5-fold GroupKFold by domain_group & DUP-001 visual duplicate grouping"
+    "split_strategy": "2-Slice Offline Replay (99 LNU-Phish Cross-Domain + 32 VN Fintech Hard-Negative Stress-Test) with 5-fold GroupKFold by domain_group & DUP-001 visual duplicate grouping"
   },
   "metrics_comparison": {
     "baseline_lexical": {
@@ -23,7 +23,7 @@
       "recall": 0.0,
       "false_takedown_risk": 0.0,
       "abstain_rate": 0.0,
-      "median_latency_ms": 1.9
+      "median_latency_ms": 2.1
     },
     "brandshield_multimodal": {
       "name": "BrandShield AI (3 Tầng + lightgbm-calibrated-v1 + Abstain)",
@@ -31,14 +31,14 @@
       "recall": 0.027,
       "threat_coverage_recall": 0.892,
       "false_takedown_risk": 0.0,
-      "abstain_rate": 0.318,
-      "median_latency_ms": 783.4
+      "abstain_rate": 0.321,
+      "median_latency_ms": 795.6
     }
   },
   "slices": {
     "cross_domain_public_split": {
       "label": "Cross-Domain Public Split (LNU-Phish Open-Set, 99 mẫu)",
-      "scope_note": "40 mẫu phishing quốc tế ngoài từ điển 12 thương hiệu VN — đo khả năng giữ 0% false takedown và chuyển sang ABSTAIN (threat_coverage_recall).",
+      "scope_note": "32 mẫu phishing quốc tế ngoài từ điển 12 thương hiệu VN — đo khả năng giữ 0% false takedown và chuyển sang ABSTAIN (threat_coverage_recall).",
       "sample_count": 99,
       "impostor_count": 32,
       "benign_count": 63,
@@ -48,7 +48,7 @@
         "recall": 0.0,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.0,
-        "median_latency_ms": 2.0
+        "median_latency_ms": 2.1
       },
       "brandshield_multimodal": {
         "precision_at_k": 1.0,
@@ -56,36 +56,36 @@
         "threat_coverage_recall": 0.875,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.374,
-        "median_latency_ms": 778.5
+        "median_latency_ms": 791.6
       }
     },
     "vn_fintech_hard_negative_stress_test": {
-      "label": "VN Fintech Hard-Negative Stress-Test (25 VN Benign + 8 VN Mock Sites)",
-      "scope_note": "Đo trực tiếp trên 12 thương hiệu VN, 13 trang báo chí/ví/TMĐT hard-negative và 8 trang kịch bản VN.",
-      "sample_count": 33,
+      "label": "VN Fintech Hard-Negative Stress-Test (24 VN Benign + 8 VN Mock Sites)",
+      "scope_note": "Đo trực tiếp trên 11 thương hiệu VN, 13 trang báo chí/ví/TMĐT hard-negative và 8 trang kịch bản VN.",
+      "sample_count": 32,
       "impostor_count": 5,
-      "benign_count": 27,
+      "benign_count": 26,
       "ambiguous_count": 1,
       "baseline_lexical": {
         "precision_at_k": null,
         "recall": 0.0,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.0,
-        "median_latency_ms": 1.6
+        "median_latency_ms": 2.0
       },
       "brandshield_multimodal": {
         "precision_at_k": null,
         "recall": 0.0,
         "threat_coverage_recall": 1.0,
         "false_takedown_risk": 0.0,
-        "abstain_rate": 0.152,
-        "median_latency_ms": 783.8
+        "abstain_rate": 0.156,
+        "median_latency_ms": 815.5
       }
     }
   },
   "group_kfold": {
     "n_splits": 5,
-    "unique_domain_groups": 131,
+    "unique_domain_groups": 130,
     "duplicate_groups_enforced": [
       "dup:DUP-001"
     ],
@@ -100,11 +100,11 @@
       },
       {
         "fold": 1,
-        "samples": 27,
-        "domain_groups": 27,
+        "samples": 26,
+        "domain_groups": 26,
         "false_takedown_risk": 0.0,
         "threat_coverage_recall": 1.0,
-        "abstain_rate": 0.37
+        "abstain_rate": 0.385
       },
       {
         "fold": 2,
@@ -119,16 +119,16 @@
         "samples": 26,
         "domain_groups": 26,
         "false_takedown_risk": 0.0,
-        "threat_coverage_recall": 1.0,
-        "abstain_rate": 0.231
+        "threat_coverage_recall": 0.857,
+        "abstain_rate": 0.269
       },
       {
         "fold": 4,
         "samples": 26,
         "domain_groups": 26,
         "false_takedown_risk": 0.0,
-        "threat_coverage_recall": 0.75,
-        "abstain_rate": 0.308
+        "threat_coverage_recall": 0.833,
+        "abstain_rate": 0.269
       }
     ]
   },

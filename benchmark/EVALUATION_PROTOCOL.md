@@ -1,6 +1,6 @@
 # EVALUATION PROTOCOL — BRANDSHIELD Q2 MULTIMODAL BENCHMARK (`v2.1.0`)
 
-**Ngày cập nhật:** 29/11/2026 | **Primary Manifest:** `benchmark/ground_truth.csv` (`132` mẫu) | **Secondary Manifest:** `benchmark/secondary_phreshphish_manifest.csv` (`123` mẫu)
+**Ngày cập nhật:** 02/12/2026 | **Primary Manifest:** `benchmark/ground_truth.csv` (`131` mẫu) | **Secondary Manifest:** `benchmark/secondary_phreshphish_manifest.csv` (`123` mẫu)
 
 ## 1. Quy tắc Đánh giá & Định nghĩa Chỉ số (Metrics)
 - **False Positive Rate (FPR):** `FP / (FP + TN)` trên các mẫu `BENIGN` đã xác minh. *(Lưu ý: Đã chuẩn hóa thuật ngữ thành **False Positive Rate**, không dùng "False Takedown Rate" vì tập benchmark không có dữ liệu quyết định/hành động gỡ bỏ thực tế.)*
@@ -9,24 +9,24 @@
 
 ## 2. Phân tách Phạm vi Ground Truth & Provisional Annotation Policy
 1. **General Phishing Evaluation (`phishing_label`):**
-   - Hợp lệ trên `131 / 132` mẫu có `phishing_label ∈ {PHISHING, BENIGN}` (`45 PHISHING`, `86 BENIGN`; loại `MOCK-008` có `UNKNOWN`).
+   - Hợp lệ trên `130 / 131` mẫu có `phishing_label ∈ {PHISHING, BENIGN}` (`45 PHISHING`, `85 BENIGN`; loại `MOCK-008` có `UNKNOWN`).
 2. **Verified Brand Impersonation (`brand_impersonation_label` trong `ground_truth.csv`):**
-   - Không tự động gán `PHISH -> IMPOSTOR`. `40` mẫu phishing LNU-Phish giữ nguyên `brand_impersonation_label = UNKNOWN`, `label_status = NEEDS_LABEL_CONFIRMATION` trong `ground_truth.csv`.
+   - Không tự động gán `PHISH -> IMPOSTOR`. Trong `40` mẫu phishing LNU-Phish: `32` mẫu giữ `brand_impersonation_label = UNKNOWN` / `label_status = NEEDS_LABEL_CONFIRMATION`, `8` mẫu đã review xong (`4` `NOT_BRAND_IMPERSONATION` với `ground_truth_label = BENIGN`, `4` `AMBIGUOUS`, `label_status = REVIEWED_CONFIRMED`).
 3. **Provisional Brand Attribution (`benchmark/brand_annotation.csv`):**
    - `32 / 40` mẫu phishing LNU-Phish được gán nhãn `AI_ASSISTED_PROVISIONAL` (`IMPOSTOR`, `open_set_eligible = true`, `closed_set_eligible = false` vì không nhắm 12 thương hiệu VN); `8 / 40` mẫu ở trạng thái `HUMAN_REVIEW_REQUIRED` (`benchmark/annotation_review_queue.csv`).
    - **Chính sách bắt buộc:** Kết quả tính trên `32` nhãn `AI_ASSISTED_PROVISIONAL` phải báo cáo tách biệt dưới mục **Provisional Open-Set Attribution**, không gộp vào **Independently Verified Ground Truth**.
 4. **Closed-Set vs Open-Set:**
-   - **Closed-Set (12 thương hiệu VN trong `brands.verified.json`):** Chỉ áp dụng cho `synthetic_mock_sites` (`MOCK-001..003, MOCK-005` nhắm `momo`; `MOCK-004` `NEEDS_MAPPING`) và `12` `OFFICIAL_DOMAIN_CONTROL` VN.
+   - **Closed-Set (12 thương hiệu VN trong `brands.verified.json`):** Chỉ áp dụng cho `synthetic_mock_sites` (`MOCK-001..003, MOCK-005` nhắm `momo`; `MOCK-004` `NEEDS_MAPPING`) và `11` `OFFICIAL_DOMAIN_CONTROL` VN.
    - **Open-Set:** Áp dụng cho các thương hiệu quốc tế (`32` mẫu provisional LNU-Phish và `41` mẫu `OUT_OF_DICTIONARY` trong `secondary_phreshphish_manifest.csv`).
 
 ## 3. Mẫu số Đánh giá theo Tầng (Modality-Specific Denominators)
-| Khả năng đánh giá | Mẫu đủ điều kiện (Primary `132`) | Mẫu không đủ điều kiện | Điều kiện / Ghi chú |
+| Khả năng đánh giá | Mẫu đủ điều kiện (Primary `131`) | Mẫu không đủ điều kiện | Điều kiện / Ghi chú |
 | :--- | :---: | :---: | :--- |
-| **Tier 1 — Lexical & Allowlist** | `132` | `0` | Chạy trực tiếp hoặc qua offline URL metadata |
-| **Tier 2 — Visual Brand Matcher (`SigLIP 2`)** | `131` | `1` (`VNB-007` `tpbank.vn` timeout) | `99` LNU-Phish + `24` VN live + `8` mocks (xử lý `RGBA->RGB` trong RAM, không lưu/chia sẻ ảnh derived LNU-Phish) |
-| **Tier 3 — Intention Analyzer** | `131` | `1` (`VNB-007`) | `99` LNU-Phish HTML + `24` VN same-session DOM + `8` mock HTML |
-| **Full Modality Complete (T1+T2+T3)** | `131` | `1` (`VNB-007`) | Có đủ URL/Metadata + Screenshot + HTML/DOM |
-| **Full Pipeline Runtime Ready (Live URL)** | `8` | `124` | `MOCK-001..008`; `99` LNU-Phish + `24` VN offline cần Offline Replay Adapter |
+| **Tier 1 — Lexical & Allowlist** | `131` | `0` | Chạy trực tiếp hoặc qua offline URL metadata |
+| **Tier 2 — Visual Brand Matcher (`SigLIP 2`)** | `131` | `0` | `99` LNU-Phish + `24` VN live + `8` mocks (xử lý `RGBA->RGB` trong RAM, không lưu/chia sẻ ảnh derived LNU-Phish) |
+| **Tier 3 — Intention Analyzer** | `131` | `0` | `99` LNU-Phish HTML + `24` VN same-session DOM + `8` mock HTML |
+| **Full Modality Complete (T1+T2+T3)** | `131` | `0` | Có đủ URL/Metadata + Screenshot + HTML/DOM |
+| **Full Pipeline Runtime Ready (Live URL)** | `8` | `123` | `MOCK-001..008`; `99` LNU-Phish + `24` VN offline cần Offline Replay Adapter |
 
 ## 4. Chống Rò rỉ Dữ liệu (Domain & Visual Duplicate Grouping)
 - Sử dụng `GroupKFold` theo `domain_group` (chuẩn hóa PSL `tldextract==5.1.2`).

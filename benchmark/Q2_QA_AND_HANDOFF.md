@@ -4,9 +4,9 @@
 
 ## 1. Bàn giao cho Nam (AI & Backend — `N2.1` & `N3.1`)
 - **Dataset & Manifests:**
-  - Primary multimodal (`132` mẫu): `benchmark/ground_truth.csv`, `benchmark/evaluation_manifest.csv`, `benchmark/dataset_summary.json` (`T1=132`, `T2=131`, `T3=131`, `Multimodal=131`, `Runtime=8`, `OfflineAdapter=123`).
+  - Primary multimodal (`131` mẫu): `benchmark/ground_truth.csv`, `benchmark/evaluation_manifest.csv`, `benchmark/dataset_summary.json` (`T1=131`, `T2=131`, `T3=131`, `Multimodal=131`, `Runtime=8`, `OfflineAdapter=123`).
   - Secondary T1/T3 (`123` mẫu): `benchmark/secondary_phreshphish_manifest.csv`.
-  - Annotations & Quality: `benchmark/brand_annotation.csv` (`32` provisional + `8` review), `benchmark/annotation_review_queue.csv`, `benchmark/screenshot_manifest.csv` (`131`), `benchmark/artifact_manifest.csv` (`132`), `benchmark/screenshot_quality_report.csv`, `benchmark/duplicate_image_groups.csv` (`DUP-001`: `MM-064` + `MM-067`), `benchmark/image_preprocessing_manifest.csv`.
+  - Annotations & Quality: `benchmark/brand_annotation.csv` (`32` provisional + `8` review), `benchmark/annotation_review_queue.csv`, `benchmark/screenshot_manifest.csv` (`131`), `benchmark/artifact_manifest.csv` (`131`), `benchmark/screenshot_quality_report.csv`, `benchmark/duplicate_image_groups.csv` (`DUP-001`: `MM-064` + `MM-067`), `benchmark/image_preprocessing_manifest.csv`.
 - **Scripts tái lập di động (0 đường dẫn cứng):**
   - `python benchmark/prepare_dataset.py --help`
   - `python benchmark/validate_dataset.py --manifest-csv benchmark/ground_truth.csv --secondary-manifest-csv benchmark/secondary_phreshphish_manifest.csv`
@@ -40,11 +40,12 @@
 3. **Mở Pull Request** từ `docs/quang-q1-q2-alignment` -> `main` sau khi Nam & Kiệt hoàn tất review/merge nhánh feature.
 
 ## 4. Kết quả chạy Benchmark thật 2 lát cắt (`Issue #26`, `02/12/2026`)
-- **Offline Replay Adapter (`benchmark/evaluate.py`):** Nạp `132` mẫu từ `benchmark/ground_truth.csv` (`99` LNU-Phish + `25` VN benign + `8` VN mock sites; trong đó **`129/132` mẫu có ảnh chụp thật cho Tier 2** — `3` mẫu `VNB-002`, `VNB-007`, `VNB-012` lỗi capture đã được ghi nhận `screenshot_available = false`), chạy 1 lượt duy nhất qua `Tier1Analyzer` + `VisualMatcher (SigLIP 2)` + `IntentionAnalyzer (lightgbm-calibrated-v1)`, chia `5-fold GroupKFold` theo `domain_group` (`131` nhóm) có ràng buộc `DUP-001` (`MM-064`, `MM-067`).
+- **Offline Replay Adapter (`benchmark/evaluate.py`):** Nạp `131` mẫu từ `benchmark/ground_truth.csv` (`99` LNU-Phish + `24` VN benign + `8` VN mock sites; **`131/131` mẫu có ảnh chụp thật cho Tier 2** — `VNB-002`/`VNB-012` đã chụp lại thành công same-session qua Chrome CDP, `VNB-007` bị loại khỏi manifest, xem ghi chú cuối mục), chạy 1 lượt duy nhất qua `Tier1Analyzer` + `VisualMatcher (SigLIP 2)` + `IntentionAnalyzer (lightgbm-calibrated-v1)`, chia `5-fold GroupKFold` theo `domain_group` (`131` nhóm) có ràng buộc `DUP-001` (`MM-064`, `MM-067`).
 - **Duyệt `annotation_review_queue.csv`:** Đã chốt `8/8` mẫu (`4` `NOT_BRAND_IMPERSONATION`, `4` `AMBIGUOUS`, `human_review_required = false`) và đồng bộ sang `ground_truth.csv` + `brand_annotation.csv`.
-- **Tổng hợp 132 mẫu (`metrics_comparison`):** `precision_at_k = 1.0`, `threat_coverage_recall = 0.892`, `false_takedown_risk = 0.0`, `abstain_rate = 0.318`.
+- **Tổng hợp 131 mẫu (`metrics_comparison`):** `precision_at_k = 1.0` (chỉ `1` mẫu được auto-gắn `IMPOSTOR_SUSPECTED` và mẫu đó đúng là impostor → `1/1`; baseline không auto-gắn mẫu nào nên `precision_at_k = null` → UI hiển thị `N/A`), `recall = 0.027` (`1/37`), `threat_coverage_recall = 0.892`, `false_takedown_risk = 0.0`, `abstain_rate = 0.321`.
 - **Lát cắt 1 — Cross-Domain Public Split (`99` mẫu LNU-Phish, Open-Set):**
-  - `false_takedown_risk = 0.0`, `threat_coverage_recall (IMPOSTOR + ABSTAIN) = 0.875`, `precision_at_k = 1.0`, `abstain_rate = 0.374`, `median_latency_ms = 778.5ms`.
-- **Lát cắt 2 — VN Fintech Hard-Negative Stress-Test (`33` mẫu: `25` VN benign + `8` VN mock sites, `22/25` VN + `8/8` mock có ảnh):**
-  - `false_takedown_risk = 0.0` (`0/27` trang hợp pháp VN bị gắn nhầm), `threat_coverage_recall (IMPOSTOR + ABSTAIN) = 1.0` (`5/5` mock impostor VN được chặn/chuyển SecOps), `precision_at_k = null` (N/A vì không có auto-impostor), `abstain_rate = 0.152`, `median_latency_ms = 783.8ms`.
+  - `false_takedown_risk = 0.0`, `threat_coverage_recall (IMPOSTOR + ABSTAIN) = 0.875`, `precision_at_k = 1.0`, `abstain_rate = 0.374`, `median_latency_ms ≈ 792ms` (đo cục bộ, dao động giữa các lần chạy).
+- **Lát cắt 2 — VN Fintech Hard-Negative Stress-Test (`32` mẫu: `24` VN benign + `8` VN mock sites, `24/24` VN + `8/8` mock có ảnh):**
+  - `false_takedown_risk = 0.0` (`0/26` trang hợp pháp VN bị gắn nhầm), `threat_coverage_recall (IMPOSTOR + ABSTAIN) = 1.0` (`5/5` mock impostor VN được chặn/chuyển SecOps), `precision_at_k = null` (N/A vì không có auto-impostor), `abstain_rate = 0.156`, `median_latency_ms ≈ 816ms` (đo cục bộ, dao động giữa các lần chạy).`
+- **Loại trừ `VNB-007` (`tpbank.vn`):** origin `112.213.89.38` timeout cả `tpbank.vn` và `www.tpbank.vn` từ mạng capture (`curl --max-time 20` → `http_code=000`), nên mẫu này bị loại khỏi `ground_truth.csv`, `evaluation_manifest.csv` và `artifact_manifest.csv` (`screenshot_manifest.csv` vốn đã không có mẫu này). Tập còn `131` mẫu = `99` LNU-Phish + `24` VN benign + `8` mock sites, `131/131` có screenshot + DOM thật.
 - **Artifact đầu ra & Frontend:** `benchmark/benchmark_results.json` (`"is_mock_preview": false`) kèm `benchmark/mock_fixtures/` (`8` PNG) và đã cập nhật `frontend/src/app/benchmark/page.tsx` + `types.ts` để hiển thị trực tiếp `slices` và `N/A` khi `precision_at_k` là `null`.

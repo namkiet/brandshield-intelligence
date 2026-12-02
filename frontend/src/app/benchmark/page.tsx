@@ -159,12 +159,24 @@ export default function BenchmarkPage() {
   const multi = readyReport.metrics_comparison.brandshield_multimodal;
   const fmtPct = (v: number | null | undefined) =>
     v === null || v === undefined ? "N/A" : `${(v * 100).toFixed(1)}%`;
-  const chartData = [
-    {
-      metric: "Precision@K (%)",
-      Baseline: base.precision_at_k === null ? 0 : Math.round(base.precision_at_k * 1000) / 10,
-      BrandShield: multi.precision_at_k === null ? 0 : Math.round(multi.precision_at_k * 1000) / 10,
-    },
+  // Precision is N/A (null) when a detector predicts no impostor at all; such a bar is
+  // omitted instead of being drawn as a misleading 0%.
+  const precisionRows =
+    base.precision_at_k === null && multi.precision_at_k === null
+      ? []
+      : [
+          {
+            metric: "Precision@K (%)",
+            Baseline:
+              base.precision_at_k === null ? null : Math.round(base.precision_at_k * 1000) / 10,
+            BrandShield:
+              multi.precision_at_k === null
+                ? null
+                : Math.round(multi.precision_at_k * 1000) / 10,
+          },
+        ];
+  const chartData: { metric: string; Baseline: number | null; BrandShield: number | null }[] = [
+    ...precisionRows,
     ...(typeof multi.threat_coverage_recall === "number"
       ? [
           {
