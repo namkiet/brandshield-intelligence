@@ -152,7 +152,7 @@ In accordance with Article 28.1 of the MoMo Tech Contest Rules, the team declare
 | Asset Group | Location / Identifier | Source & License | Usage Scope & Compliance Notes |
 | :--- | :--- | :--- | :--- |
 | **Pretrained Vision Model** | `google/siglip2-base-patch16-224` (via Hugging Face Hub) | Google (`SigLIP 2`) | Pretrained vision-language model used on CPU for Tier 2 visual logo matching. |
-| **Trained Tier 3 Classifier** | [`backend/app/data/tier3_lgbm.joblib`](backend/app/data/tier3_lgbm.joblib) | Trained via `backend/scripts/train_tier3_lgbm.py` | Calibrated LightGBM classifier on DOM intention features (created during the contest). |
+| **Trained Tier 3 Classifier** | [`backend/app/data/tier3_lgbm.joblib`](backend/app/data/tier3_lgbm.joblib) | Trained via `backend/scripts/train_tier3_lgbm.py` | Calibrated LightGBM classifier on DOM intention features, trained on `LNU-Phish` combined with 180 synthetic Vietnamese fintech/phishing scenarios. |
 | **12 Starter Reference Logos** | `backend/app/data/reference_brands/*.png` (`acb`, `agribank`, `bidv`, `mbbank`, `momo`, `sacombank`, `shinhan`, `techcombank`, `tpbank`, `vib`, `vietcombank`, `vpbank`) | Google Favicon API & Wikimedia Commons ([source list](backend/app/data/reference_brands/README.md)) | Runtime reference logos for Tier 2; corporate trademarks remain property of their respective holders (`RIGHTS_UNVERIFIED`). |
 | **Verified Brand Metadata & Kit** | `backend/app/data/brands.json`, `benchmark/reference_brands/` (`brands.verified.json`, `official_domains.csv`, `brand_mapping.csv`, `brand_sources.csv`, `logo_manifest.csv`) | Official corporate websites & Wikimedia Commons ([`benchmark/reference_brands/README.md`](benchmark/reference_brands/README.md)) | 26 DNS/TLS-verified official domains & 42 alias mappings; high-resolution `>= 512px` logos are kept local-only (`redistribution_allowed = false`) and not redistributed publicly. |
 | **LNU-Phish Full-Snippet** | Referenced by `benchmark/ground_truth.csv` (`99` samples: `59` benign, `40` phishing) | Public academic dataset (`CC-BY-NC-ND-4.0`) | Stored **locally only**; raw phishing HTML, live URLs, and derived images are excluded from public Git to comply with NonCommercial-NoDerivatives terms. |
@@ -169,33 +169,33 @@ In accordance with Article 28.1 of the MoMo Tech Contest Rules, the team declare
 ## 5. Open-Source Libraries
 
 ### 5.1. Frontend ([`frontend/package.json`](frontend/package.json))
-| Library | Declared Version | Purpose |
-| :--- | :--- | :--- |
-| `next` | `^15.2.0` | React App Router framework & SSR/CSR |
-| `react`, `react-dom` | `^19.0.0` | UI rendering library |
-| `typescript` | `^5.7.3` | Static type checking |
-| `tailwindcss`, `postcss`, `autoprefixer` | `^3.4.17` / `^8.5.0` / `^10.4.20` | Utility-first CSS styling |
-| `@radix-ui/react-slot`, `@radix-ui/react-tabs` | `^1.5.0` / `^1.2.1` | Accessible UI primitives (backing `shadcn/ui`) |
-| `class-variance-authority`, `clsx`, `tailwind-merge` | `^0.7.1` / `^2.1.1` / `^3.7.1` | Component variant and class name utilities |
-| `lucide-react` | `^1.82.0` | Vector icon set |
-| `recharts` | `^3.11.1` | Charts for SecOps Queue & Benchmark Lab |
-| `pdfmake` (+ `@types/pdfmake`) | `^0.3.15` (`^0.3.5`) | Client-side PDF Evidence Pack generator |
+| Library | Declared Version | License | Purpose |
+| :--- | :--- | :--- | :--- |
+| `next` | `^15.2.0` | `MIT` | React App Router framework & SSR/CSR |
+| `react`, `react-dom` | `^19.0.0` | `MIT` | UI rendering library |
+| `typescript` | `^5.7.3` | `Apache-2.0` | Static type checking |
+| `tailwindcss`, `postcss`, `autoprefixer` | `^3.4.17` / `^8.5.0` / `^10.4.20` | `MIT` | Utility-first CSS styling |
+| `@radix-ui/react-slot`, `@radix-ui/react-tabs` | `^1.5.0` / `^1.2.1` | `MIT` | Accessible UI primitives (backing `shadcn/ui`) |
+| `class-variance-authority`, `clsx`, `tailwind-merge` | `^0.7.1` / `^2.1.1` / `^3.7.1` | `Apache-2.0` / `MIT` | Component variant and class name utilities |
+| `lucide-react` | `^1.82.0` | `ISC` | Vector icon set |
+| `recharts` | `^3.11.1` | `MIT` | Charts for SecOps Queue & Benchmark Lab |
+| `pdfmake` (+ `@types/pdfmake`) | `^0.3.15` (`^0.3.5`) | `MIT` | Client-side PDF Evidence Pack generator |
 
 ### 5.2. Backend & AI ([`backend/requirements.txt`](backend/requirements.txt), [`backend/requirements-dev.txt`](backend/requirements-dev.txt), [`backend/packages.txt`](backend/packages.txt))
-| Library | Declared Version | Purpose |
-| :--- | :--- | :--- |
-| `fastapi`, `uvicorn[standard]` | `>=0.115,<1.0` / `>=0.30,<1.0` | Async REST API server |
-| `gradio` | `>=4.44,<6.0` | FastAPI mount wrapper for Hugging Face Spaces Gradio SDK |
-| `playwright` | `>=1.48,<2.0` | Isolated Chromium browser sandbox for screenshots & DOM extraction |
-| `torch`, `transformers` | `>=2.4,<3.0` / `>=4.49,<6.0` | CPU inference runtime for Google SigLIP 2 |
-| `numpy`, `pillow` | `>=1.26,<3.0` / `>=10.0,<14.0` | Embedding vector math & image preprocessing/cropping |
-| `lightgbm`, `scikit-learn`, `joblib` | `>=4.5,<5.0` / `==1.9.0` / `>=1.3,<2.0` | Tier 3 DOM intention classification & probability calibration |
-| `rapidfuzz`, `idna` | `>=3.9,<4.0` / `>=3.7,<4.0` | Levenshtein domain similarity & IDN punycode normalization |
-| `cryptography` | `>=43,<47` | X.509 / TLS certificate verification (`tls_probe.py`) |
-| `zxing-cpp` | `>=2.2,<3.0` | QR code decoding from captured screenshots (`qr_decoder.py`) |
-| `httpx`, `python-dotenv`, `slowapi` | `>=0.27,<1.0` / `>=1.0,<2.0` / `>=0.1.9,<1.0` | Async HTTP client (Supabase/LLM), `.env` loading, and rate limiting |
-| `pytest`, `pytest-asyncio` | `>=8.0` / `>=0.24` | Backend unit & API contract testing |
-| Linux system packages (`backend/packages.txt`) | `libnss3`, `libgbm1`, `libpango-1.0-0`, `fonts-liberation`, ... | Headless Chromium shared libraries on Debian / HF Spaces |
+| Library | Declared Version | License | Purpose |
+| :--- | :--- | :--- | :--- |
+| `fastapi`, `uvicorn[standard]` | `>=0.115,<1.0` / `>=0.30,<1.0` | `MIT` / `BSD-3-Clause` | Async REST API server |
+| `gradio` | `>=4.44,<6.0` | `Apache-2.0` | FastAPI mount wrapper for Hugging Face Spaces Gradio SDK |
+| `playwright` | `>=1.48,<2.0` | `Apache-2.0` | Isolated Chromium browser sandbox for screenshots & DOM extraction |
+| `torch`, `transformers` | `>=2.4,<3.0` / `>=4.49,<6.0` | `BSD/Apache-2.0` / `Apache-2.0` | CPU inference runtime for Google SigLIP 2 |
+| `numpy`, `pillow` | `>=1.26,<3.0` / `>=10.0,<14.0` | `BSD-3-Clause` / `MIT-CMU` | Embedding vector math & image preprocessing/cropping |
+| `lightgbm`, `scikit-learn`, `joblib` | `>=4.5,<5.0` / `==1.9.0` / `>=1.3,<2.0` | `MIT` / `BSD-3-Clause` | Tier 3 DOM intention classification & probability calibration |
+| `rapidfuzz`, `idna` | `>=3.9,<4.0` / `>=3.7,<4.0` | `MIT` / `BSD-3-Clause` | Levenshtein domain similarity & IDN punycode normalization |
+| `cryptography` | `>=43,<47` | `Apache-2.0 OR BSD-3-Clause` | X.509 / TLS certificate verification (`tls_probe.py`) |
+| `zxing-cpp` | `>=2.2,<3.0` | `Apache-2.0` | QR code decoding from captured screenshots (`qr_decoder.py`) |
+| `httpx`, `python-dotenv`, `slowapi` | `>=0.27,<1.0` / `>=1.0,<2.0` / `>=0.1.9,<1.0` | `BSD-3-Clause` / `MIT` | Async HTTP client (Supabase/LLM), `.env` loading, and rate limiting |
+| `pytest`, `pytest-asyncio` | `>=8.0` / `>=0.24` | `MIT` / `Apache-2.0` | Backend unit & API contract testing |
+| Linux system packages (`backend/packages.txt`) | `libnss3`, `libgbm1`, `libpango-1.0-0`, `fonts-liberation`, ... | Debian / Open-Source | Headless Chromium shared libraries on Debian / HF Spaces |
 
 ### 5.3. Benchmark Dataset Scripts (`benchmark/`)
 - `pandas`, `tldextract` *(used offline in [`benchmark/prepare_dataset.py`](benchmark/prepare_dataset.py) and [`benchmark/validate_dataset.py`](benchmark/validate_dataset.py) for Public Suffix List extraction)*.
@@ -213,7 +213,7 @@ In accordance with Article 28.4 of the MoMo Tech Contest Rules:
    - **Groq API (`llama-3.3-70b-versatile` default in `config.py`, configurable via `GROQ_MODEL` such as `openai/gpt-oss-120b`):** Fast fallback LLM when Gemini errors or times out.
 2. **AI Tools Used During Development & Data Preparation:**
    - **Offline Provisional Brand Annotation (`AI_ASSISTED_PROVISIONAL`):** Assisted initial offline review of archived HTML text and local screenshots for 40 phishing samples in `LNU-Phish` (documented in [`benchmark/DATA_COMPLIANCE.md`](benchmark/DATA_COMPLIANCE.md)); all ambiguous items in `annotation_review_queue.csv` (`8/8`) were manually reviewed by team members before finalizing `ground_truth.csv`.
-   - **AI Coding & Documentation Assistants:** **OpenAI Codex** (recorded on `codex/*` branches in Git history) and **Google Antigravity (Gemini)** (used to review code and update project documentation). *(The team should review and append any additional AI coding/design tools used prior to final submission).*
+   - **AI Coding & Documentation Assistants:** **GitHub Copilot**, **OpenAI Codex** (recorded on `codex/*` branches in Git history), and **Google Antigravity (Gemini)** (used to review code and update project documentation).
 
 ---
 
