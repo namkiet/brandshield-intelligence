@@ -45,17 +45,17 @@ function isUsableReport(
     dataset.ambiguous_count,
   ];
   const metricValues = [
-    baseline?.precision_at_k,
     baseline?.recall,
     baseline?.false_takedown_risk,
     baseline?.abstain_rate,
     baseline?.median_latency_ms,
-    multimodal?.precision_at_k,
     multimodal?.recall,
     multimodal?.false_takedown_risk,
     multimodal?.abstain_rate,
     multimodal?.median_latency_ms,
   ];
+  const validPrecision = (v: unknown) =>
+    v === null || (typeof v === "number" && Number.isFinite(v));
 
   return (
     typeof dataset.split_strategy === "string" &&
@@ -68,6 +68,8 @@ function isUsableReport(
     baseline.name.trim().length > 0 &&
     typeof multimodal?.name === "string" &&
     multimodal.name.trim().length > 0 &&
+    validPrecision(baseline?.precision_at_k) &&
+    validPrecision(multimodal?.precision_at_k) &&
     metricValues.every((value) => typeof value === "number" && Number.isFinite(value)) &&
     Array.isArray(report.failure_cases)
   );
@@ -155,12 +157,23 @@ export default function BenchmarkPage() {
 
   const base = readyReport.metrics_comparison.baseline_lexical;
   const multi = readyReport.metrics_comparison.brandshield_multimodal;
+  const fmtPct = (v: number | null | undefined) =>
+    v === null || v === undefined ? "N/A" : `${(v * 100).toFixed(1)}%`;
   const chartData = [
     {
       metric: "Precision@K (%)",
-      Baseline: Math.round(base.precision_at_k * 1000) / 10,
-      BrandShield: Math.round(multi.precision_at_k * 1000) / 10,
+      Baseline: base.precision_at_k === null ? 0 : Math.round(base.precision_at_k * 1000) / 10,
+      BrandShield: multi.precision_at_k === null ? 0 : Math.round(multi.precision_at_k * 1000) / 10,
     },
+    ...(typeof multi.threat_coverage_recall === "number"
+      ? [
+          {
+            metric: "Threat Coverage (%)",
+            Baseline: Math.round(base.recall * 1000) / 10,
+            BrandShield: Math.round(multi.threat_coverage_recall * 1000) / 10,
+          },
+        ]
+      : []),
     {
       metric: "Recall (%)",
       Baseline: Math.round(base.recall * 1000) / 10,
@@ -214,10 +227,10 @@ export default function BenchmarkPage() {
           </CardHeader>
           <CardContent className="flex items-baseline justify-between">
             <span className="font-mono-tech text-[24px] font-semibold bs-ink">
-              {(multi.precision_at_k * 100).toFixed(1)}%
+              {fmtPct(multi.precision_at_k)}
             </span>
             <span className="font-mono-tech text-[12px] bs-muted">
-              Baseline {(base.precision_at_k * 100).toFixed(1)}%
+              Baseline {fmtPct(base.precision_at_k)}
             </span>
           </CardContent>
         </Card>
@@ -262,6 +275,63 @@ export default function BenchmarkPage() {
           </CardContent>
         </Card>
       </section>
+
+      {readyReport.slices && (
+        <section className="grid gap-3 md:grid-cols-2">
+          {[
+            readyReport.slices.cross_domain_public_split,
+            readyReport.slices.vn_fintech_hard_negative_stress_test,
+          ]
+            .filter((s): s is NonNullable<typeof s> => Boolean(s))
+            .map((slice) => (
+              <Card key={slice.label}>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-[14px]">{slice.label}</CardTitle>
+                  <p className="text-[12px] bs-muted">{slice.scope_note}</p>
+                </CardHeader>
+                <CardContent className="grid grid-cols-2 gap-2 text-[12px]">
+                  <div>
+                    <span className="bs-muted">Mẫu:</span>{" "}
+                    <span className="font-mono-tech font-medium">
+                      {slice.sample_count} ({slice.impostor_count} Imp · {slice.benign_count} Ben ·{" "}
+                      {slice.ambiguous_count} Amb)
+                    </span>
+                  </div>
+                  <div>
+                    <span className="bs-muted">Precision@K:</span>{" "}
+                    <span className="font-mono-tech font-medium">
+                      {fmtPct(slice.brandshield_multimodal.precision_at_k)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="bs-muted">Threat Coverage:</span>{" "}
+                    <span className="font-mono-tech font-medium">
+                      {fmtPct(slice.brandshield_multimodal.threat_coverage_recall)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="bs-muted">False Takedown:</span>{" "}
+                    <span className="font-mono-tech font-medium">
+                      {fmtPct(slice.brandshield_multimodal.false_takedown_risk)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="bs-muted">Abstain Rate:</span>{" "}
+                    <span className="font-mono-tech font-medium">
+                      {fmtPct(slice.brandshield_multimodal.abstain_rate)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="bs-muted">Median Latency:</span>{" "}
+                    <span className="font-mono-tech font-medium">
+                      {(slice.brandshield_multimodal.median_latency_ms / 1000).toFixed(2)}s
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+        </section>
+      )}
 
       <Card>
         <CardHeader>

@@ -35,15 +35,16 @@
 - Không cần sửa frontend code trong phạm vi Q2; dùng đoạn khai báo trong `benchmark/DATA_COMPLIANCE.md` cho README nộp bài.
 
 ## 3. Hành động còn lại cho Quang (Human-Only Blockers)
-1. **Duyệt `8` mẫu trong `benchmark/annotation_review_queue.csv`** (`MM-082, MM-083, MM-085, MM-087, MM-089, MM-091, MM-098, MM-099`) nếu cần xác nhận nhãn cuối.
+1. ~~**Duyệt `8` mẫu trong `benchmark/annotation_review_queue.csv`**~~ → **Đã duyệt xong `8/8`** (`REVIEWED_CONFIRMED`) và đồng bộ vào `ground_truth.csv` + `brand_annotation.csv`.
 2. **Xin quyền / ghi nhận giới hạn sử dụng 12 logo doanh nghiệp** (hiện `SOURCE_VERIFIED` + `RIGHTS_UNVERIFIED`, `redistribution_allowed = false`).
 3. **Mở Pull Request** từ `docs/quang-q1-q2-alignment` -> `main` sau khi Nam & Kiệt hoàn tất review/merge nhánh feature.
 
 ## 4. Kết quả chạy Benchmark thật 2 lát cắt (`Issue #26`, `02/12/2026`)
-- **Offline Replay Adapter (`benchmark/evaluate.py`):** Đã nạp đủ `132` mẫu từ `benchmark/ground_truth.csv` (`99` LNU-Phish + `25` VN benign + `8` VN mock sites), chạy 1 lượt duy nhất qua `Tier1Analyzer` + `VisualMatcher (SigLIP 2)` + `IntentionAnalyzer (lightgbm-calibrated-v1)`, chia `5-fold GroupKFold` theo `domain_group` có ràng buộc nhóm trùng ảnh `DUP-001` (`MM-064`, `MM-067`).
-- **Duyệt `annotation_review_queue.csv`:** Đã chốt `8/8` mẫu (`4` `NOT_BRAND_IMPERSONATION`, `4` `AMBIGUOUS`, `human_review_required = false`).
+- **Offline Replay Adapter (`benchmark/evaluate.py`):** Nạp `132` mẫu từ `benchmark/ground_truth.csv` (`99` LNU-Phish + `25` VN benign + `8` VN mock sites; trong đó **`129/132` mẫu có ảnh chụp thật cho Tier 2** — `3` mẫu `VNB-002`, `VNB-007`, `VNB-012` lỗi capture đã được ghi nhận `screenshot_available = false`), chạy 1 lượt duy nhất qua `Tier1Analyzer` + `VisualMatcher (SigLIP 2)` + `IntentionAnalyzer (lightgbm-calibrated-v1)`, chia `5-fold GroupKFold` theo `domain_group` (`131` nhóm) có ràng buộc `DUP-001` (`MM-064`, `MM-067`).
+- **Duyệt `annotation_review_queue.csv`:** Đã chốt `8/8` mẫu (`4` `NOT_BRAND_IMPERSONATION`, `4` `AMBIGUOUS`, `human_review_required = false`) và đồng bộ sang `ground_truth.csv` + `brand_annotation.csv`.
+- **Tổng hợp 132 mẫu (`metrics_comparison`):** `precision_at_k = 1.0`, `threat_coverage_recall = 0.892`, `false_takedown_risk = 0.0`, `abstain_rate = 0.318`.
 - **Lát cắt 1 — Cross-Domain Public Split (`99` mẫu LNU-Phish, Open-Set):**
-  - `false_takedown_risk = 0.0` (`0/59` benign), `threat_coverage_recall (IMPOSTOR + ABSTAIN) = 0.80` (`32/40` phishing quốc tế được chặn/chuyển SecOps), `abstain_rate = 0.374`, `median_latency_ms = 558.7ms`.
-- **Lát cắt 2 — VN Fintech Hard-Negative Stress-Test (`33` mẫu: `25` VN benign + `8` VN mock sites):**
-  - `false_takedown_risk = 0.0` (`0/27` trang hợp pháp VN bị gắn nhầm), `threat_coverage_recall (IMPOSTOR + ABSTAIN) = 1.0` (`5/5` mock impostor VN được chặn/chuyển SecOps), `abstain_rate = 0.152`, `median_latency_ms = 558.5ms`.
-- **Artifact đầu ra:** `benchmark/benchmark_results.json` (`"is_mock_preview": false`), tương thích 100% với `GET /api/v1/benchmark` và Frontend `K3.1`.
+  - `false_takedown_risk = 0.0`, `threat_coverage_recall (IMPOSTOR + ABSTAIN) = 0.875`, `precision_at_k = 1.0`, `abstain_rate = 0.374`, `median_latency_ms = 778.5ms`.
+- **Lát cắt 2 — VN Fintech Hard-Negative Stress-Test (`33` mẫu: `25` VN benign + `8` VN mock sites, `22/25` VN + `8/8` mock có ảnh):**
+  - `false_takedown_risk = 0.0` (`0/27` trang hợp pháp VN bị gắn nhầm), `threat_coverage_recall (IMPOSTOR + ABSTAIN) = 1.0` (`5/5` mock impostor VN được chặn/chuyển SecOps), `precision_at_k = null` (N/A vì không có auto-impostor), `abstain_rate = 0.152`, `median_latency_ms = 783.8ms`.
+- **Artifact đầu ra & Frontend:** `benchmark/benchmark_results.json` (`"is_mock_preview": false`) kèm `benchmark/mock_fixtures/` (`8` PNG) và đã cập nhật `frontend/src/app/benchmark/page.tsx` + `types.ts` để hiển thị trực tiếp `slices` và `N/A` khi `precision_at_k` là `null`.

@@ -111,10 +111,17 @@ def _load_offline_replay_dataset(artifacts_root: Path) -> list[dict]:
                 host = (urlsplit(url).hostname or row.get("registered_domain") or "").lower().rstrip(".")
                 if not url or not host:
                     continue
+                bi_lbl = str(row.get("brand_impersonation_label") or "").upper()
+                if bi_lbl == "NOT_BRAND_IMPERSONATION":
+                    true_lbl = "BENIGN"
+                elif bi_lbl == "AMBIGUOUS":
+                    true_lbl = "AMBIGUOUS"
+                else:
+                    true_lbl = "IMPOSTOR" if raw_lbl == "mal" else "BENIGN"
                 samples.append(
                     {
                         "id": sid,
-                        "true_label": "IMPOSTOR" if raw_lbl == "mal" else "BENIGN",
+                        "true_label": true_lbl,
                         "phishing_label": "PHISHING" if raw_lbl == "mal" else "BENIGN",
                         "host": host,
                         "url": url,
@@ -160,7 +167,8 @@ def _load_offline_replay_dataset(artifacts_root: Path) -> list[dict]:
                 gt_lbl = str(row.get("ground_truth_label") or "AMBIGUOUS").upper()
                 phish_lbl = str(row.get("phishing_label") or "UNKNOWN").upper()
                 hpath = REPO_ROOT / href if href else None
-                spath = artifacts_root / sref if sref else None
+                repo_mock_png = REPO_ROOT / "benchmark" / "mock_fixtures" / Path(sref).name if sref else None
+                spath = repo_mock_png if (repo_mock_png and repo_mock_png.is_file()) else (artifacts_root / sref if sref else None)
                 dom = _html_to_dom(hpath.read_text(encoding="utf-8", errors="ignore")) if (hpath and hpath.is_file()) else _minimal_dom(host)
                 samples.append(
                     {
@@ -257,15 +265,15 @@ def _compute_metrics(records: list[dict]) -> dict:
         "benign_count": benign_n,
         "ambiguous_count": ambiguous_n,
         "baseline_lexical": {
-            "precision_at_k": round(b_tp / max(1, b_tp + b_fp), 3),
-            "recall": round(b_tp / max(1, b_tp + b_fn), 3) if impostor_n else 0.0,
+            "precision_at_k": round(b_tp / (b_tp + b_fp), 3) if (b_tp + b_fp) > 0 else None,
+            "recall": round(b_tp / (b_tp + b_fn), 3) if impostor_n else 0.0,
             "false_takedown_risk": round(b_fp / benign_denom, 3),
             "abstain_rate": 0.0,
             "median_latency_ms": round(statistics.median(b_lats), 1),
         },
         "brandshield_multimodal": {
-            "precision_at_k": round(m_tp / max(1, m_tp + m_fp), 3) if (m_tp + m_fp) else 1.0,
-            "recall": round(m_tp / max(1, m_tp + m_fn), 3) if impostor_n else 0.0,
+            "precision_at_k": round(m_tp / (m_tp + m_fp), 3) if (m_tp + m_fp) > 0 else None,
+            "recall": round(m_tp / (m_tp + m_fn), 3) if impostor_n else 0.0,
             "threat_coverage_recall": round(m_cov_tp / impostor_denom, 3) if impostor_n else 0.0,
             "false_takedown_risk": round(m_fp / benign_denom, 3),
             "abstain_rate": round(m_abstain / n, 3),
@@ -345,7 +353,7 @@ def _extract_real_failure_cases(records: list[dict]) -> list[dict]:
                     "true_label": true_lbl,
                     "predicted_verdict": v,
                     "root_cause": f"Tín hiệu đa tầng ở vùng trung gian (policy='{policy}', T1={r['t1_score']}, T2={r['t2_score']}, T3={r['t3_score']}).",
-                    "mitigation": "Đưa vào hàng đợi ABSTAIN_NEEDS_REVIEW để chuyên viên SecOps kiểm tra thủ công.",
+                    "mitigation": "Cần thêm tín hiệu màu sắc/thương hiệu vùng header để đẩy ca mập mờ vào ABSTAIN_NEEDS_REVIEW thay vì BENIGN.",
                 }
             )
 
@@ -445,11 +453,17 @@ def main() -> None:
             }
         )
 
+    visual_evaluated = sum(1 for item in dataset if item.get("screenshot_path") is not None)
+    vn_visual_evaluated = sum(
+        1 for item in dataset if item["slice"] == "vn_fintech_hard_negative_stress_test" and item.get("screenshot_path") is not None
+    )
+
     out = {
         "generated_at": datetime.now(VN_TZ).isoformat(),
         "is_mock_preview": False,
         "dataset_summary": {
             "total_samples": overall["sample_count"],
+            "visual_evaluated_samples": visual_evaluated,
             "impostor_count": overall["impostor_count"],
             "benign_count": overall["benign_count"],
             "ambiguous_count": overall["ambiguous_count"],
@@ -458,6 +472,7 @@ def main() -> None:
             "vn_official_control_count": sum(1 for r in records if r["sub_slice"] == "vn_official_control"),
             "vn_hard_negative_count": sum(1 for r in records if r["sub_slice"] == "vn_hard_negative_candidate"),
             "vn_mock_sites_count": sum(1 for r in records if r["sub_slice"] == "synthetic_mock_sites"),
+            "vn_visual_evaluated_count": vn_visual_evaluated,
             "tier3_model": t3.model_name,
             "split_strategy": (
                 "2-Slice Offline Replay (99 LNU-Phish Cross-Domain + 33 VN Fintech Hard-Negative Stress-Test) "
@@ -467,17 +482,11 @@ def main() -> None:
         "metrics_comparison": {
             "baseline_lexical": {
                 "name": "Tầng 1: Lexical & Domain Baseline",
-                **slice_vn["baseline_lexical"],
-                "overall_recall": overall["baseline_lexical"]["recall"],
-                "overall_false_takedown_risk": overall["baseline_lexical"]["false_takedown_risk"],
+                **overall["baseline_lexical"],
             },
             "brandshield_multimodal": {
                 "name": f"BrandShield AI (3 Tầng + {t3.model_name} + Abstain)",
-                **slice_vn["brandshield_multimodal"],
-                "overall_recall": overall["brandshield_multimodal"]["recall"],
-                "overall_threat_coverage_recall": overall["brandshield_multimodal"]["threat_coverage_recall"],
-                "overall_false_takedown_risk": overall["brandshield_multimodal"]["false_takedown_risk"],
-                "overall_abstain_rate": overall["brandshield_multimodal"]["abstain_rate"],
+                **overall["brandshield_multimodal"],
             },
         },
         "slices": {

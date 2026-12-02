@@ -127,11 +127,23 @@ export interface CasesListResponse {
 
 export interface BenchmarkMetricSet {
   name: string;
-  precision_at_k: number;
+  precision_at_k: number | null;
   recall: number;
+  threat_coverage_recall?: number;
   false_takedown_risk: number;
   abstain_rate: number;
   median_latency_ms: number;
+}
+
+export interface BenchmarkSlice {
+  label: string;
+  scope_note: string;
+  sample_count: number;
+  impostor_count: number;
+  benign_count: number;
+  ambiguous_count: number;
+  baseline_lexical: Omit<BenchmarkMetricSet, "name">;
+  brandshield_multimodal: Omit<BenchmarkMetricSet, "name">;
 }
 
 export interface FailureCase {
@@ -148,6 +160,7 @@ export interface BenchmarkReport {
   is_mock_preview: boolean;
   dataset_summary: {
     total_samples: number;
+    visual_evaluated_samples?: number;
     impostor_count: number;
     benign_count: number;
     ambiguous_count: number;
@@ -156,6 +169,10 @@ export interface BenchmarkReport {
   metrics_comparison: {
     baseline_lexical: BenchmarkMetricSet;
     brandshield_multimodal: BenchmarkMetricSet;
+  };
+  slices?: {
+    cross_domain_public_split?: BenchmarkSlice;
+    vn_fintech_hard_negative_stress_test?: BenchmarkSlice;
   };
   failure_cases: FailureCase[];
 }

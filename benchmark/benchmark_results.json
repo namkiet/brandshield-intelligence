@@ -1,42 +1,38 @@
 {
-  "generated_at": "2026-12-02T18:26:06.896027+07:00",
+  "generated_at": "2026-12-02T18:33:01.175782+07:00",
   "is_mock_preview": false,
   "dataset_summary": {
     "total_samples": 132,
-    "impostor_count": 45,
-    "benign_count": 86,
-    "ambiguous_count": 1,
+    "visual_evaluated_samples": 129,
+    "impostor_count": 37,
+    "benign_count": 90,
+    "ambiguous_count": 5,
     "cross_domain_public_count": 99,
     "vn_fintech_stress_count": 33,
     "vn_official_control_count": 12,
     "vn_hard_negative_count": 13,
     "vn_mock_sites_count": 8,
+    "vn_visual_evaluated_count": 30,
     "tier3_model": "lightgbm-calibrated-v1",
     "split_strategy": "2-Slice Offline Replay (99 LNU-Phish Cross-Domain + 33 VN Fintech Hard-Negative Stress-Test) with 5-fold GroupKFold by domain_group & DUP-001 visual duplicate grouping"
   },
   "metrics_comparison": {
     "baseline_lexical": {
       "name": "Tầng 1: Lexical & Domain Baseline",
-      "precision_at_k": 0.0,
+      "precision_at_k": null,
       "recall": 0.0,
       "false_takedown_risk": 0.0,
       "abstain_rate": 0.0,
-      "median_latency_ms": 2.0,
-      "overall_recall": 0.0,
-      "overall_false_takedown_risk": 0.0
+      "median_latency_ms": 1.9
     },
     "brandshield_multimodal": {
       "name": "BrandShield AI (3 Tầng + lightgbm-calibrated-v1 + Abstain)",
       "precision_at_k": 1.0,
-      "recall": 0.0,
-      "threat_coverage_recall": 1.0,
+      "recall": 0.027,
+      "threat_coverage_recall": 0.892,
       "false_takedown_risk": 0.0,
-      "abstain_rate": 0.152,
-      "median_latency_ms": 810.4,
-      "overall_recall": 0.022,
-      "overall_threat_coverage_recall": 0.822,
-      "overall_false_takedown_risk": 0.0,
-      "overall_abstain_rate": 0.318
+      "abstain_rate": 0.318,
+      "median_latency_ms": 783.4
     }
   },
   "slices": {
@@ -44,11 +40,11 @@
       "label": "Cross-Domain Public Split (LNU-Phish Open-Set, 99 mẫu)",
       "scope_note": "40 mẫu phishing quốc tế ngoài từ điển 12 thương hiệu VN — đo khả năng giữ 0% false takedown và chuyển sang ABSTAIN (threat_coverage_recall).",
       "sample_count": 99,
-      "impostor_count": 40,
-      "benign_count": 59,
-      "ambiguous_count": 0,
+      "impostor_count": 32,
+      "benign_count": 63,
+      "ambiguous_count": 4,
       "baseline_lexical": {
-        "precision_at_k": 0.0,
+        "precision_at_k": null,
         "recall": 0.0,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.0,
@@ -56,11 +52,11 @@
       },
       "brandshield_multimodal": {
         "precision_at_k": 1.0,
-        "recall": 0.025,
-        "threat_coverage_recall": 0.8,
+        "recall": 0.031,
+        "threat_coverage_recall": 0.875,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.374,
-        "median_latency_ms": 800.0
+        "median_latency_ms": 778.5
       }
     },
     "vn_fintech_hard_negative_stress_test": {
@@ -71,19 +67,19 @@
       "benign_count": 27,
       "ambiguous_count": 1,
       "baseline_lexical": {
-        "precision_at_k": 0.0,
+        "precision_at_k": null,
         "recall": 0.0,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.0,
-        "median_latency_ms": 2.0
+        "median_latency_ms": 1.6
       },
       "brandshield_multimodal": {
-        "precision_at_k": 1.0,
+        "precision_at_k": null,
         "recall": 0.0,
         "threat_coverage_recall": 1.0,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.152,
-        "median_latency_ms": 810.4
+        "median_latency_ms": 783.8
       }
     }
   },
@@ -107,7 +103,7 @@
         "samples": 27,
         "domain_groups": 27,
         "false_takedown_risk": 0.0,
-        "threat_coverage_recall": 0.875,
+        "threat_coverage_recall": 1.0,
         "abstain_rate": 0.37
       },
       {
@@ -115,7 +111,7 @@
         "samples": 26,
         "domain_groups": 26,
         "false_takedown_risk": 0.0,
-        "threat_coverage_recall": 0.9,
+        "threat_coverage_recall": 0.875,
         "abstain_rate": 0.346
       },
       {
@@ -123,7 +119,7 @@
         "samples": 26,
         "domain_groups": 26,
         "false_takedown_risk": 0.0,
-        "threat_coverage_recall": 0.714,
+        "threat_coverage_recall": 1.0,
         "abstain_rate": 0.231
       },
       {
@@ -131,7 +127,7 @@
         "samples": 26,
         "domain_groups": 26,
         "false_takedown_risk": 0.0,
-        "threat_coverage_recall": 0.7,
+        "threat_coverage_recall": 0.75,
         "abstain_rate": 0.308
       }
     ]
@@ -167,7 +163,7 @@
       "true_label": "AMBIGUOUS",
       "predicted_verdict": "BENIGN",
       "root_cause": "Tín hiệu đa tầng ở vùng trung gian (policy='NO_IMPERSONATION_SIGNAL', T1=14, T2=0, T3=10).",
-      "mitigation": "Đưa vào hàng đợi ABSTAIN_NEEDS_REVIEW để chuyên viên SecOps kiểm tra thủ công."
+      "mitigation": "Cần thêm tín hiệu màu sắc/thương hiệu vùng header để đẩy ca mập mờ vào ABSTAIN_NEEDS_REVIEW thay vì BENIGN."
     }
   ]
 }
