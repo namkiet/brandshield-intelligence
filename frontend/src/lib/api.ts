@@ -37,7 +37,108 @@ export function resolveArtifactUrl(url: string | null | undefined): string | nul
   return trimmed;
 }
 
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const delay = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? createAbortError());
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    if (
+      typeof timer === "object" &&
+      timer !== null &&
+      "unref" in timer &&
+      typeof (timer as { unref?: unknown }).unref === "function"
+    ) {
+      (timer as { unref: () => void }).unref();
+    }
+    const onAbort = () => {
+      if (typeof clearTimeout === "function") clearTimeout(timer);
+      reject(signal?.reason ?? createAbortError());
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+
+export const DEFAULT_REQUEST_TIMEOUT_MS = 45000;
+const RETRY_503_DELAY_MS = 800;
+
+function createAbortError(): Error {
+  if (typeof DOMException !== "undefined") {
+    return new DOMException("The operation was aborted.", "AbortError");
+  }
+  const err = new Error("The operation was aborted.");
+  err.name = "AbortError";
+  return err;
+}
+
+export async function fetchWithTimeoutAndRetry(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  options?: { timeoutMs?: number; retryDelayMs?: number; retryOn503?: boolean }
+): Promise<Response> {
+  const timeoutMs = options?.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  const retryDelayMs = options?.retryDelayMs ?? RETRY_503_DELAY_MS;
+  const retryOn503 = options?.retryOn503 ?? true;
+  const callerSignal = init.signal ?? undefined;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (callerSignal?.aborted) {
+      throw callerSignal.reason ?? createAbortError();
+    }
+
+    const attemptController = new AbortController();
+    let timedOut = false;
+    const onCallerAbort = () => {
+      attemptController.abort(callerSignal?.reason ?? createAbortError());
+    };
+    callerSignal?.addEventListener("abort", onCallerAbort, { once: true });
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      attemptController.abort();
+    }, timeoutMs);
+    if (
+      typeof timer === "object" &&
+      timer !== null &&
+      "unref" in timer &&
+      typeof (timer as { unref?: unknown }).unref === "function"
+    ) {
+      (timer as { unref: () => void }).unref();
+    }
+
+    try {
+      const res = await fetch(input, { ...init, signal: attemptController.signal });
+      if (callerSignal?.aborted) {
+        throw callerSignal.reason ?? createAbortError();
+      }
+      if (retryOn503 && res.status === 503 && attempt === 0) {
+        if (retryDelayMs > 0) {
+          await delay(retryDelayMs, callerSignal);
+        }
+        continue;
+      }
+      return res;
+    } catch (err) {
+      if (timedOut) {
+        throw new Error(
+          "Yêu cầu quá thời gian chờ (45s). Máy chủ AI có thể đang khởi động lại, vui lòng thử lại."
+        );
+      }
+      if (callerSignal?.aborted) {
+        throw callerSignal.reason ?? createAbortError();
+      }
+      throw err;
+    } finally {
+      if (typeof clearTimeout === "function") clearTimeout(timer);
+      callerSignal?.removeEventListener("abort", onCallerAbort);
+    }
+  }
+
+  throw new Error("Yêu cầu thất bại sau khi thử lại.");
+}
 
 async function getErrorMessage(res: Response, fallback: string): Promise<string> {
   const body = await res.text();
@@ -75,7 +176,9 @@ export async function checkHealth(): Promise<HealthResponse> {
       uptime_sec: 124.5,
     };
   }
-  const res = await fetch(`${API_BASE_URL}/health`, { cache: "no-store" });
+  const res = await fetchWithTimeoutAndRetry(`${API_BASE_URL}/health`, {
+    cache: "no-store",
+  });
   if (!res.ok) throw new Error(`Health check failed: ${res.status}`);
   return res.json();
 }
@@ -92,7 +195,7 @@ export async function scanUrl(
       existingCases
     );
   }
-  const res = await fetch(`${API_BASE_URL}/api/v1/scan`, {
+  const res = await fetchWithTimeoutAndRetry(`${API_BASE_URL}/api/v1/scan`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -154,10 +257,14 @@ export async function getCases(
   if (params?.limit) query.set("limit", String(params.limit));
   if (params?.offset) query.set("offset", String(params.offset));
 
-  const res = await fetch(`${API_BASE_URL}/api/v1/cases?${query.toString()}`, {
-    cache: "no-store",
-    signal,
-  });
+  const res = await fetchWithTimeoutAndRetry(
+    `${API_BASE_URL}/api/v1/cases?${query.toString()}`,
+    {
+      cache: "no-store",
+      signal,
+    },
+    { retryOn503: false }
+  );
   if (!res.ok) {
     throw new Error(
       await getErrorMessage(res, `Failed to fetch cases: HTTP ${res.status}`)
@@ -202,12 +309,19 @@ export async function reviewCase(
       },
     };
   }
-  const res = await fetch(`${API_BASE_URL}/api/v1/cases/${caseId}/review`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(patch),
-  });
-  if (!res.ok) throw new Error(`Failed to review case: ${res.status}`);
+  const res = await fetchWithTimeoutAndRetry(
+    `${API_BASE_URL}/api/v1/cases/${caseId}/review`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    }
+  );
+  if (!res.ok) {
+    throw new Error(
+      await getErrorMessage(res, `Failed to review case: HTTP ${res.status}`)
+    );
+  }
   return res.json();
 }
 
@@ -215,9 +329,13 @@ export async function getBenchmark(): Promise<BenchmarkReport> {
   if (USE_MOCK) {
     return MOCK_BENCHMARK;
   }
-  const res = await fetch(`${API_BASE_URL}/api/v1/benchmark`, {
+  const res = await fetchWithTimeoutAndRetry(`${API_BASE_URL}/api/v1/benchmark`, {
     cache: "no-store",
   });
-  if (!res.ok) throw new Error(`Failed to fetch benchmark: ${res.status}`);
+  if (!res.ok) {
+    throw new Error(
+      await getErrorMessage(res, `Failed to fetch benchmark: HTTP ${res.status}`)
+    );
+  }
   return res.json();
 }

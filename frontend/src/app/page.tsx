@@ -1,8 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { ArrowRight, Lock, Search, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Loader2,
+  Lock,
+  Search,
+  ShieldCheck,
+} from "lucide-react";
 import { useAppState } from "@/components/providers/app-provider";
 import { VerdictBadge } from "@/components/shared/verdict-badge";
 import { Badge } from "@/components/ui/badge";
@@ -17,12 +24,34 @@ import {
 import type { ScanSource } from "@/lib/types";
 import { getDisplayUrl } from "@/lib/utils";
 
+const SCAN_PROGRESS_STEPS = [
+  { label: "Sandbox", detail: "Cô lập & chụp giao diện" },
+  { label: "Tier 1/2/3", detail: "Lexical · SigLIP 2 · DOM" },
+  { label: "Abstain Gate", detail: "Kiểm soát độ tin cậy" },
+  { label: "Evidence Summary", detail: "Tóm tắt dẫn chứng & SHA-256" },
+] as const;
+
 export default function OnDemandScanPage() {
   const { cases, activeScan, setActiveScan, upsertCase } = useAppState();
   const [urlInput, setUrlInput] = useState(activeScan?.input_url ?? "");
   const [source, setSource] = useState<ScanSource>("QUICK_CHECK");
   const [scanning, setScanning] = useState(false);
+  const [scanStep, setScanStep] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!scanning) {
+      setScanStep(0);
+      return;
+    }
+    setScanStep(0);
+    const timers = [
+      setTimeout(() => setScanStep(1), 1200),
+      setTimeout(() => setScanStep(2), 3200),
+      setTimeout(() => setScanStep(3), 5500),
+    ];
+    return () => timers.forEach(clearTimeout);
+  }, [scanning]);
 
   const runScan = async (targetUrl: string, scanSource: ScanSource = source) => {
     const trimmed = targetUrl.trim();
@@ -153,7 +182,68 @@ export default function OnDemandScanPage() {
         </CardContent>
       </Card>
 
-      {activeScan && guidance ? (
+      {scanning ? (
+        <Card role="status" aria-live="polite" aria-label="Tiến trình quét URL 4 bước">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-[14px]">
+              <Loader2 className="h-4 w-4 animate-spin" style={{ color: "var(--bs-accent)" }} aria-hidden="true" />
+              <span>Đang quét URL qua pipeline 4 bước (tối đa 45s, tự thử lại nếu HF Space khởi động)...</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <ol className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {SCAN_PROGRESS_STEPS.map((step, idx) => {
+                const isDone = idx < scanStep;
+                const isActive = idx === scanStep;
+                return (
+                  <li
+                    key={step.label}
+                    data-step-state={isDone ? "done" : isActive ? "active" : "pending"}
+                    className={`rounded-[6px] border p-3 transition-colors ${
+                      isActive
+                        ? "bs-surface"
+                        : isDone
+                        ? "bs-panel"
+                        : "bs-panel opacity-65"
+                    }`}
+                    style={
+                      isActive
+                        ? { borderColor: "var(--bs-accent)" }
+                        : isDone
+                        ? { borderColor: "var(--bs-ben-bd)" }
+                        : undefined
+                    }
+                  >
+                    <div className="flex items-center gap-2 text-[12px] font-semibold bs-ink">
+                      {isDone ? (
+                        <CheckCircle2
+                          className="h-4 w-4 shrink-0"
+                          style={{ color: "var(--bs-ben-ink)" }}
+                          aria-hidden="true"
+                        />
+                      ) : isActive ? (
+                        <Loader2
+                          className="h-4 w-4 shrink-0 animate-spin"
+                          style={{ color: "var(--bs-accent)" }}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <span className="font-mono-tech inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border bs-border text-[10px] bs-muted">
+                          {idx + 1}
+                        </span>
+                      )}
+                      <span>
+                        {idx + 1}. {step.label}
+                      </span>
+                    </div>
+                    <p className="mt-1 pl-6 text-[11px] bs-muted">{step.detail}</p>
+                  </li>
+                );
+              })}
+            </ol>
+          </CardContent>
+        </Card>
+      ) : activeScan && guidance ? (
       <Card>
         <CardHeader className="flex flex-col justify-between gap-2 border-b bs-border sm:flex-row sm:items-center">
           <div className="space-y-1">
@@ -216,9 +306,7 @@ export default function OnDemandScanPage() {
       ) : (
         <Card>
           <CardContent className="p-6 text-[13px] bs-muted">
-            {scanning
-              ? "Đang chờ kết quả quét từ API..."
-              : "Chưa có kết quả quét. Nhập URL hoặc chọn một kịch bản mẫu để bắt đầu."}
+            Chưa có kết quả quét. Nhập URL hoặc chọn một kịch bản mẫu để bắt đầu.
           </CardContent>
         </Card>
       )}
