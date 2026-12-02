@@ -1,6 +1,6 @@
 # Q2 QA VALIDATION & DEVELOPER HANDOFF (`v2.1.0-final`)
 
-**Ngày cập nhật:** 29/11/2026 | **Branch:** `docs/quang-q1-q2-alignment` | **Trạng thái:** `QUANG_SCOPE_COMPLETE` | `DATA_READY` (T1/T2/T3) | `RUNTIME_READY = NOT_RUN` (chờ Nam)
+**Ngày cập nhật:** 02/12/2026 | **Branch:** `feat/issue-26-real-benchmark` | **Trạng thái:** `QUANG_SCOPE_COMPLETE` | `DATA_READY` (T1/T2/T3) | `RUNTIME_READY = VERIFIED_OFFLINE_REPLAY_2_SLICE` (Nam)
 
 ## 1. Bàn giao cho Nam (AI & Backend — `N2.1` & `N3.1`)
 - **Dataset & Manifests:**
@@ -38,3 +38,12 @@
 1. **Duyệt `8` mẫu trong `benchmark/annotation_review_queue.csv`** (`MM-082, MM-083, MM-085, MM-087, MM-089, MM-091, MM-098, MM-099`) nếu cần xác nhận nhãn cuối.
 2. **Xin quyền / ghi nhận giới hạn sử dụng 12 logo doanh nghiệp** (hiện `SOURCE_VERIFIED` + `RIGHTS_UNVERIFIED`, `redistribution_allowed = false`).
 3. **Mở Pull Request** từ `docs/quang-q1-q2-alignment` -> `main` sau khi Nam & Kiệt hoàn tất review/merge nhánh feature.
+
+## 4. Kết quả chạy Benchmark thật 2 lát cắt (`Issue #26`, `02/12/2026`)
+- **Offline Replay Adapter (`benchmark/evaluate.py`):** Đã nạp đủ `132` mẫu từ `benchmark/ground_truth.csv` (`99` LNU-Phish + `25` VN benign + `8` VN mock sites), chạy 1 lượt duy nhất qua `Tier1Analyzer` + `VisualMatcher (SigLIP 2)` + `IntentionAnalyzer (lightgbm-calibrated-v1)`, chia `5-fold GroupKFold` theo `domain_group` có ràng buộc nhóm trùng ảnh `DUP-001` (`MM-064`, `MM-067`).
+- **Duyệt `annotation_review_queue.csv`:** Đã chốt `8/8` mẫu (`4` `NOT_BRAND_IMPERSONATION`, `4` `AMBIGUOUS`, `human_review_required = false`).
+- **Lát cắt 1 — Cross-Domain Public Split (`99` mẫu LNU-Phish, Open-Set):**
+  - `false_takedown_risk = 0.0` (`0/59` benign), `threat_coverage_recall (IMPOSTOR + ABSTAIN) = 0.80` (`32/40` phishing quốc tế được chặn/chuyển SecOps), `abstain_rate = 0.374`, `median_latency_ms = 558.7ms`.
+- **Lát cắt 2 — VN Fintech Hard-Negative Stress-Test (`33` mẫu: `25` VN benign + `8` VN mock sites):**
+  - `false_takedown_risk = 0.0` (`0/27` trang hợp pháp VN bị gắn nhầm), `threat_coverage_recall (IMPOSTOR + ABSTAIN) = 1.0` (`5/5` mock impostor VN được chặn/chuyển SecOps), `abstain_rate = 0.152`, `median_latency_ms = 558.5ms`.
+- **Artifact đầu ra:** `benchmark/benchmark_results.json` (`"is_mock_preview": false`), tương thích 100% với `GET /api/v1/benchmark` và Frontend `K3.1`.
