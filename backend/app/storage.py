@@ -50,6 +50,19 @@ class CaseStore:
             "Content-Type": content_type,
         }
 
+    @staticmethod
+    def _parse_content_range_total(resp: httpx.Response, *, fallback: int) -> int:
+        headers = getattr(resp, "headers", None)
+        if not headers:
+            return fallback
+        raw = headers.get("content-range") if hasattr(headers, "get") else None
+        if not isinstance(raw, str) or "/" not in raw:
+            return fallback
+        total_part = raw.rsplit("/", 1)[-1].strip()
+        if total_part.isdigit():
+            return int(total_part)
+        return fallback
+
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
         connection = sqlite3.connect(self.db_path, timeout=10)
@@ -296,42 +309,52 @@ class CaseStore:
     ) -> dict:
         if self.supabase_enabled:
             try:
-                params: dict[str, str] = {"order": "scanned_at.desc", "select": "verdict,payload"}
+                params: dict[str, str] = {
+                    "order": "scanned_at.desc",
+                    "select": "verdict,payload",
+                    "limit": str(limit),
+                    "offset": str(offset),
+                }
                 if verdict:
                     params["verdict"] = f"eq.{verdict}"
                 if review_status:
                     params["review_status"] = f"eq.{review_status}"
                 resp = httpx.get(
                     f"{self.supabase_url}/rest/v1/scan_cases",
-                    headers=self._sb_headers(),
+                    headers={**self._sb_headers(), "Prefer": "count=exact"},
                     params=params,
                     timeout=5.0,
                 )
                 resp.raise_for_status()
-                all_rows = resp.json()
-                all_resp = httpx.get(
-                    f"{self.supabase_url}/rest/v1/scan_cases",
-                    headers=self._sb_headers(),
-                    params={"select": "verdict"},
-                    timeout=5.0,
-                )
-                all_resp.raise_for_status()
+                page_rows = resp.json()
+                total = self._parse_content_range_total(resp, fallback=len(page_rows))
                 summary_counts = {
                     "IMPOSTOR_SUSPECTED": 0,
                     "ABSTAIN_NEEDS_REVIEW": 0,
                     "BENIGN": 0,
                 }
-                for r in all_resp.json():
-                    v = r.get("verdict")
-                    if v in summary_counts:
-                        summary_counts[v] += 1
-                sliced = all_rows[offset : offset + limit]
+                for v_key in summary_counts:
+                    c_resp = httpx.get(
+                        f"{self.supabase_url}/rest/v1/scan_cases",
+                        headers={**self._sb_headers(), "Prefer": "count=exact"},
+                        params={"select": "verdict", "verdict": f"eq.{v_key}", "limit": "1"},
+                        timeout=5.0,
+                    )
+                    c_resp.raise_for_status()
+                    c_total = self._parse_content_range_total(c_resp, fallback=-1)
+                    if c_total >= 0:
+                        summary_counts[v_key] = c_total
+                    else:
+                        rows_v = c_resp.json()
+                        summary_counts[v_key] = sum(
+                            1 for r in rows_v if isinstance(r, dict) and r.get("verdict") == v_key
+                        )
                 return {
-                    "total": len(all_rows),
+                    "total": total,
                     "limit": limit,
                     "offset": offset,
                     "summary_counts": summary_counts,
-                    "items": [r["payload"] for r in sliced if isinstance(r.get("payload"), dict)],
+                    "items": [r["payload"] for r in page_rows if isinstance(r.get("payload"), dict)],
                 }
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Supabase list_cases failed (falling back to SQLite): %s", type(exc).__name__)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import logging
 import os
@@ -34,17 +35,29 @@ _STARTED_AT = time.monotonic()
 _CASE_ID_RE = re.compile(r"^case_[0-9A-Za-z_]+$")
 _BRAND_ID_RE = re.compile(r"^[a-z0-9_-]{1,40}$")
 _SCAN_RATE_LIMIT = os.getenv("BRANDSHIELD_SCAN_RATE_LIMIT", "10/minute")
-_TRUST_PROXY = os.getenv("BRANDSHIELD_TRUST_PROXY", "true").strip().lower() in {"1", "true", "yes"}
+_TRUST_PROXY = os.getenv("BRANDSHIELD_TRUST_PROXY", "false").strip().lower() in {"1", "true", "yes"}
+try:
+    _TRUSTED_PROXY_HOPS = max(0, int(os.getenv("BRANDSHIELD_TRUSTED_PROXY_HOPS", "1")))
+except ValueError:
+    _TRUSTED_PROXY_HOPS = 1
 
 
 def _client_ip(request: Request) -> str:
-    if _TRUST_PROXY:
-        forwarded = request.headers.get("x-forwarded-for", "")
-        if forwarded:
-            parts = [p.strip() for p in forwarded.split(",") if p.strip()]
-            if parts:
-                return parts[-1]
-    return get_remote_address(request)
+    peer = get_remote_address(request)
+    if not _TRUST_PROXY or _TRUSTED_PROXY_HOPS <= 0:
+        return peer
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if not forwarded:
+        return peer
+    chain = [p.strip() for p in forwarded.split(",") if p.strip()]
+    chain.append(peer)
+    if len(chain) < _TRUSTED_PROXY_HOPS + 1:
+        return peer
+    candidate = chain[-(_TRUSTED_PROXY_HOPS + 1)]
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        return peer
 
 
 limiter = Limiter(key_func=_client_ip)
@@ -209,7 +222,8 @@ async def list_cases(
     offset: int = Query(default=0, ge=0),
 ) -> dict:
     store: CaseStore = app.state.store
-    return store.list_cases(
+    return await asyncio.to_thread(
+        store.list_cases,
         verdict=verdict,
         review_status=review_status,
         limit=limit,
@@ -222,7 +236,8 @@ async def review_case(case_id: str, payload: ReviewRequest) -> dict:
     if not _CASE_ID_RE.fullmatch(case_id):
         raise HTTPException(status_code=404, detail="Case not found")
     store: CaseStore = app.state.store
-    updated = store.update_review(
+    updated = await asyncio.to_thread(
+        store.update_review,
         case_id,
         status=payload.status,
         analyst_note=payload.analyst_note,

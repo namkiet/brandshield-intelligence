@@ -235,3 +235,185 @@ def test_issue_27_scan_rate_limit_returns_429() -> None:
     assert statuses[10] == 429
     assert last_resp is not None
     assert last_resp.headers.get("retry-after") == "60"
+
+
+def test_audit_1_client_ip_rejects_untrusted_and_invalid_xff(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.main as main_mod
+
+    def _req(xff: str | None = None, peer: str = "198.51.100.5"):
+        req = MagicMock()
+        req.headers = {"x-forwarded-for": xff} if xff is not None else {}
+        req.client = MagicMock(host=peer)
+        return req
+
+    # Default (trust proxy OFF): rotating XFF is ignored and peer IP is used
+    monkeypatch.setattr(main_mod, "_TRUST_PROXY", False)
+    assert main_mod._client_ip(_req("10.0.0.1")) == "198.51.100.5"
+    assert main_mod._client_ip(_req("10.0.0.2")) == "198.51.100.5"
+
+    # Trust 1 proxy hop: extracts validated client IP right before the proxy hop
+    monkeypatch.setattr(main_mod, "_TRUST_PROXY", True)
+    monkeypatch.setattr(main_mod, "_TRUSTED_PROXY_HOPS", 1)
+    assert main_mod._client_ip(_req("1.1.1.1, 203.0.113.77", peer="10.0.0.9")) == "203.0.113.77"
+    assert main_mod._client_ip(_req("not-an-ip", peer="10.0.0.9")) == "10.0.0.9"
+
+
+@pytest.mark.asyncio
+async def test_audit_3_storage_io_does_not_block_event_loop(tmp_path: Path) -> None:
+    import asyncio
+    import time
+
+    settings = replace(
+        load_settings(),
+        data_dir=tmp_path / "nonblock_store",
+        visual_enabled=False,
+        supabase_url=None,
+        gemini_api_key="",
+        gemini_api_keys=(),
+        groq_api_key="",
+        groq_api_keys=(),
+    )
+    store = CaseStore(settings.data_dir)
+    orig_get_cached = store.get_cached_case
+
+    def slow_get_cached(url: str):
+        time.sleep(0.25)
+        return orig_get_cached(url)
+
+    store.get_cached_case = slow_get_cached  # type: ignore[method-assign]
+    cap = SandboxCapture(
+        requested_url="https://clean.example.com/",
+        final_url="https://clean.example.com/",
+        redirect_chain=[{"url": "https://clean.example.com/", "status": 200}],
+        status_code=200,
+        tls={"hostname_matches": True, "expired": False, "self_signed": False, "error": None},
+        screenshot_png=b"\x89PNG\r\n\x1a\nfake",
+        screenshot_sha256="a" * 64,
+        html="<html><body>Clean</body></html>",
+        html_sha256="b" * 64,
+        dom={"title": "Clean", "text_excerpt": "Clean", "text_length": 5, "counts": {}, "inputs": [], "forms": [], "buttons": []},
+        blocked_requests=[],
+        blocked_request_count=0,
+        page_errors=[],
+        warnings=[],
+        partial=False,
+        settle={},
+        dialogs=[],
+        opened_pages=[],
+        timings={"sandbox_ms": 5},
+    )
+    browser = MagicMock()
+    browser.capture = AsyncMock(return_value=cap)
+    service = ScanService(settings, browser, store, _FakeGuard())
+
+    async def probe_loop() -> float:
+        await asyncio.sleep(0.02)
+        t0 = time.perf_counter()
+        await asyncio.sleep(0)
+        return (time.perf_counter() - t0) * 1000
+
+    _, loop_ms = await asyncio.gather(
+        service.scan("https://clean.example.com/", force_rescan=False),
+        probe_loop(),
+    )
+    assert loop_ms < 100.0
+
+
+def test_audit_4_and_7_ssrf_v4_translated_and_unparseable_url_redaction() -> None:
+    from app.services.url_guard import GuardError, ScanRedactionContext, is_blocked_ip, sanitize_url
+
+    assert is_blocked_ip("::ffff:0:127.0.0.1") is True
+    with pytest.raises(GuardError) as exc_info:
+        UrlGuard().validate("http://[::ffff:0:127.0.0.1]/")
+    assert exc_info.value.code == "BLOCKED_IP"
+
+    bad = "http://[::1/?token=SUPERSECRETVALUE"
+    assert sanitize_url(bad) == "[unparseable-url]"
+    assert "SUPERSECRETVALUE" not in sanitize_url(bad)
+    ctx = ScanRedactionContext.from_scan(urls=[bad])
+    assert "SUPERSECRETVALUE" not in ctx.redact_text(f"leaked {bad}")
+
+
+@pytest.mark.asyncio
+async def test_audit_5_spa_hash_routes_do_not_collide_in_cache(tmp_path: Path) -> None:
+    settings = replace(
+        load_settings(),
+        data_dir=tmp_path / "spa_cache",
+        visual_enabled=False,
+        supabase_url=None,
+        gemini_api_key="",
+        gemini_api_keys=(),
+        groq_api_key="",
+        groq_api_keys=(),
+    )
+    store = CaseStore(settings.data_dir)
+    cap = SandboxCapture(
+        requested_url="https://shop.example.com/",
+        final_url="https://shop.example.com/",
+        redirect_chain=[{"url": "https://shop.example.com/", "status": 200}],
+        status_code=200,
+        tls={"hostname_matches": True, "expired": False, "self_signed": False, "error": None},
+        screenshot_png=b"\x89PNG\r\n\x1a\nfake",
+        screenshot_sha256="a" * 64,
+        html="<html><body>SPA</body></html>",
+        html_sha256="b" * 64,
+        dom={"title": "SPA", "text_excerpt": "SPA", "text_length": 3, "counts": {}, "inputs": [], "forms": [], "buttons": []},
+        blocked_requests=[],
+        blocked_request_count=0,
+        page_errors=[],
+        warnings=[],
+        partial=False,
+        settle={},
+        dialogs=[],
+        opened_pages=[],
+        timings={"sandbox_ms": 5},
+    )
+    browser = MagicMock()
+    browser.capture = AsyncMock(return_value=cap)
+    service = ScanService(settings, browser, store, _FakeGuard())
+
+    r1 = await service.scan("https://shop.example.com/#/login", force_rescan=False)
+    r2 = await service.scan("https://shop.example.com/#/admin", force_rescan=False)
+    assert r1["case_id"] != r2["case_id"]
+    assert browser.capture.await_count == 2
+
+
+def test_audit_9_supabase_list_cases_uses_postgres_pagination_and_exact_count(tmp_path: Path) -> None:
+    calls: list[dict] = []
+    stored_payload = {
+        "case_id": "c_sb_page_1",
+        "input_url": "https://a.test/",
+        "scanned_at": "2026-12-01T16:00:00+07:00",
+        "source": "QUICK_CHECK",
+        "capture": {"final_url": "https://a.test/"},
+        "decision": {"verdict": "BENIGN", "risk_score": 5.0, "calibrated_prob": 0.05},
+        "review": {"status": "PENDING", "analyst_note": "", "reviewed_by": None, "reviewed_at": None},
+        "evidence_summary": {"sha256_hash": "abc"},
+    }
+
+    def fake_get(url, **kwargs):  # noqa: ANN001, ANN202
+        params = kwargs.get("params") or {}
+        headers = kwargs.get("headers") or {}
+        calls.append({"params": params, "headers": headers})
+        resp = MagicMock()
+        resp.raise_for_status = MagicMock()
+        if "payload" in params.get("select", ""):
+            resp.headers = {"content-range": "10-10/42"}
+            resp.json.return_value = [{"verdict": "BENIGN", "payload": stored_payload}]
+        else:
+            v = params.get("verdict", "")
+            count = 30 if v == "eq.BENIGN" else (7 if v == "eq.IMPOSTOR_SUSPECTED" else 5)
+            resp.headers = {"content-range": f"0-0/{count}"}
+            resp.json.return_value = []
+        return resp
+
+    with patch.object(httpx, "get", side_effect=fake_get):
+        store = CaseStore(tmp_path / "sb_paging", supabase_url="https://fake.supabase.co", supabase_key="k")
+        res = store.list_cases(limit=10, offset=10)
+
+    assert res["total"] == 42
+    assert res["summary_counts"] == {"IMPOSTOR_SUSPECTED": 7, "ABSTAIN_NEEDS_REVIEW": 5, "BENIGN": 30}
+    assert len(res["items"]) == 1
+    assert calls[0]["params"]["limit"] == "10"
+    assert calls[0]["params"]["offset"] == "10"
+    assert calls[0]["headers"]["Prefer"] == "count=exact"

@@ -327,8 +327,12 @@ class ScanService:
 
         normalized_url = guard_result.normalized_url
         sanitized_input_url = sanitize_url(normalized_url)
-        if not force_rescan:
-            cached = self.store.get_cached_case(sanitized_input_url)
+        try:
+            has_fragment = bool(urlsplit(raw_url.strip()).fragment)
+        except ValueError:
+            has_fragment = False
+        if not force_rescan and not has_fragment:
+            cached = await asyncio.to_thread(self.store.get_cached_case, sanitized_input_url)
             if cached is not None:
                 cached["source"] = source
                 return cached
@@ -349,7 +353,7 @@ class ScanService:
                 capture_status = "TIMEOUT"
             else:
                 capture_status = "UNREACHABLE"
-            return self._failed_capture_result(
+            return await self._failed_capture_result(
                 case_id=case_id,
                 scanned_at=scanned_at,
                 input_url=sanitized_input_url,
@@ -367,7 +371,7 @@ class ScanService:
         )
         if degraded_dom:
             cap_status = "TIMEOUT" if any("TIMEOUT" in str(w).upper() for w in warnings) else "UNREACHABLE"
-            return self._failed_capture_result(
+            return await self._failed_capture_result(
                 case_id=case_id,
                 scanned_at=scanned_at,
                 input_url=sanitized_input_url,
@@ -449,9 +453,11 @@ class ScanService:
             screenshot_url = None
             effective_screenshot_sha256 = "REDACTED_FOR_PRIVACY"
         else:
-            screenshot_url = self.store.save_screenshot(case_id, capture.screenshot_png)
+            screenshot_url = await asyncio.to_thread(
+                self.store.save_screenshot, case_id, capture.screenshot_png
+            )
             effective_screenshot_sha256 = capture.screenshot_sha256
-        self.store.save_html(case_id, redactor.redact_text(capture.html))
+        await asyncio.to_thread(self.store.save_html, case_id, redactor.redact_text(capture.html))
 
         redacted_dom = redactor.redact_obj(capture.dom)
         dialogs = redactor.redact_obj(raw_dialogs)
@@ -618,10 +624,10 @@ class ScanService:
                 "reviewed_at": None,
             },
         }
-        self.store.save_case(result, ttl_minutes=15)
+        await asyncio.to_thread(self.store.save_case, result, 15)
         return result
 
-    def _failed_capture_result(
+    async def _failed_capture_result(
         self,
         *,
         case_id: str,
@@ -707,5 +713,5 @@ class ScanService:
                 "reviewed_at": None,
             },
         }
-        self.store.save_case(result, ttl_minutes=0)
+        await asyncio.to_thread(self.store.save_case, result, 0)
         return result

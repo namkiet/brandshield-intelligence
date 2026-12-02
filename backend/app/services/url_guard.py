@@ -71,6 +71,7 @@ _BLOCKED_V6 = tuple(
     ipaddress.ip_network(net)
     for net in (
         "::/96",  # IPv4-compatible IPv6 (includes ::/128, ::127.0.0.1, ::10.0.0.1)
+        "::ffff:0:0:0/96",  # IPv4-translated IPv6 (RFC 2765, e.g. ::ffff:0:127.0.0.1)
         "::/128",
         "::1/128",
         "100::/64",
@@ -243,7 +244,7 @@ def sanitize_url(raw_url: str, *, salt: bytes | None = None) -> str:
     try:
         parts = urlsplit(raw)
     except ValueError:
-        return raw
+        return "[unparseable-url]"
 
     # Never echo user:pass@ userinfo, even though the guard rejects it upstream.
     netloc = parts.netloc.rsplit("@", 1)[-1] if "@" in parts.netloc else parts.netloc
@@ -280,6 +281,19 @@ def _extract_url_secrets(raw_url: str, *, salt: bytes) -> dict[str, str]:
     try:
         parts = urlsplit(raw)
     except ValueError:
+        # Fallback regex scrub so secrets in unparseable URLs still get redacted from logs/DOM.
+        for m in re.finditer(r"([A-Za-z0-9_.-]+)=([^&#\s\"'<>]+)", raw):
+            k, v = m.group(1), m.group(2).strip()
+            if v and (
+                _is_sensitive_query_key(k)
+                or _VN_PHONE_VALUE_RE.fullmatch(v)
+                or _is_token_value(v, key=k)
+            ):
+                tok = _redaction_token(v, salt)
+                if len(v) >= 4:
+                    secrets[v] = tok
+                else:
+                    secrets[f"{k}={v}"] = f"{k}={tok}"
         return secrets
 
     def _token_for(val: str) -> str:
