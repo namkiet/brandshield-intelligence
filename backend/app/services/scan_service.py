@@ -311,7 +311,16 @@ class ScanService:
         # Step 1 & 2: Pre-flight URL normalization & SSRF guard (HTTP 400 on failure)
         try:
             parsed = self.guard.inspect(raw_url)
-            guard_result = self.guard.validate_target(parsed)
+            guard_result = await asyncio.wait_for(
+                asyncio.to_thread(self.guard.validate_target, parsed),
+                timeout=5,
+            )
+        except TimeoutError as exc:
+            raise ScanRejectedError(
+                "DNS_TIMEOUT",
+                f"Tra cứu DNS quá thời gian cho '{parsed.host_ascii}'.",
+                "DNS resolution timed out after 5s.",
+            ) from exc
         except GuardError as exc:
             raise ScanRejectedError(exc.code, exc.message, exc.detail) from exc
 

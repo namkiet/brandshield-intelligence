@@ -7,7 +7,7 @@ import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 
 from playwright.async_api import (
     Browser,
@@ -494,6 +494,8 @@ class BrowserManager:
             context.on("page", on_new_page)
             page.on("dialog", on_dialog)
 
+            redirect_locations: list[str] = []
+
             def on_response(response) -> None:  # type: ignore[no-untyped-def]
                 try:
                     if response.request.resource_type != "document":
@@ -501,6 +503,10 @@ class BrowserManager:
                     if response.frame != page.main_frame:
                         return
                     doc_responses.append({"url": response.url, "status": response.status})
+                    if 300 <= int(response.status) < 400:
+                        loc = response.headers.get("location")
+                        if loc:
+                            redirect_locations.append(urljoin(response.url, loc))
                 except Exception:  # noqa: BLE001
                     pass
 
@@ -528,7 +534,36 @@ class BrowserManager:
                 nav_error = f"NAVIGATION_FAILED: {_first_line(exc)}"
             timings["navigation_ms"] = round((time.perf_counter() - nav_started) * 1000, 1)
 
-            if nav_error and page.url in {"about:blank", ""} and not doc_responses:
+            for loc_url in redirect_locations:
+                try:
+                    parsed_loc = self.guard.inspect_request(loc_url)
+                    await asyncio.wait_for(
+                        asyncio.to_thread(self.guard.validate_target, parsed_loc),
+                        timeout=5,
+                    )
+                except TimeoutError as exc:
+                    raise SandboxError(
+                        "REQUEST_BLOCKED",
+                        "Tra cứu DNS quá thời gian cho đích chuyển hướng trong sandbox.",
+                        str(exc),
+                    ) from exc
+                except GuardError as exc:
+                    policy_blocked_count += 1
+                    blocked_requests.append(
+                        {
+                            "url": loc_url[:500],
+                            "code": exc.code,
+                            "message": exc.message,
+                        }
+                    )
+                    raise SandboxError(
+                        "REQUEST_BLOCKED",
+                        "Trang chuyển hướng tới đích bị chặn bởi SSRF guard trong sandbox.",
+                        exc.message,
+                    ) from exc
+
+            is_error_page = page.url in {"about:blank", ""} or page.url.startswith("chrome-error://")
+            if (nav_error and is_error_page) or (is_error_page and policy_blocked_count > 0):
                 if policy_blocked_count > 0:
                     policy_entry = next(
                         (
@@ -543,7 +578,7 @@ class BrowserManager:
                         "Trang bị chặn bởi SSRF guard trong sandbox.",
                         policy_entry.get("message"),
                     )
-                raise SandboxError("NAVIGATION_FAILED", nav_error)
+                raise SandboxError("NAVIGATION_FAILED", nav_error or "Trang chuyển hướng tới trang lỗi trình duyệt.")
 
             settle_started = time.perf_counter()
             settle: dict = {
