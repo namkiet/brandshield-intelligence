@@ -7,6 +7,7 @@ import re
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from ..config import Settings
@@ -580,6 +581,14 @@ class ScanService:
             and not tls_info.get("error")
         )
         tls_issuer = tls_info.get("issuer_org") or tls_info.get("issuer_cn")
+        matched_brand_obj = tier2_raw.get("brand_match") or tier1_raw.get("brand_match") or {}
+        matched_brand_id = str(matched_brand_obj.get("brand_id") or "").strip().lower()
+        ref_dir = Path(__file__).resolve().parent.parent / "data" / "reference_brands"
+        official_reference_url = (
+            f"/api/v1/brands/{matched_brand_id}/reference"
+            if matched_brand_id and any((ref_dir / f"{matched_brand_id}{ext}").is_file() for ext in (".png", ".jpg", ".webp"))
+            else None
+        )
         result = {
             "case_id": case_id,
             "scanned_at": scanned_at,
@@ -593,7 +602,7 @@ class ScanService:
                 "tls_valid": tls_valid,
                 "tls_issuer": tls_issuer,
                 "screenshot_url": screenshot_url,
-                "official_reference_url": None,
+                "official_reference_url": official_reference_url,
                 "capture_ms": int(capture.timings.get("sandbox_ms", 0)),
                 "dialogs": dialogs,
                 "opened_pages": opened_pages,

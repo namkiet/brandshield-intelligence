@@ -28,6 +28,7 @@ logger = logging.getLogger("brandshield")
 settings = load_settings()
 _STARTED_AT = time.monotonic()
 _CASE_ID_RE = re.compile(r"^case_[0-9A-Za-z_]+$")
+_BRAND_ID_RE = re.compile(r"^[a-z0-9_-]{1,40}$")
 
 
 @asynccontextmanager
@@ -210,6 +211,22 @@ async def get_benchmark():
             return JSONResponse(benchmark)
 
     raise HTTPException(status_code=404, detail="Benchmark data not found")
+
+
+@app.get("/api/v1/brands/{brand_id}/reference")
+async def get_brand_reference(brand_id: str):
+    if not _BRAND_ID_RE.fullmatch(brand_id):
+        raise HTTPException(status_code=404, detail="Brand reference not found")
+    ref_dir = APP_DIR / "data" / "reference_brands"
+    for ext, media in ((".png", "image/png"), (".jpg", "image/jpeg"), (".webp", "image/webp")):
+        path = ref_dir / f"{brand_id}{ext}"
+        if path.is_file():
+            return FileResponse(
+                path,
+                media_type=media,
+                headers={"Cache-Control": "public, max-age=86400"},
+            )
+    raise HTTPException(status_code=404, detail="Brand reference not found")
 
 
 @app.get("/api/v1/artifacts/{case_id}/screenshot")
