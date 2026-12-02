@@ -41,9 +41,15 @@ class SummaryGenerator:
         self.api_keys = keys
         self.api_key = keys[0] if keys else None
         self.model = settings.gemini_model
-        self.groq_api_key = getattr(settings, "groq_api_key", None)
+        raw_groq_key = (getattr(settings, "groq_api_key", None) or "").strip() or None
+        groq_keys = [k for k in (getattr(settings, "groq_api_keys", ()) or ()) if k]
+        if raw_groq_key and raw_groq_key not in groq_keys:
+            groq_keys = [raw_groq_key, *groq_keys]
+        self.groq_api_keys = groq_keys
+        self.groq_api_key = groq_keys[0] if groq_keys else None
         self.groq_model = getattr(settings, "groq_model", "llama-3.3-70b-versatile")
         self._cooldown_until: dict[str, float] = {}
+        self._groq_cooldown_until: dict[str, float] = {}
 
     async def summarize(self, result: dict) -> dict:
         started = time.perf_counter()
@@ -52,11 +58,17 @@ class SummaryGenerator:
         active_keys = [
             k for k in self.api_keys if self._cooldown_until.get(k, 0.0) <= now
         ]
+        active_groq_keys = [
+            k for k in self.groq_api_keys if self._groq_cooldown_until.get(k, 0.0) <= now
+        ]
         last_error: str | None = None
-        deadline = now + float(self.settings.summary_timeout_s)
+        total_budget = float(self.settings.summary_timeout_s)
+        total_deadline = now + total_budget
+        # Reserve ~40% of total budget for Groq fallback when both providers are configured.
+        gemini_deadline = now + (total_budget * 0.6 if active_groq_keys else total_budget)
 
         for key in active_keys:
-            remaining = deadline - time.monotonic()
+            remaining = min(gemini_deadline, total_deadline) - time.monotonic()
             if remaining <= 0.5:
                 break
             try:
@@ -73,9 +85,12 @@ class SummaryGenerator:
                 self._cooldown_until[key] = time.monotonic() + 60.0
                 logger.warning("Gemini key failed (%s), rotating/falling back", last_error)
 
-        if self.groq_api_key:
+        for g_key in active_groq_keys:
+            remaining = total_deadline - time.monotonic()
+            if remaining <= 0.5:
+                break
             try:
-                text = await self._groq(facts, timeout=float(self.settings.summary_timeout_s))
+                text = await self._groq(facts, api_key=g_key, timeout=remaining)
                 if text:
                     return self._payload(
                         text=text,
@@ -85,7 +100,8 @@ class SummaryGenerator:
                     )
             except Exception as exc:  # noqa: BLE001
                 last_error = type(exc).__name__
-                logger.warning("Groq summary failed (%s), falling back to template", last_error)
+                self._groq_cooldown_until[g_key] = time.monotonic() + 60.0
+                logger.warning("Groq key failed (%s), rotating/falling back", last_error)
 
         return self._payload(
             text=self._template(facts),
@@ -183,8 +199,15 @@ class SummaryGenerator:
             raise RuntimeError("Gemini returned an empty summary")
         return _short(text, 900)
 
-    async def _groq(self, facts: dict, *, timeout: float | None = None) -> str:
-        if not self.groq_api_key:
+    async def _groq(
+        self,
+        facts: dict,
+        *,
+        api_key: str | None = None,
+        timeout: float | None = None,
+    ) -> str:
+        key = api_key or self.groq_api_key
+        if not key:
             raise RuntimeError("No Groq API key configured")
         user_msg = (
             "FACTS:\n"
@@ -210,7 +233,7 @@ class SummaryGenerator:
                 json=body,
                 headers={
                     "Content-Type": "application/json",
-                    "Authorization": f"Bearer {self.groq_api_key}",
+                    "Authorization": f"Bearer {key}",
                 },
             )
             response.raise_for_status()

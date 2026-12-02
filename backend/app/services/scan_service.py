@@ -7,6 +7,7 @@ import re
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from ..config import Settings
@@ -300,6 +301,26 @@ class ScanService:
         self.visual_matcher = VisualMatcher(settings)
         self.intention = IntentionAnalyzer(settings)
         self.summary_gen = SummaryGenerator(settings)
+        self._bg_tasks: set[asyncio.Task] = set()
+
+    def _spawn_bg(self, coro) -> None:  # noqa: ANN001
+        task = asyncio.create_task(coro)
+        self._bg_tasks.add(task)
+        task.add_done_callback(self._bg_tasks.discard)
+
+    async def drain_background_tasks(self, timeout: float = 10.0) -> None:
+        if not self._bg_tasks:
+            return
+        pending = list(self._bg_tasks)
+        try:
+            await asyncio.wait_for(
+                asyncio.gather(*pending, return_exceptions=True),
+                timeout=timeout,
+            )
+        except TimeoutError:
+            for t in pending:
+                if not t.done():
+                    t.cancel()
 
     async def scan(
         self,
@@ -311,14 +332,27 @@ class ScanService:
         # Step 1 & 2: Pre-flight URL normalization & SSRF guard (HTTP 400 on failure)
         try:
             parsed = self.guard.inspect(raw_url)
-            guard_result = self.guard.validate_target(parsed)
+            guard_result = await asyncio.wait_for(
+                asyncio.to_thread(self.guard.validate_target, parsed),
+                timeout=5,
+            )
+        except TimeoutError as exc:
+            raise ScanRejectedError(
+                "DNS_TIMEOUT",
+                f"Tra cứu DNS quá thời gian cho '{parsed.host_ascii}'.",
+                "DNS resolution timed out after 5s.",
+            ) from exc
         except GuardError as exc:
             raise ScanRejectedError(exc.code, exc.message, exc.detail) from exc
 
         normalized_url = guard_result.normalized_url
         sanitized_input_url = sanitize_url(normalized_url)
-        if not force_rescan:
-            cached = self.store.get_cached_case(sanitized_input_url)
+        try:
+            has_fragment = bool(urlsplit(raw_url.strip()).fragment)
+        except ValueError:
+            has_fragment = False
+        if not force_rescan and not has_fragment:
+            cached = await asyncio.to_thread(self.store.get_cached_case, sanitized_input_url)
             if cached is not None:
                 cached["source"] = source
                 return cached
@@ -339,7 +373,16 @@ class ScanService:
                 capture_status = "TIMEOUT"
             else:
                 capture_status = "UNREACHABLE"
-            return self._failed_capture_result(
+            neg_ttl = (
+                0.0
+                if (
+                    has_fragment
+                    or capture_status in {"BLOCKED_SSRF", "TIMEOUT"}
+                    or err_code == "SANDBOX_BUSY"
+                )
+                else 0.5
+            )
+            return await self._failed_capture_result(
                 case_id=case_id,
                 scanned_at=scanned_at,
                 input_url=sanitized_input_url,
@@ -347,6 +390,7 @@ class ScanService:
                 capture_status=capture_status,
                 reason=f"{exc.code}: {exc.message}",
                 capture_ms=int((time.perf_counter() - started) * 1000),
+                ttl_minutes=neg_ttl,
             )
 
         warnings = list(capture.warnings or [])
@@ -357,7 +401,8 @@ class ScanService:
         )
         if degraded_dom:
             cap_status = "TIMEOUT" if any("TIMEOUT" in str(w).upper() for w in warnings) else "UNREACHABLE"
-            return self._failed_capture_result(
+            neg_ttl = 0.0 if (has_fragment or cap_status == "TIMEOUT") else 0.5
+            return await self._failed_capture_result(
                 case_id=case_id,
                 scanned_at=scanned_at,
                 input_url=sanitized_input_url,
@@ -365,6 +410,7 @@ class ScanService:
                 capture_status=cap_status,
                 reason="; ".join(warnings) or "Degraded capture with empty DOM",
                 capture_ms=int((time.perf_counter() - started) * 1000),
+                ttl_minutes=neg_ttl,
             )
 
         # Step 4: AI Core (Tier 1 + Tier 2 SigLIP 2 + Tier 3 Intention)
@@ -404,7 +450,7 @@ class ScanService:
             tier2=tier2_raw,
         )
 
-        raw_qr_codes = decode_qr_codes(capture.screenshot_png)
+        raw_qr_codes = await asyncio.to_thread(decode_qr_codes, capture.screenshot_png)
         raw_qr_urls = [str(q.get("text") or "") for q in raw_qr_codes if q.get("type") == "url" and q.get("text")]
         raw_dialogs = list(getattr(capture, "dialogs", None) or [])
         raw_opened_pages = list(getattr(capture, "opened_pages", None) or [])
@@ -421,10 +467,8 @@ class ScanService:
                 normalized_url,
                 raw_final_url,
                 *chain_urls,
-                *[str(p.get("url") or "") for p in raw_opened_pages],
-                *raw_qr_urls,
             ],
-            text_blobs=[capture.html, capture.dom, raw_dialogs, raw_opened_pages],
+            text_blobs=[capture.html, capture.dom, raw_dialogs, raw_opened_pages, *raw_qr_urls],
         )
 
         final_url = redactor.redact_url(raw_final_url)
@@ -439,9 +483,14 @@ class ScanService:
             screenshot_url = None
             effective_screenshot_sha256 = "REDACTED_FOR_PRIVACY"
         else:
-            screenshot_url = self.store.save_screenshot(case_id, capture.screenshot_png)
+            screenshot_url = await asyncio.to_thread(
+                self.store.save_screenshot,
+                case_id,
+                capture.screenshot_png,
+                sync_supabase=False,
+            )
             effective_screenshot_sha256 = capture.screenshot_sha256
-        self.store.save_html(case_id, redactor.redact_text(capture.html))
+        await asyncio.to_thread(self.store.save_html, case_id, redactor.redact_text(capture.html))
 
         redacted_dom = redactor.redact_obj(capture.dom)
         dialogs = redactor.redact_obj(raw_dialogs)
@@ -571,6 +620,14 @@ class ScanService:
             and not tls_info.get("error")
         )
         tls_issuer = tls_info.get("issuer_org") or tls_info.get("issuer_cn")
+        matched_brand_obj = tier2_raw.get("brand_match") or tier1_raw.get("brand_match") or {}
+        matched_brand_id = str(matched_brand_obj.get("brand_id") or "").strip().lower()
+        ref_dir = Path(__file__).resolve().parent.parent / "data" / "reference_brands"
+        official_reference_url = (
+            f"/api/v1/brands/{matched_brand_id}/reference"
+            if matched_brand_id and any((ref_dir / f"{matched_brand_id}{ext}").is_file() for ext in (".png", ".jpg", ".webp"))
+            else None
+        )
         result = {
             "case_id": case_id,
             "scanned_at": scanned_at,
@@ -584,7 +641,7 @@ class ScanService:
                 "tls_valid": tls_valid,
                 "tls_issuer": tls_issuer,
                 "screenshot_url": screenshot_url,
-                "official_reference_url": None,
+                "official_reference_url": official_reference_url,
                 "capture_ms": int(capture.timings.get("sandbox_ms", 0)),
                 "dialogs": dialogs,
                 "opened_pages": opened_pages,
@@ -600,10 +657,21 @@ class ScanService:
                 "reviewed_at": None,
             },
         }
-        self.store.save_case(result, ttl_minutes=15)
+        cache_ttl = 0 if has_fragment else 15
+        # Upsert scan_cases row before returning 200 OK so /cases & /review see it immediately.
+        # Only the heavy PNG upload + screenshot_url PATCH runs in the background.
+        await asyncio.to_thread(self.store.save_case, result, cache_ttl, sync_supabase=True)
+        if not screenshot_blocked and self.store.supabase_enabled:
+            self._spawn_bg(
+                asyncio.to_thread(
+                    self.store.upload_and_patch_screenshot_url,
+                    case_id,
+                    capture.screenshot_png,
+                )
+            )
         return result
 
-    def _failed_capture_result(
+    async def _failed_capture_result(
         self,
         *,
         case_id: str,
@@ -613,6 +681,7 @@ class ScanService:
         capture_status: str,
         reason: str,
         capture_ms: int,
+        ttl_minutes: float = 0.5,
     ) -> dict:
         reason = ScanRedactionContext.from_scan(urls=[input_url, reason], text_blobs=[reason]).redact_text(reason)
         signals = {
@@ -689,5 +758,5 @@ class ScanService:
                 "reviewed_at": None,
             },
         }
-        self.store.save_case(result, ttl_minutes=0)
+        await asyncio.to_thread(self.store.save_case, result, ttl_minutes, sync_supabase=True)
         return result

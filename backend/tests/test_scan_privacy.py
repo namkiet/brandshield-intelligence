@@ -112,9 +112,9 @@ async def test_reflected_url_secrets_redacted_across_ai_sqlite_html_and_screensh
         return mock_resp
 
     for provider_env in (
-        {"gemini_api_key": "FAKE_GEMINI_KEY", "gemini_api_keys": ("FAKE_GEMINI_KEY",), "groq_api_key": ""},
-        {"gemini_api_key": "", "gemini_api_keys": (), "groq_api_key": "FAKE_GROQ_KEY"},
-        {"gemini_api_key": "", "gemini_api_keys": (), "groq_api_key": ""},
+        {"gemini_api_key": "FAKE_GEMINI_KEY", "gemini_api_keys": ("FAKE_GEMINI_KEY",), "groq_api_key": "", "groq_api_keys": ()},
+        {"gemini_api_key": "", "gemini_api_keys": (), "groq_api_key": "FAKE_GROQ_KEY", "groq_api_keys": ()},
+        {"gemini_api_key": "", "gemini_api_keys": (), "groq_api_key": "", "groq_api_keys": ()},
     ):
         captured_posts.clear()
         settings = replace(
@@ -179,7 +179,9 @@ async def test_clean_page_still_saves_screenshot_and_matches_hash(tmp_path: Path
         data_dir=tmp_path / "clean_data",
         visual_enabled=False,
         gemini_api_key="",
+        gemini_api_keys=(),
         groq_api_key="",
+        groq_api_keys=(),
     )
     store = CaseStore(settings.data_dir)
     browser = MagicMock()
@@ -216,6 +218,7 @@ async def test_benign_fragments_spa_routes_and_asset_cachebusters_keep_screensho
             gemini_api_key="",
             gemini_api_keys=(),
             groq_api_key="",
+            groq_api_keys=(),
         )
         store = CaseStore(settings.data_dir)
         cap = replace(_make_capture(sensitive=False), requested_url=scan_url, final_url=scan_url, html=html_body)
@@ -239,6 +242,7 @@ async def test_path_token_and_qr_token_are_redacted_and_block_screenshot(tmp_pat
         gemini_api_key="",
         gemini_api_keys=(),
         groq_api_key="",
+        groq_api_keys=(),
     )
     store = CaseStore(settings.data_dir)
     path_url = "https://portal.example.com/reset/AUDIT_TOKEN_123"
@@ -335,6 +339,7 @@ async def test_p2_callback_fragments_and_short_path_tokens_never_reach_api_db_ht
             gemini_api_key="",
             gemini_api_keys=(),
             groq_api_key="FAKE_GROQ_KEY",
+            groq_api_keys=(),
         )
         store = CaseStore(settings.data_dir)
         html = (
@@ -402,6 +407,7 @@ async def test_spa_route_fragment_lowercase_hex_and_jwt_path_tokens_redacted(tmp
             gemini_api_key="",
             gemini_api_keys=(),
             groq_api_key="",
+            groq_api_keys=(),
         )
         store = CaseStore(settings.data_dir)
         cap = replace(

@@ -194,14 +194,25 @@ class VisualMatcher:
         embeddings = self._embed(crops)
         similarities = embeddings @ self._ref_embeddings.T
 
-        page_text = normalize_text(f"{dom.get('title', '')} {dom.get('text_excerpt', '')}")
+        page_ctx = normalize_text(
+            " ".join(
+                [
+                    str(host or ""),
+                    str((dom or {}).get("title") or ""),
+                    str((dom or {}).get("text_excerpt") or "")[:3000],
+                ]
+            )
+        )
         mentioned_brands: set[str] = set()
         for bid, bdata in self._brands.items():
-            terms = [bdata.get("display_name", ""), *(bdata.get("keywords") or [])]
+            tokens = [
+                bid,
+                str(bdata.get("display_name") or ""),
+                *(str(k) for k in (bdata.get("keywords") or [])),
+            ]
             if any(
-                len(norm := normalize_text(t)) >= 3 and _contains(page_text, norm)
-                for t in terms
-                if t
+                tok and len(norm := normalize_text(tok)) >= 3 and _contains(page_ctx, norm)
+                for tok in tokens
             ):
                 mentioned_brands.add(bid)
 

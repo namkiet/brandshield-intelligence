@@ -3,6 +3,8 @@ from __future__ import annotations
 import asyncio
 from dataclasses import replace
 
+import pytest
+
 from app.config import load_settings
 from app.services.summary import SummaryGenerator
 
@@ -50,7 +52,13 @@ def make_result(label: str = "IMPOSTOR") -> dict:
 
 
 def test_template_summary_is_grounded_and_mentions_label() -> None:
-    settings = replace(load_settings(), gemini_api_key="", gemini_api_keys=(), groq_api_key=None)
+    settings = replace(
+        load_settings(),
+        gemini_api_key="",
+        gemini_api_keys=(),
+        groq_api_key=None,
+        groq_api_keys=(),
+    )
     summary = asyncio.run(SummaryGenerator(settings).summarize(make_result()))
 
     assert summary["provider"] == "template"
@@ -63,7 +71,13 @@ def test_template_summary_is_grounded_and_mentions_label() -> None:
 
 
 def test_template_summary_for_benign() -> None:
-    settings = replace(load_settings(), gemini_api_key="", gemini_api_keys=(), groq_api_key=None)
+    settings = replace(
+        load_settings(),
+        gemini_api_key="",
+        gemini_api_keys=(),
+        groq_api_key=None,
+        groq_api_keys=(),
+    )
     result = make_result(label="BENIGN")
     result["verdict"]["risk_score"] = 8
     summary = asyncio.run(SummaryGenerator(settings).summarize(result))
@@ -88,3 +102,39 @@ def test_gemini_key_rotation_falls_back_to_second_key(monkeypatch) -> None:
     assert summary["provider"] == "gemini"
     assert called_keys == ["k1", "k2"]
     assert "k1" in gen._cooldown_until
+
+
+@pytest.mark.asyncio
+async def test_groq_api_key_rotation_on_failure() -> None:
+    from unittest.mock import MagicMock, patch
+    import httpx
+
+    settings = replace(
+        load_settings(),
+        gemini_api_key=None,
+        gemini_api_keys=(),
+        groq_api_key="gsk_1",
+        groq_api_keys=("gsk_1", "gsk_2"),
+    )
+    gen = SummaryGenerator(settings)
+    used_keys: list[str] = []
+
+    async def fake_post(self, url, **kwargs):  # noqa: ANN001, ANN202
+        auth = (kwargs.get("headers") or {}).get("Authorization", "")
+        used_keys.append(auth)
+        resp = MagicMock()
+        if auth == "Bearer gsk_1":
+            resp.raise_for_status.side_effect = httpx.HTTPStatusError(
+                "429", request=MagicMock(), response=MagicMock(status_code=429)
+            )
+            return resp
+        resp.raise_for_status = MagicMock()
+        resp.json.return_value = {"choices": [{"message": {"content": "Tom tat tu Groq key 2"}}]}
+        return resp
+
+    with patch("httpx.AsyncClient.post", new=fake_post):
+        out = await gen.summarize({"url": "https://example.com", "verdict": {"label": "BENIGN", "risk_score": 10}})
+
+    assert used_keys == ["Bearer gsk_1", "Bearer gsk_2"]
+    assert out["provider"] == "groq"
+    assert "Groq key 2" in out["text"]

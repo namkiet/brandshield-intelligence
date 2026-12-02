@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import logging
+import os
 import re
 import time
 from contextlib import asynccontextmanager
@@ -11,6 +13,9 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from slowapi import Limiter
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 
 from .config import APP_DIR, load_settings
 from .schemas import ReviewRequest, ScanRequest, ScanResult
@@ -29,6 +34,38 @@ settings = load_settings()
 _STARTED_AT = time.monotonic()
 _CASE_ID_RE = re.compile(r"^case_[0-9A-Za-z_]+$")
 _BRAND_ID_RE = re.compile(r"^[a-z0-9_-]{1,40}$")
+_SCAN_RATE_LIMIT = os.getenv("BRANDSHIELD_SCAN_RATE_LIMIT", "10/minute")
+_TRUST_PROXY_DEFAULT = "true" if os.getenv("SPACE_ID") else "false"
+_TRUST_PROXY = os.getenv("BRANDSHIELD_TRUST_PROXY", _TRUST_PROXY_DEFAULT).strip().lower() in {
+    "1",
+    "true",
+    "yes",
+}
+try:
+    _TRUSTED_PROXY_HOPS = max(0, int(os.getenv("BRANDSHIELD_TRUSTED_PROXY_HOPS", "1")))
+except ValueError:
+    _TRUSTED_PROXY_HOPS = 1
+
+
+def _client_ip(request: Request) -> str:
+    peer = get_remote_address(request)
+    if not _TRUST_PROXY or _TRUSTED_PROXY_HOPS <= 0:
+        return peer
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if not forwarded:
+        return peer
+    chain = [p.strip() for p in forwarded.split(",") if p.strip()]
+    chain.append(peer)
+    if len(chain) < _TRUSTED_PROXY_HOPS + 1:
+        return peer
+    candidate = chain[-(_TRUSTED_PROXY_HOPS + 1)]
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        return peer
+
+
+limiter = Limiter(key_func=_client_ip)
 
 
 @asynccontextmanager
@@ -72,6 +109,7 @@ async def lifespan(app: FastAPI):
     yield
     if app.state.warmup_task is not None and not app.state.warmup_task.done():
         app.state.warmup_task.cancel()
+    await service.drain_background_tasks(timeout=10.0)
     await manager.stop()
 
 
@@ -83,6 +121,22 @@ app = FastAPI(
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
 )
+app.state.limiter = limiter
+
+
+@app.exception_handler(RateLimitExceeded)
+async def _rate_limit_handler(request: Request, exc: RateLimitExceeded):
+    return JSONResponse(
+        status_code=429,
+        headers={"Retry-After": "60"},
+        content={
+            "detail": {
+                "code": "RATE_LIMITED",
+                "message": f"Vượt quá giới hạn tần suất quét ({_SCAN_RATE_LIMIT}). Vui lòng thử lại sau.",
+                "detail": str(exc.detail),
+            }
+        },
+    )
 
 origins = list(settings.cors_origins) or ["*"]
 app.add_middleware(
@@ -134,7 +188,8 @@ async def health() -> dict:
 
 
 @app.post("/api/v1/scan", response_model=ScanResult)
-async def scan(payload: ScanRequest):
+@limiter.limit(_SCAN_RATE_LIMIT)
+async def scan(request: Request, payload: ScanRequest):
     service: ScanService = app.state.scan_service
     try:
         return await service.scan(
@@ -173,7 +228,8 @@ async def list_cases(
     offset: int = Query(default=0, ge=0),
 ) -> dict:
     store: CaseStore = app.state.store
-    return store.list_cases(
+    return await asyncio.to_thread(
+        store.list_cases,
         verdict=verdict,
         review_status=review_status,
         limit=limit,
@@ -186,7 +242,8 @@ async def review_case(case_id: str, payload: ReviewRequest) -> dict:
     if not _CASE_ID_RE.fullmatch(case_id):
         raise HTTPException(status_code=404, detail="Case not found")
     store: CaseStore = app.state.store
-    updated = store.update_review(
+    updated = await asyncio.to_thread(
+        store.update_review,
         case_id,
         status=payload.status,
         analyst_note=payload.analyst_note,
