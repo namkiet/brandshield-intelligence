@@ -157,7 +157,7 @@ function drawBoxOnCanvas(
   ctx.fillText(label, rx + 6, labelY + 15);
 }
 
-async function renderScreenshotWithBboxes(
+export async function renderScreenshotWithBboxes(
   item: ScanResult
 ): Promise<string | null> {
   const src = resolveArtifactUrl(item.capture.screenshot_url);
@@ -186,18 +186,25 @@ async function renderScreenshotWithBboxes(
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
       const { logo_bbox } = item.signals.layer2_visual;
-      const { form_bbox } = item.signals.layer3_intention;
+      const { form_bbox, biometric_bbox } = item.signals.layer3_intention;
       if (logo_bbox) {
         const isBenign =
           item.decision.verdict === "BENIGN" ||
           logo_bbox.label.toUpperCase().includes("REFERENCE");
+        const isMismatch =
+          item.signals.layer2_visual.brand_domain_mismatch &&
+          item.decision.verdict !== "ABSTAIN_NEEDS_REVIEW";
         drawBoxOnCanvas(
           ctx,
           canvas.width,
           canvas.height,
           logo_bbox,
-          isBenign ? "#10b981" : "#e11d48",
-          isBenign ? "rgba(16,185,129,0.14)" : "rgba(225,29,72,0.14)"
+          isBenign ? "#10b981" : isMismatch ? "#ef4444" : "#f59e0b",
+          isBenign
+            ? "rgba(16,185,129,0.14)"
+            : isMismatch
+            ? "rgba(239,68,68,0.14)"
+            : "rgba(245,158,11,0.14)"
         );
       }
       if (form_bbox) {
@@ -208,6 +215,19 @@ async function renderScreenshotWithBboxes(
           form_bbox,
           "#f59e0b",
           "rgba(245,158,11,0.14)"
+        );
+      }
+      if (biometric_bbox) {
+        drawBoxOnCanvas(
+          ctx,
+          canvas.width,
+          canvas.height,
+          {
+            ...biometric_bbox,
+            label: biometric_bbox.label || "BIOMETRIC CAMERA",
+          },
+          "#e11d48",
+          "rgba(225,29,72,0.14)"
         );
       }
       return canvas.toDataURL("image/png");
@@ -310,7 +330,7 @@ export async function downloadEvidencePdf(item: ScanResult): Promise<void> {
     {
       ul: [
         `Tầng 1 (Lexical & Allowlist): Domain ${l1.registered_domain ?? "—"} · Allowlist: ${l1.is_allowlisted ? "Có" : "Không"} · Typosquat: ${(l1.typosquat_similarity * 100).toFixed(0)}% · Điểm: ${(l1.baseline_score * 100).toFixed(0)}%`,
-        `Tầng 2 (Visual Brand ONNX): Thương hiệu ${l2.detected_brand ?? "Không khớp"} · Độ tương đồng: ${(l2.visual_similarity * 100).toFixed(0)}% · Brand Mismatch: ${l2.brand_domain_mismatch ? "Có" : "Không"} · ${l2.visual_latency_ms} ms`,
+        `Tầng 2 (Visual Brand SigLIP 2): Thương hiệu ${l2.detected_brand ?? "Không khớp"} · Độ tương đồng: ${(l2.visual_similarity * 100).toFixed(0)}% · Brand Mismatch: ${l2.brand_domain_mismatch ? "Có" : "Không"} · ${l2.visual_latency_ms} ms`,
         `Tầng 3 (DOM Intention): Credential form: ${l3.has_credential_form ? "Có" : "Không"} · Trường nhạy cảm: ${l3.sensitive_fields.join(", ") || "Không"} · Gửi ngoài domain: ${l3.external_form_action ? "Có" : "Không"} · Điểm: ${(l3.intention_score * 100).toFixed(0)}%`,
       ],
       margin: [0, 4, 0, 10],
