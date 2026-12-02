@@ -16,6 +16,22 @@ VN_TZ = timezone(timedelta(hours=7))
 logger = logging.getLogger(__name__)
 
 
+def _to_utc_iso(value: str | datetime) -> str:
+    if isinstance(value, datetime):
+        dt = value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc).isoformat()
+    raw = str(value).strip()
+    if raw.endswith("Z"):
+        raw = raw[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc).isoformat()
+    except ValueError:
+        return raw
+
+
 class CaseStore:
     """Case & artifact store: uses Supabase Postgres/Storage when configured, SQLite locally."""
 
@@ -118,7 +134,7 @@ class CaseStore:
         capture = result.get("capture") or {}
         review = result.get("review") or {}
         evidence = result.get("evidence_summary") or {}
-        now = datetime.now(VN_TZ)
+        now = datetime.now(timezone.utc)
         expires_at = (now + timedelta(minutes=ttl_minutes)).isoformat()
 
         with self._connect() as connection:
@@ -256,7 +272,11 @@ class CaseStore:
         review = payload.get("review") or {}
         capture = payload.get("capture") or {}
         evidence = payload.get("evidence_summary") or {}
-        exp = expires_at or (datetime.now(VN_TZ) + timedelta(minutes=15)).isoformat()
+        exp = (
+            _to_utc_iso(expires_at)
+            if expires_at
+            else (datetime.now(timezone.utc) + timedelta(minutes=15)).isoformat()
+        )
         with self._connect() as connection:
             connection.execute(
                 """
@@ -287,7 +307,7 @@ class CaseStore:
             )
 
     def get_cached_case(self, input_url: str) -> dict | None:
-        now_iso = datetime.now(VN_TZ).isoformat()
+        now_iso = datetime.now(timezone.utc).isoformat()
         with self._connect() as connection:
             row = connection.execute(
                 """

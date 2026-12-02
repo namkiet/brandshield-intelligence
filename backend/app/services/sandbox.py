@@ -737,6 +737,27 @@ class BrowserManager:
                     pass
 
             final_url = page.url or target.normalized_url
+            if final_url.startswith("chrome-error://") or (
+                final_url in {"about:blank", ""} and policy_blocked_count > 0
+            ):
+                if policy_blocked_count > 0:
+                    policy_entry = next(
+                        (
+                            item
+                            for item in blocked_requests
+                            if str(item.get("code", "")).startswith(("BLOCKED_", "DNS_FAILURE"))
+                        ),
+                        blocked_requests[0] if blocked_requests else {},
+                    )
+                    raise SandboxError(
+                        "REQUEST_BLOCKED",
+                        "Trang chuyển hướng tới đích bị chặn bởi SSRF guard trong sandbox.",
+                        policy_entry.get("message"),
+                    )
+                raise SandboxError(
+                    "NAVIGATION_FAILED",
+                    "Trang chuyển hướng tới trang lỗi trình duyệt.",
+                )
 
             # TLS is independent of the page; overlap it with screenshot/DOM work.
             tls: dict | None = None

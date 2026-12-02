@@ -478,3 +478,85 @@ def test_audit_bg_supabase_sync_persists_screenshot_url_and_preserves_review(tmp
     assert set(patch_body.keys()) == {"payload"}
     assert patch_body["payload"]["capture"]["screenshot_url"] == expected_url
     assert patch_body["payload"]["review"]["status"] == "MARKED_BENIGN"
+
+
+def test_utc_expires_at_from_supabase_hits_local_cache(tmp_path: Path) -> None:
+    from datetime import datetime, timedelta, timezone
+
+    store = CaseStore(tmp_path / "utc_cache")
+    future_utc = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
+    payload = {
+        "case_id": "case_20261202_170000_utc123",
+        "input_url": "https://utc.example/",
+        "scanned_at": "2026-12-02T17:00:00+07:00",
+        "source": "QUICK_CHECK",
+        "capture": {"final_url": "https://utc.example/"},
+        "decision": {"verdict": "BENIGN", "risk_score": 5.0, "calibrated_prob": 0.05},
+        "review": {"status": "PENDING", "analyst_note": "", "reviewed_by": None, "reviewed_at": None},
+        "evidence_summary": {"sha256_hash": "abc"},
+    }
+    store._hydrate_local(payload, expires_at=future_utc)
+    cached = store.get_cached_case("https://utc.example/")
+    assert cached is not None
+    assert cached["case_id"] == "case_20261202_170000_utc123"
+
+
+@pytest.mark.asyncio
+async def test_sandbox_busy_not_cached_and_qr_token_keeps_screenshot(tmp_path: Path) -> None:
+    from app.services.sandbox import SandboxError
+
+    settings = replace(
+        load_settings(),
+        data_dir=tmp_path / "busy_qr",
+        visual_enabled=False,
+        supabase_url=None,
+        gemini_api_key="",
+        gemini_api_keys=(),
+        groq_api_key="",
+        groq_api_keys=(),
+    )
+    store = CaseStore(settings.data_dir)
+    busy_calls = {"n": 0}
+
+    class _BusyManager:
+        async def capture(self, target):  # noqa: ANN001, ANN201
+            busy_calls["n"] += 1
+            raise SandboxError("SANDBOX_BUSY", "busy")
+
+    svc_busy = ScanService(settings, _BusyManager(), store, _FakeGuard())
+    await svc_busy.scan("https://busy.example/")
+    await svc_busy.scan("https://busy.example/")
+    assert busy_calls["n"] == 2
+
+    cap = SandboxCapture(
+        requested_url="https://phishing-lure.example/promo",
+        final_url="https://phishing-lure.example/promo",
+        redirect_chain=[{"url": "https://phishing-lure.example/promo", "status": 200}],
+        status_code=200,
+        tls={"hostname_matches": True, "expired": False, "self_signed": False, "error": None},
+        screenshot_png=b"\x89PNG\r\n\x1a\nfake",
+        screenshot_sha256="a" * 64,
+        html="<html><body><p>Scan QR</p></body></html>",
+        html_sha256="b" * 64,
+        dom={"title": "Promo", "text_excerpt": "Scan QR", "text_length": 7, "counts": {}, "inputs": [], "forms": [], "buttons": []},
+        blocked_requests=[],
+        blocked_request_count=0,
+        page_errors=[],
+        warnings=[],
+        partial=False,
+        settle={},
+        dialogs=[],
+        opened_pages=[],
+        timings={"sandbox_ms": 5},
+    )
+    browser = MagicMock()
+    browser.capture = AsyncMock(return_value=cap)
+    svc_qr = ScanService(settings, browser, store, _FakeGuard())
+    with patch(
+        "app.services.scan_service.decode_qr_codes",
+        return_value=[{"type": "url", "text": "https://evil.example/pay?token=PHISH_QR_TOKEN_123"}],
+    ):
+        res = await svc_qr.scan("https://phishing-lure.example/promo", force_rescan=True)
+
+    assert res["capture"]["screenshot_url"] is not None
+    assert "PHISH_QR_TOKEN_123" not in str(res)

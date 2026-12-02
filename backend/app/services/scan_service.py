@@ -373,7 +373,15 @@ class ScanService:
                 capture_status = "TIMEOUT"
             else:
                 capture_status = "UNREACHABLE"
-            neg_ttl = 0.0 if (has_fragment or capture_status in {"BLOCKED_SSRF", "TIMEOUT"}) else 0.5
+            neg_ttl = (
+                0.0
+                if (
+                    has_fragment
+                    or capture_status in {"BLOCKED_SSRF", "TIMEOUT"}
+                    or err_code == "SANDBOX_BUSY"
+                )
+                else 0.5
+            )
             return await self._failed_capture_result(
                 case_id=case_id,
                 scanned_at=scanned_at,
@@ -459,10 +467,8 @@ class ScanService:
                 normalized_url,
                 raw_final_url,
                 *chain_urls,
-                *[str(p.get("url") or "") for p in raw_opened_pages],
-                *raw_qr_urls,
             ],
-            text_blobs=[capture.html, capture.dom, raw_dialogs, raw_opened_pages],
+            text_blobs=[capture.html, capture.dom, raw_dialogs, raw_opened_pages, *raw_qr_urls],
         )
 
         final_url = redactor.redact_url(raw_final_url)
