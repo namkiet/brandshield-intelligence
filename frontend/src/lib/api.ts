@@ -83,6 +83,7 @@ export async function fetchWithTimeoutAndRetry(
   const retryDelayMs = options?.retryDelayMs ?? RETRY_503_DELAY_MS;
   const retryOn503 = options?.retryOn503 ?? true;
   const callerSignal = init.signal ?? undefined;
+  const deadline = Date.now() + timeoutMs;
 
   for (let attempt = 0; attempt < 2; attempt++) {
     if (callerSignal?.aborted) {
@@ -96,10 +97,11 @@ export async function fetchWithTimeoutAndRetry(
     };
     callerSignal?.addEventListener("abort", onCallerAbort, { once: true });
 
+    const remainingMs = Math.max(0, deadline - Date.now());
     const timer = setTimeout(() => {
       timedOut = true;
       attemptController.abort();
-    }, timeoutMs);
+    }, remainingMs);
     if (
       typeof timer === "object" &&
       timer !== null &&
@@ -111,6 +113,7 @@ export async function fetchWithTimeoutAndRetry(
 
     try {
       const res = await fetch(input, { ...init, signal: attemptController.signal });
+      clearTimeout(timer);
       if (callerSignal?.aborted) {
         throw callerSignal.reason ?? createAbortError();
       }
@@ -122,17 +125,17 @@ export async function fetchWithTimeoutAndRetry(
       }
       return res;
     } catch (err) {
+      if (callerSignal?.aborted) {
+        throw callerSignal.reason ?? createAbortError();
+      }
       if (timedOut) {
         throw new Error(
           "Yêu cầu quá thời gian chờ (45s). Máy chủ AI có thể đang khởi động lại, vui lòng thử lại."
         );
       }
-      if (callerSignal?.aborted) {
-        throw callerSignal.reason ?? createAbortError();
-      }
       throw err;
     } finally {
-      if (typeof clearTimeout === "function") clearTimeout(timer);
+      clearTimeout(timer);
       callerSignal?.removeEventListener("abort", onCallerAbort);
     }
   }
@@ -262,8 +265,7 @@ export async function getCases(
     {
       cache: "no-store",
       signal,
-    },
-    { retryOn503: false }
+    }
   );
   if (!res.ok) {
     throw new Error(
