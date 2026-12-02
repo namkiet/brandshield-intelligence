@@ -200,3 +200,23 @@ def test_issue_21_visual_matcher_avoids_unrelated_bank_false_match_on_momo_page(
     }
     res = matcher.match(buf.getvalue(), dom, "namkiet.github.io")
     assert res["brand_match"] is None or res["brand_match"]["brand_id"] == "momo"
+
+
+def test_issue_27_scan_rate_limit_returns_429() -> None:
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    app.state.limiter.reset()
+    with TestClient(app) as client:
+        statuses = []
+        for _ in range(11):
+            # 127.0.0.1 is rejected fast with 400 by SSRF guard, still counted by rate limiter
+            resp = client.post(
+                "/api/v1/scan",
+                json={"url": "http://127.0.0.1/"},
+                headers={"X-Forwarded-For": "203.0.113.77"},
+            )
+            statuses.append(resp.status_code)
+    app.state.limiter.reset()
+    assert statuses[:10] == [400] * 10
+    assert statuses[10] == 429

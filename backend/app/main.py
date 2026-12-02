@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import time
 from contextlib import asynccontextmanager
@@ -11,6 +12,9 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from slowapi import Limiter
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 
 from .config import APP_DIR, load_settings
 from .schemas import ReviewRequest, ScanRequest, ScanResult
@@ -29,6 +33,18 @@ settings = load_settings()
 _STARTED_AT = time.monotonic()
 _CASE_ID_RE = re.compile(r"^case_[0-9A-Za-z_]+$")
 _BRAND_ID_RE = re.compile(r"^[a-z0-9_-]{1,40}$")
+
+
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        first = forwarded.split(",")[0].strip()
+        if first:
+            return first
+    return get_remote_address(request)
+
+
+limiter = Limiter(key_func=_client_ip)
 
 
 @asynccontextmanager
@@ -83,6 +99,21 @@ app = FastAPI(
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
 )
+app.state.limiter = limiter
+
+
+@app.exception_handler(RateLimitExceeded)
+async def _rate_limit_handler(request: Request, exc: RateLimitExceeded):
+    return JSONResponse(
+        status_code=429,
+        content={
+            "detail": {
+                "code": "RATE_LIMITED",
+                "message": "Vượt quá giới hạn tần suất quét (10 lượt/phút/IP). Vui lòng thử lại sau.",
+                "detail": str(exc.detail),
+            }
+        },
+    )
 
 origins = list(settings.cors_origins) or ["*"]
 app.add_middleware(
@@ -134,7 +165,8 @@ async def health() -> dict:
 
 
 @app.post("/api/v1/scan", response_model=ScanResult)
-async def scan(payload: ScanRequest):
+@limiter.limit(os.getenv("BRANDSHIELD_SCAN_RATE_LIMIT", "10/minute"))
+async def scan(request: Request, payload: ScanRequest):
     service: ScanService = app.state.scan_service
     try:
         return await service.scan(

@@ -145,7 +145,7 @@ def load_settings() -> Settings:
             )
         ),
         groq_model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
-        summary_timeout_s=_env_int("BRANDSHIELD_SUMMARY_TIMEOUT_S", 8),
+        summary_timeout_s=_env_int("BRANDSHIELD_SUMMARY_TIMEOUT_S", 15),
         visual_enabled=_env_bool("BRANDSHIELD_VISUAL_ENABLED", True),
         visual_model=os.getenv(
             "BRANDSHIELD_VISUAL_MODEL", "google/siglip2-base-patch16-224"

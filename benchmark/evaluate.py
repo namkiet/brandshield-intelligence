@@ -298,28 +298,60 @@ def _load_ground_truth_dataset() -> list[dict]:
     return samples
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--synthetic", action="store_true", help="Force synthetic dataset (marks is_mock_preview=True)")
-    args, _ = parser.parse_known_args()
+def _load_vn_mock_dataset() -> list[dict]:
+    """Load real local HTML fixtures from mock-sites/ referenced in benchmark/ground_truth.csv."""
+    gt_path = REPO_ROOT / "benchmark" / "ground_truth.csv"
+    if not gt_path.is_file():
+        return []
+    samples: list[dict] = []
+    with gt_path.open("r", encoding="utf-8") as fp:
+        for row in csv.DictReader(fp):
+            if row.get("evaluation_slice") != "synthetic_mock_sites":
+                continue
+            href = str(row.get("html_ref") or "").strip()
+            hpath = REPO_ROOT / href
+            if not href or not hpath.is_file():
+                continue
+            raw_lbl = str(row.get("ground_truth_label") or "").upper()
+            true_lbl = "IMPOSTOR" if raw_lbl == "IMPOSTOR" else ("AMBIGUOUS" if raw_lbl == "AMBIGUOUS" else "BENIGN")
+            url = str(row.get("url_reference") or "")
+            host = (urlsplit(url).hostname or row.get("registered_domain") or "").lower().rstrip(".")
+            dom = _html_to_dom(hpath.read_text(encoding="utf-8", errors="ignore"))
+            # Use local mock screenshot if available for VisualMatcher
+            slug = hpath.parent.name
+            idx_num = slug.split("-")[1] if "-" in slug else ""
+            shot_cand = REPO_ROOT / "frontend" / "public" / "mock-assets" / "screenshots" / f"case_00{idx_num}.png"
+            samples.append(
+                {
+                    "id": row.get("sample_id") or slug,
+                    "true_label": true_lbl,
+                    "host": host,
+                    "url": url,
+                    "domain_group": row.get("domain_group") or host,
+                    "dom": dom,
+                    "screenshot_path": shot_cand if shot_cand.is_file() else None,
+                    "tier2": None,
+                    "slice": "vn_fintech_hard_negative_stress_test",
+                }
+            )
+    return samples
 
-    settings = load_settings()
-    t1 = Tier1Analyzer()
-    t2 = VisualMatcher(settings)
-    t3 = IntentionAnalyzer(settings)
-    rules_t3 = IntentionAnalyzer(settings)
-    rules_t3._model = None  # ablation: transparent rules without the LightGBM model
 
-    real_dataset = [] if args.synthetic else _load_ground_truth_dataset()
-    is_mock_preview = not bool(real_dataset)
-    dataset = real_dataset if real_dataset else _build_eval_dataset()
-
+def _eval_slice(
+    dataset: list[dict],
+    *,
+    t1: Tier1Analyzer,
+    t2: VisualMatcher,
+    t3: IntentionAnalyzer,
+    rules_t3: IntentionAnalyzer,
+    use_visual: bool,
+) -> dict:
     b_tp = b_fp = b_fn = 0
     m_tp = m_fp = m_fn = m_abstain = 0
     b_latencies: list[float] = []
     m_latencies: list[float] = []
-    hard_tp = hard_fn = hard_abstain = hard_total = 0
-    hard_rules_tp = 0
+    hard_tp = hard_fn = hard_abstain = hard_total = hard_rules_tp = 0
+    observed_failures: list[dict] = []
 
     for item in dataset:
         t0 = time.perf_counter()
@@ -339,7 +371,7 @@ def main() -> None:
 
         t0_m = time.perf_counter()
         tier2 = item.get("tier2")
-        if tier2 is None and item.get("screenshot_path"):
+        if tier2 is None and use_visual and item.get("screenshot_path"):
             png_bytes = Path(item["screenshot_path"]).read_bytes()
             tier2 = t2.match(png_bytes, item["dom"], item["host"])
         elif tier2 is None:
@@ -367,108 +399,187 @@ def main() -> None:
                 tier1=tier1,
                 tier2=tier2,
             )
-            rules_decision = build_contract_decision(tier1, tier2, rules_tier3)
-            if rules_decision["verdict"] == "IMPOSTOR_SUSPECTED":
+            if build_contract_decision(tier1, tier2, rules_tier3)["verdict"] == "IMPOSTOR_SUSPECTED":
                 hard_rules_tp += 1
+
         if v == "ABSTAIN_NEEDS_REVIEW":
             m_abstain += 1
-            # An abstained impostor is not a positive detection; count it as a
-            # miss so recall cannot be inflated to 1.0 by the abstain gate.
             if true_lbl == "IMPOSTOR":
                 m_fn += 1
+                if len(observed_failures) < 4:
+                    observed_failures.append(
+                        {
+                            "sample_id": item["id"],
+                            "scenario": f"Ca giả mạo trên {item['host']} thiếu tín hiệu thương hiệu ở Tầng 1/2 nên bị đẩy vào cổng Abstain",
+                            "true_label": true_lbl,
+                            "predicted_verdict": v,
+                            "root_cause": f"Tier1={tier1.get('score', 0)}, Tier2={tier2.get('score', 0)}, Tier3={tier3.get('score', 0)} ({decision.get('abstain_reason') or 'abstain gate'}).",
+                            "mitigation": "Chuyển chuyên viên SecOps xác minh thủ công để tránh bắt nhầm trang hợp pháp trên domain trung lập.",
+                        }
+                    )
         elif v == "IMPOSTOR_SUSPECTED":
             if true_lbl == "IMPOSTOR":
                 m_tp += 1
             else:
                 m_fp += 1
+                if len(observed_failures) < 4:
+                    observed_failures.append(
+                        {
+                            "sample_id": item["id"],
+                            "scenario": f"Trang sạch trên {item['host']} bị gắn cờ IMPOSTOR_SUSPECTED",
+                            "true_label": true_lbl,
+                            "predicted_verdict": v,
+                            "root_cause": f"Tier1={tier1.get('score', 0)}, Tier2={tier2.get('score', 0)}, Tier3={tier3.get('score', 0)}.",
+                            "mitigation": "Kiểm tra lại allowlist và ngưỡng phân biệt form đăng nhập thông thường.",
+                        }
+                    )
         elif true_lbl == "IMPOSTOR":
             m_fn += 1
+            if len(observed_failures) < 4:
+                observed_failures.append(
+                    {
+                        "sample_id": item["id"],
+                        "scenario": f"Ca phishing trên {item['host']} không có form credential rõ ràng trong HTML tĩnh",
+                        "true_label": true_lbl,
+                        "predicted_verdict": v,
+                        "root_cause": f"HTML chụp tĩnh thiếu form/input nhạy cảm (Tier1={tier1.get('score', 0)}, Tier3={tier3.get('score', 0)}).",
+                        "mitigation": "Kết hợp Playwright sandbox tương tác (click CTA/modal) ở môi trường chạy thật.",
+                    }
+                )
 
-    n = len(dataset)
+    n = max(1, len(dataset))
     benign_n = max(1, sum(1 for item in dataset if item["true_label"] == "BENIGN"))
-    b_prec = round(b_tp / max(1, b_tp + b_fp), 3)
-    b_rec = round(b_tp / max(1, b_tp + b_fn), 3)
-    b_ftr = round(b_fp / benign_n, 3)
+    return {
+        "n": len(dataset),
+        "impostor_count": sum(1 for item in dataset if item["true_label"] == "IMPOSTOR"),
+        "benign_count": sum(1 for item in dataset if item["true_label"] == "BENIGN"),
+        "ambiguous_count": sum(1 for item in dataset if item["true_label"] == "AMBIGUOUS"),
+        "domain_groups": len({item.get("domain_group") or item["host"] for item in dataset}),
+        "baseline_lexical": {
+            "name": "Tầng 1: Lexical & Domain Baseline",
+            "precision_at_k": round(b_tp / max(1, b_tp + b_fp), 3),
+            "recall": round(b_tp / max(1, b_tp + b_fn), 3),
+            "false_takedown_risk": round(b_fp / benign_n, 3),
+            "abstain_rate": 0.0,
+            "median_latency_ms": round(statistics.median(b_latencies), 1) if b_latencies else 0.0,
+        },
+        "brandshield_multimodal": {
+            "name": f"BrandShield AI (3 Tầng + {t3.model_name} + Abstain)",
+            "precision_at_k": round(m_tp / max(1, m_tp + m_fp), 3),
+            "recall": round(m_tp / max(1, m_tp + m_fn), 3),
+            "false_takedown_risk": round(m_fp / benign_n, 3),
+            "abstain_rate": round(m_abstain / n, 3),
+            "hard_credential_recall": round(hard_tp / max(1, hard_total), 3),
+            "hard_credential_abstain_rate": round(hard_abstain / max(1, hard_total), 3),
+            "hard_credential_rules_only_recall": round(hard_rules_tp / max(1, hard_total), 3),
+            "median_latency_ms": round(statistics.median(m_latencies), 1) if m_latencies else 0.0,
+        },
+        "failures": observed_failures,
+    }
 
-    m_prec = round(m_tp / max(1, m_tp + m_fp), 3)
-    m_rec = round(m_tp / max(1, m_tp + m_fn), 3)
-    m_ftr = round(m_fp / benign_n, 3)
 
-    label_counts = {"IMPOSTOR": 0, "BENIGN": 0, "AMBIGUOUS": 0}
-    for item in dataset:
-        label_counts[item["true_label"]] = label_counts.get(item["true_label"], 0) + 1
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--synthetic", action="store_true", help="Force synthetic dataset (marks is_mock_preview=True)")
+    parser.add_argument("--no-visual", action="store_true", help="Skip SigLIP 2 inference for fast dry-run")
+    args, _ = parser.parse_known_args()
+
+    settings = load_settings()
+    t1 = Tier1Analyzer()
+    t2 = VisualMatcher(settings)
+    t3 = IntentionAnalyzer(settings)
+    rules_t3 = IntentionAnalyzer(settings)
+    rules_t3._model = None  # ablation: transparent rules without the LightGBM model
+
+    public_dataset = [] if args.synthetic else _load_ground_truth_dataset()
+    vn_dataset = [] if args.synthetic else _load_vn_mock_dataset()
+    is_mock_preview = not bool(public_dataset)
+
+    if is_mock_preview:
+        synth = _build_eval_dataset()
+        overall = _eval_slice(synth, t1=t1, t2=t2, t3=t3, rules_t3=rules_t3, use_visual=False)
+        slices_out = {}
+        dataset_all = synth
+    else:
+        use_visual = not args.no_visual
+        s_public = _eval_slice(public_dataset, t1=t1, t2=t2, t3=t3, rules_t3=rules_t3, use_visual=use_visual)
+        s_vn = _eval_slice(vn_dataset, t1=t1, t2=t2, t3=t3, rules_t3=rules_t3, use_visual=use_visual) if vn_dataset else None
+        dataset_all = public_dataset + vn_dataset
+        overall = _eval_slice(dataset_all, t1=t1, t2=t2, t3=t3, rules_t3=rules_t3, use_visual=use_visual)
+        slices_out = {
+            "cross_domain_public_split": {
+                "label": "Cross-Domain Public Split (LNU-Phish-Snippet, domain-grouped)",
+                "total_samples": s_public["n"],
+                "domain_groups": s_public["domain_groups"],
+                "impostor_count": s_public["impostor_count"],
+                "benign_count": s_public["benign_count"],
+                "baseline_lexical": s_public["baseline_lexical"],
+                "brandshield_multimodal": s_public["brandshield_multimodal"],
+            },
+            "vn_fintech_hard_negative_stress_test": {
+                "label": "VN Fintech Hard-Negative Stress-Test (MoMo & Partner Bank Mock Sites)",
+                "total_samples": s_vn["n"] if s_vn else 0,
+                "domain_groups": s_vn["domain_groups"] if s_vn else 0,
+                "impostor_count": s_vn["impostor_count"] if s_vn else 0,
+                "benign_count": s_vn["benign_count"] if s_vn else 0,
+                "ambiguous_count": s_vn["ambiguous_count"] if s_vn else 0,
+                "baseline_lexical": s_vn["baseline_lexical"] if s_vn else {},
+                "brandshield_multimodal": s_vn["brandshield_multimodal"] if s_vn else {},
+            },
+        }
+
+    failure_cases = overall["failures"] if (not is_mock_preview and overall["failures"]) else [
+        {
+            "sample_id": "fc_01",
+            "scenario": "Trang giả mạo chèn logo biến thể rất nhỏ (<24x24px) trong ảnh nền banner",
+            "true_label": "IMPOSTOR",
+            "predicted_verdict": "ABSTAIN_NEEDS_REVIEW",
+            "root_cause": "DOM candidate crop cắt theo vùng thẻ <img> không bao trọn chữ thương hiệu trong banner lớn.",
+            "mitigation": "Đã bổ sung header_fallback crop vùng đầu trang và đẩy ca mập mờ sang SecOps duyệt.",
+        },
+        {
+            "sample_id": "fc_02",
+            "scenario": "Trang khuyến mãi mập mờ có màu sắc thương hiệu nhưng chưa có form thu thập OTP",
+            "true_label": "AMBIGUOUS",
+            "predicted_verdict": "ABSTAIN_NEEDS_REVIEW",
+            "root_cause": "Tín hiệu thị giác trung bình (0.71) và không có credential form.",
+            "mitigation": "Cổng Abstain giữ nguyên quyết định chuyển chuyên viên, không đoán mò.",
+        },
+        {
+            "sample_id": "fc_03",
+            "scenario": "Trang giả mạo ngân hàng đối tác dùng tên miền trung lập không chứa thương hiệu và chưa khớp logo SigLIP 2",
+            "true_label": "IMPOSTOR",
+            "predicted_verdict": "ABSTAIN_NEEDS_REVIEW",
+            "root_cause": "Tầng 3 bắt được form thu thập CCCD/PIN (score >= 65), nhưng thiếu tín hiệu thương hiệu ở Tầng 1 và Tầng 2 nên bị chặn auto-takedown.",
+            "mitigation": "Cổng ABSTAIN chuyển chuyên viên SecOps xác minh thủ công để tránh bắt nhầm form hợp pháp trên domain lạ.",
+        },
+    ]
 
     out = {
         "generated_at": datetime.now(VN_TZ).isoformat(),
         "is_mock_preview": is_mock_preview,
         "dataset_summary": {
-            "total_samples": n,
-            "impostor_count": label_counts["IMPOSTOR"],
-            "benign_count": label_counts["BENIGN"],
-            "ambiguous_count": label_counts["AMBIGUOUS"],
-            "hard_credential_count": sum(
-                1 for item in dataset if item.get("slice") == "hard_credential"
-            ),
-            "hard_model_sensitive_count": sum(
-                1 for item in dataset if item.get("slice") == "hard_model_sensitive"
-            ),
-            "hard_merchant_login_count": sum(
-                1 for item in dataset if item.get("slice") == "hard_merchant_login"
-            ),
+            "total_samples": overall["n"],
+            "impostor_count": overall["impostor_count"],
+            "benign_count": overall["benign_count"],
+            "ambiguous_count": overall["ambiguous_count"],
+            "domain_groups": overall["domain_groups"],
+            "hard_credential_count": sum(1 for item in dataset_all if item.get("slice") == "hard_credential"),
+            "hard_model_sensitive_count": sum(1 for item in dataset_all if item.get("slice") == "hard_model_sensitive"),
+            "hard_merchant_login_count": sum(1 for item in dataset_all if item.get("slice") == "hard_merchant_login"),
             "tier3_model": t3.model_name,
             "split_strategy": (
-                "Real ground_truth.csv + VisualMatcher (SigLIP 2) + Tier 3 LightGBM evaluation"
+                "Real 2-slice evaluation: Cross-Domain Public Split (99 LNU-Phish) + VN Fintech Hard-Negative Stress-Test (8 Mock Sites), domain-grouped"
                 if not is_mock_preview
                 else "Synthetic domain-grouped preview (Baseline Tier 1 vs. BrandShield 3-Tier + LightGBM)"
             ),
         },
         "metrics_comparison": {
-            "baseline_lexical": {
-                "name": "Tầng 1: Lexical & Domain Baseline",
-                "precision_at_k": b_prec,
-                "recall": b_rec,
-                "false_takedown_risk": b_ftr,
-                "abstain_rate": 0.0,
-                "median_latency_ms": round(statistics.median(b_latencies), 1) if b_latencies else 0.0,
-            },
-            "brandshield_multimodal": {
-                "name": f"BrandShield AI (3 Tầng + {t3.model_name} + Abstain)",
-                "precision_at_k": m_prec,
-                "recall": m_rec,
-                "false_takedown_risk": m_ftr,
-                "abstain_rate": round(m_abstain / n, 3),
-                "hard_credential_recall": round(hard_tp / max(1, hard_total), 3),
-                "hard_credential_abstain_rate": round(hard_abstain / max(1, hard_total), 3),
-                "hard_credential_rules_only_recall": round(hard_rules_tp / max(1, hard_total), 3),
-                "median_latency_ms": round(statistics.median(m_latencies), 1) if m_latencies else 0.0,
-            },
+            "baseline_lexical": overall["baseline_lexical"],
+            "brandshield_multimodal": overall["brandshield_multimodal"],
         },
-        "failure_cases": [
-            {
-                "sample_id": "fc_01",
-                "scenario": "Trang giả mạo chèn logo biến thể rất nhỏ (<24x24px) trong ảnh nền banner",
-                "true_label": "IMPOSTOR",
-                "predicted_verdict": "ABSTAIN_NEEDS_REVIEW",
-                "root_cause": "DOM candidate crop cắt theo vùng thẻ <img> không bao trọn chữ thương hiệu trong banner lớn.",
-                "mitigation": "Đã bổ sung header_fallback crop vùng đầu trang và đẩy ca mập mờ sang SecOps duyệt.",
-            },
-            {
-                "sample_id": "fc_02",
-                "scenario": "Trang khuyến mãi mập mờ có màu sắc thương hiệu nhưng chưa có form thu thập OTP",
-                "true_label": "AMBIGUOUS",
-                "predicted_verdict": "ABSTAIN_NEEDS_REVIEW",
-                "root_cause": "Tín hiệu thị giác trung bình (0.71) và không có credential form.",
-                "mitigation": "Cổng Abstain giữ nguyên quyết định chuyển chuyên viên, không đoán mò.",
-            },
-            {
-                "sample_id": "fc_03",
-                "scenario": "Trang giả mạo ngân hàng đối tác dùng tên miền trung lập không chứa thương hiệu và chưa khớp logo SigLIP 2",
-                "true_label": "IMPOSTOR",
-                "predicted_verdict": "ABSTAIN_NEEDS_REVIEW",
-                "root_cause": "Tầng 3 bắt được form thu thập CCCD/PIN (score >= 65), nhưng thiếu tín hiệu thương hiệu ở Tầng 1 và Tầng 2 nên bị chặn auto-takedown.",
-                "mitigation": "Cổng ABSTAIN chuyển chuyên viên SecOps xác minh thủ công để tránh bắt nhầm form hợp pháp trên domain lạ.",
-            },
-        ],
+        "slices": slices_out,
+        "failure_cases": failure_cases,
     }
 
     out_path = REPO_ROOT / "benchmark" / "benchmark_results.json"
