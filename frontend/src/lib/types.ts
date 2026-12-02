@@ -155,6 +155,15 @@ export interface FailureCase {
   mitigation: string;
 }
 
+export interface BenchmarkFoldSummary {
+  fold: number;
+  samples: number;
+  domain_groups: number;
+  false_takedown_risk: number;
+  threat_coverage_recall: number;
+  abstain_rate: number;
+}
+
 export interface BenchmarkReport {
   generated_at: string;
   is_mock_preview: boolean;
@@ -164,6 +173,13 @@ export interface BenchmarkReport {
     impostor_count: number;
     benign_count: number;
     ambiguous_count: number;
+    cross_domain_public_count?: number;
+    vn_fintech_stress_count?: number;
+    vn_official_control_count?: number;
+    vn_hard_negative_count?: number;
+    vn_mock_sites_count?: number;
+    vn_visual_evaluated_count?: number;
+    tier3_model?: string;
     split_strategy: string;
   };
   metrics_comparison: {
@@ -173,6 +189,12 @@ export interface BenchmarkReport {
   slices?: {
     cross_domain_public_split?: BenchmarkSlice;
     vn_fintech_hard_negative_stress_test?: BenchmarkSlice;
+  };
+  group_kfold?: {
+    n_splits: number;
+    unique_domain_groups: number;
+    duplicate_groups_enforced?: string[];
+    folds: BenchmarkFoldSummary[];
   };
   failure_cases: FailureCase[];
 }
