@@ -1,62 +1,169 @@
 {
-  "generated_at": "2026-12-01T18:36:22.488705+07:00",
-  "is_mock_preview": true,
+  "generated_at": "2026-12-02T18:58:49.038334+07:00",
+  "is_mock_preview": false,
   "dataset_summary": {
-    "total_samples": 80,
-    "impostor_count": 40,
-    "benign_count": 25,
-    "ambiguous_count": 15,
-    "hard_credential_count": 12,
-    "hard_model_sensitive_count": 3,
-    "hard_merchant_login_count": 5,
+    "total_samples": 131,
+    "visual_evaluated_samples": 131,
+    "impostor_count": 37,
+    "benign_count": 89,
+    "ambiguous_count": 5,
+    "cross_domain_public_count": 99,
+    "vn_fintech_stress_count": 32,
+    "vn_official_control_count": 11,
+    "vn_hard_negative_count": 13,
+    "vn_mock_sites_count": 8,
+    "vn_visual_evaluated_count": 32,
     "tier3_model": "lightgbm-calibrated-v1",
-    "split_strategy": "Synthetic domain-grouped preview (Baseline Tier 1 vs. BrandShield 3-Tier + LightGBM)"
+    "split_strategy": "2-Slice Offline Replay (99 LNU-Phish Cross-Domain + 32 VN Fintech Hard-Negative Stress-Test) with 5-fold GroupKFold by domain_group & DUP-001 visual duplicate grouping"
   },
   "metrics_comparison": {
     "baseline_lexical": {
       "name": "Tầng 1: Lexical & Domain Baseline",
-      "precision_at_k": 1.0,
-      "recall": 0.4,
+      "precision_at_k": null,
+      "recall": 0.0,
       "false_takedown_risk": 0.0,
       "abstain_rate": 0.0,
-      "median_latency_ms": 0.6
+      "median_latency_ms": 2.1
     },
     "brandshield_multimodal": {
       "name": "BrandShield AI (3 Tầng + lightgbm-calibrated-v1 + Abstain)",
       "precision_at_k": 1.0,
-      "recall": 0.925,
+      "recall": 0.027,
+      "threat_coverage_recall": 0.892,
       "false_takedown_risk": 0.0,
-      "abstain_rate": 0.35,
-      "hard_credential_recall": 0.8,
-      "hard_credential_abstain_rate": 0.2,
-      "hard_credential_rules_only_recall": 0.6,
-      "median_latency_ms": 7.1
+      "abstain_rate": 0.321,
+      "median_latency_ms": 795.6
     }
+  },
+  "slices": {
+    "cross_domain_public_split": {
+      "label": "Cross-Domain Public Split (LNU-Phish Open-Set, 99 mẫu)",
+      "scope_note": "32 mẫu phishing quốc tế ngoài từ điển 12 thương hiệu VN — đo khả năng giữ 0% false takedown và chuyển sang ABSTAIN (threat_coverage_recall).",
+      "sample_count": 99,
+      "impostor_count": 32,
+      "benign_count": 63,
+      "ambiguous_count": 4,
+      "baseline_lexical": {
+        "precision_at_k": null,
+        "recall": 0.0,
+        "false_takedown_risk": 0.0,
+        "abstain_rate": 0.0,
+        "median_latency_ms": 2.1
+      },
+      "brandshield_multimodal": {
+        "precision_at_k": 1.0,
+        "recall": 0.031,
+        "threat_coverage_recall": 0.875,
+        "false_takedown_risk": 0.0,
+        "abstain_rate": 0.374,
+        "median_latency_ms": 791.6
+      }
+    },
+    "vn_fintech_hard_negative_stress_test": {
+      "label": "VN Fintech Hard-Negative Stress-Test (24 VN Benign + 8 VN Mock Sites)",
+      "scope_note": "Đo trực tiếp trên 11 thương hiệu VN, 13 trang báo chí/ví/TMĐT hard-negative và 8 trang kịch bản VN.",
+      "sample_count": 32,
+      "impostor_count": 5,
+      "benign_count": 26,
+      "ambiguous_count": 1,
+      "baseline_lexical": {
+        "precision_at_k": null,
+        "recall": 0.0,
+        "false_takedown_risk": 0.0,
+        "abstain_rate": 0.0,
+        "median_latency_ms": 2.0
+      },
+      "brandshield_multimodal": {
+        "precision_at_k": null,
+        "recall": 0.0,
+        "threat_coverage_recall": 1.0,
+        "false_takedown_risk": 0.0,
+        "abstain_rate": 0.156,
+        "median_latency_ms": 815.5
+      }
+    }
+  },
+  "group_kfold": {
+    "n_splits": 5,
+    "unique_domain_groups": 130,
+    "duplicate_groups_enforced": [
+      "dup:DUP-001"
+    ],
+    "folds": [
+      {
+        "fold": 0,
+        "samples": 27,
+        "domain_groups": 26,
+        "false_takedown_risk": 0.0,
+        "threat_coverage_recall": 0.9,
+        "abstain_rate": 0.333
+      },
+      {
+        "fold": 1,
+        "samples": 26,
+        "domain_groups": 26,
+        "false_takedown_risk": 0.0,
+        "threat_coverage_recall": 1.0,
+        "abstain_rate": 0.385
+      },
+      {
+        "fold": 2,
+        "samples": 26,
+        "domain_groups": 26,
+        "false_takedown_risk": 0.0,
+        "threat_coverage_recall": 0.875,
+        "abstain_rate": 0.346
+      },
+      {
+        "fold": 3,
+        "samples": 26,
+        "domain_groups": 26,
+        "false_takedown_risk": 0.0,
+        "threat_coverage_recall": 0.857,
+        "abstain_rate": 0.269
+      },
+      {
+        "fold": 4,
+        "samples": 26,
+        "domain_groups": 26,
+        "false_takedown_risk": 0.0,
+        "threat_coverage_recall": 0.833,
+        "abstain_rate": 0.269
+      }
+    ]
   },
   "failure_cases": [
     {
-      "sample_id": "fc_01",
-      "scenario": "Trang giả mạo chèn logo biến thể rất nhỏ (<24x24px) trong ảnh nền banner",
+      "sample_id": "MM-060",
+      "scenario": "Trang phishing quốc tế (crm.antos.it) ngoài từ điển 12 thương hiệu VN",
       "true_label": "IMPOSTOR",
       "predicted_verdict": "ABSTAIN_NEEDS_REVIEW",
-      "root_cause": "DOM candidate crop cắt theo vùng thẻ <img> không bao trọn chữ thương hiệu trong banner lớn.",
-      "mitigation": "Đã bổ sung header_fallback crop vùng đầu trang và đẩy ca mập mờ sang SecOps duyệt."
+      "root_cause": "Tầng 3 bắt được tín hiệu thu thập thông tin đăng nhập (T3=64) nhưng không khớp 12 brand VN nên policy 'GENERIC_LOGIN_NEEDS_FINANCIAL_VERIFICATION' chặn auto-takedown.",
+      "mitigation": "Đúng thiết kế an toàn Open-Set: giữ 0% false takedown và đẩy sang hàng đợi SecOps duyệt."
     },
     {
-      "sample_id": "fc_02",
-      "scenario": "Trang khuyến mãi mập mờ có màu sắc thương hiệu nhưng chưa có form thu thập OTP",
+      "sample_id": "MM-065",
+      "scenario": "Trang phishing lưu trữ (nav.com.imartin.tk) đã chết/parked hoặc chỉ còn HTML tối giản không có form",
+      "true_label": "IMPOSTOR",
+      "predicted_verdict": "BENIGN",
+      "root_cause": "Không có thương hiệu VN và HTML lưu trữ thiếu biểu mẫu thu thập (T1=20, T2=0, T3=37).",
+      "mitigation": "Bổ sung tập dữ liệu phishing VN có form sống và cập nhật từ điển thương hiệu mở rộng."
+    },
+    {
+      "sample_id": "MOCK-001",
+      "scenario": "Trang giả mạo VN (namkiet.github.io) bị chuyển sang ABSTAIN_NEEDS_REVIEW thay vì IMPOSTOR_SUSPECTED",
+      "true_label": "IMPOSTOR",
+      "predicted_verdict": "ABSTAIN_NEEDS_REVIEW",
+      "root_cause": "Policy 'CREDENTIAL_INTENT_NEEDS_BRAND_VERIFICATION' kích hoạt khi chưa có form OTP/PIN/CCCD rủi ro cao hoặc thiếu tín hiệu logo mạnh (T1=24, T2=0, T3=87).",
+      "mitigation": "Cổng ABSTAIN chuyển chuyên viên SecOps xác minh thay vì bỏ sót hoàn toàn (BENIGN)."
+    },
+    {
+      "sample_id": "MOCK-008",
+      "scenario": "Trang khuyến mãi mập mờ (namkiet.github.io) dùng màu sắc tương tự thương hiệu nhưng không có form OTP",
       "true_label": "AMBIGUOUS",
-      "predicted_verdict": "ABSTAIN_NEEDS_REVIEW",
-      "root_cause": "Tín hiệu thị giác trung bình (0.71) và không có credential form.",
-      "mitigation": "Cổng Abstain giữ nguyên quyết định chuyển chuyên viên, không đoán mò."
-    },
-    {
-      "sample_id": "fc_03",
-      "scenario": "Trang giả mạo ngân hàng đối tác dùng tên miền trung lập không chứa thương hiệu và chưa khớp logo SigLIP 2",
-      "true_label": "IMPOSTOR",
-      "predicted_verdict": "ABSTAIN_NEEDS_REVIEW",
-      "root_cause": "Tầng 3 bắt được form thu thập CCCD/PIN (score >= 65), nhưng thiếu tín hiệu thương hiệu ở Tầng 1 và Tầng 2 nên bị chặn auto-takedown.",
-      "mitigation": "Cổng ABSTAIN chuyển chuyên viên SecOps xác minh thủ công để tránh bắt nhầm form hợp pháp trên domain lạ."
+      "predicted_verdict": "BENIGN",
+      "root_cause": "Tín hiệu đa tầng ở vùng trung gian (policy='NO_IMPERSONATION_SIGNAL', T1=14, T2=0, T3=10).",
+      "mitigation": "Cần thêm tín hiệu màu sắc/thương hiệu vùng header để đẩy ca mập mờ vào ABSTAIN_NEEDS_REVIEW thay vì BENIGN."
     }
   ]
 }

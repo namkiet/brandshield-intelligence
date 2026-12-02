@@ -157,14 +157,17 @@ def test_issue_21_brands_json_synced_with_verified_and_reference_endpoint() -> N
     repo_root = Path(__file__).resolve().parent.parent.parent
     be = json.loads((repo_root / "backend" / "app" / "data" / "brands.json").read_text(encoding="utf-8"))
     bm = json.loads((repo_root / "benchmark" / "reference_brands" / "brands.verified.json").read_text(encoding="utf-8"))
-    missing = {
-        b["id"]: sorted(
-            set(b["official_domains"])
-            - set(next((x["official_domains"] for x in be["brands"] if x["id"] == b["id"]), []))
-        )
+    be_map = {x["id"]: x for x in be["brands"]}
+    missing_domains = {
+        b["id"]: sorted(set(b["official_domains"]) - set(be_map.get(b["id"], {}).get("official_domains", [])))
         for b in bm["brands"]
     }
-    assert sum(len(v) for v in missing.values()) == 0
+    missing_keywords = {
+        b["id"]: sorted(set(b.get("keywords", [])) - set(be_map.get(b["id"], {}).get("keywords", [])))
+        for b in bm["brands"]
+    }
+    assert sum(len(v) for v in missing_domains.values()) == 0
+    assert sum(len(v) for v in missing_keywords.values()) == 0
 
     with TestClient(app) as client:
         ok = client.get("/api/v1/brands/momo/reference")

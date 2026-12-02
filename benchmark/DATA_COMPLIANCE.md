@@ -3,11 +3,11 @@
 **Ngày cập nhật:** 29/11/2026 | **Phạm vi:** `benchmark/` phục vụ **MoMo Tech Contest 2026** *(Tài liệu khai báo minh bạch; không thay thế thẩm định pháp lý độc lập).*
 
 ## 1. Thống kê Dữ liệu Thực tế
-- **Primary Multimodal Dataset (`benchmark/ground_truth.csv` — `132` mẫu):**
+- **Primary Multimodal Dataset (`benchmark/ground_truth.csv` — `131` mẫu):**
   - `LNU-Phish Full-Snippet` (`99` mẫu: `59` benign + `40` phishing; `99/99` có screenshot + archived HTML; lưu local-only).
-  - `VN Legitimate Same-Session Captures` (`25` tên miền VN: `24/25` chụp đồng bộ Screenshot `1280x720` + DOM trong cùng phiên trình duyệt `chromium-cdp`, `session_matched = true`; `1/25` là `tpbank.vn` timeout được ghi nhận trung thực). Gồm `12` `OFFICIAL_DOMAIN_CONTROL`, `11` `CONTENT_HARD_NEGATIVE`, `2` `UNVERIFIED_CANDIDATE`.
+  - `VN Legitimate Same-Session Captures` (`24` tên miền VN: `24/24` chụp đồng bộ Screenshot `1280x720` + DOM trong cùng phiên trình duyệt `chromium-cdp`, `session_matched = true`; `VNB-007` (`tpbank.vn`) bị loại khỏi manifest vì origin `112.213.89.38` timeout ở cả `tpbank.vn` và `www.tpbank.vn` từ mạng capture). Gồm `11` `OFFICIAL_DOMAIN_CONTROL`, `11` `CONTENT_HARD_NEGATIVE`, `2` `UNVERIFIED_CANDIDATE`.
   - `K1.2_MOCK_SITES` (`8` mẫu: `8/8` có screenshot `1280x720` + HTML tĩnh an toàn).
-  - **Tổng hợp Modality:** `tier1 = 132`, `tier2 = 131`, `tier3 = 131`, `multimodal_complete = 131`, `full_pipeline_runtime_ready = 8`, `offline_adapter_required = 123`.
+  - **Tổng hợp Modality:** `tier1 = 131`, `tier2 = 131`, `tier3 = 131`, `multimodal_complete = 131`, `full_pipeline_runtime_ready = 8`, `offline_adapter_required = 123`.
 - **Secondary T1/T3 Dataset (`benchmark/secondary_phreshphish_manifest.csv` — `123` mẫu):** `90` mẫu `DS-02-PHRESHPHISH` (`CC-BY-4.0`) + `25` VN + `8` mock sites.
 
 ## 2. Nguồn gốc, Giấy phép & Giới hạn Tái phân phối
@@ -25,6 +25,6 @@
 
 ## 4. Quyền riêng tư, Bảo mật & Giới hạn Demo vs Production
 - **Bảo mật & Riêng tư:** 0 dữ liệu người dùng thật, 0 dữ liệu giao dịch nội bộ MoMo, 0 PII, 0 secret/token, 0 URL phishing sống trong Git.
-- **Giới hạn bắt buộc khai báo:** Tập 132 mẫu có quy mô nghiên cứu/demo, `INDEPENDENCE_UNVERIFIED` với tập train nội bộ của Nam, `full_pipeline_runtime_ready = 8` (99 mẫu cần offline adapter), và 12 logo đang ở trạng thái `RIGHTS_UNVERIFIED`. Không sử dụng kết quả benchmark này để khẳng định hiệu năng production hay tuân thủ pháp lý tuyệt đối (NĐ 13/2023/NĐ-CP runtime thuộc phạm vi kiểm soát của Backend/Frontend).
+- **Giới hạn bắt buộc khai báo:** Tập 132 mẫu có quy mô nghiên cứu/demo, `INDEPENDENCE_UNVERIFIED` với tập train nội bộ của Nam, `full_pipeline_runtime_ready = 8` (123 mẫu cần offline adapter), và 12 logo đang ở trạng thái `RIGHTS_UNVERIFIED`. Không sử dụng kết quả benchmark này để khẳng định hiệu năng production hay tuân thủ pháp lý tuyệt đối (NĐ 13/2023/NĐ-CP runtime thuộc phạm vi kiểm soát của Backend/Frontend).
 - **Đoạn khai báo gợi ý cho README nộp bài:**
   > *"Bộ benchmark của BrandShield Intelligence sử dụng tập dữ liệu nghiên cứu mở (`LNU-Phish` CC-BY-NC-ND-4.0 lưu cục bộ, `PhreshPhish` CC-BY-4.0), các trang công khai Việt Nam chụp thụ động và 8 fixture tĩnh an toàn (`noindex`, `preventDefault`). Repository công khai không lưu trữ URL phishing sống, HTML độc hại, PII hay tài sản thương hiệu chưa được cấp phép tái phân phối."*

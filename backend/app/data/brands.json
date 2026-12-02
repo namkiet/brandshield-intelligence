@@ -1,6 +1,6 @@
 {
-  "version": "2026-11-27",
-  "note": "Starter brand kit for Tier 1. Quang will expand/verify official domains and keywords in Q2.",
+  "version": "2026-11-29-q2-verified",
+  "note": "Synced with benchmark/reference_brands/brands.verified.json (12 VN fintech/bank brands).",
   "brands": [
     {
       "id": "momo",
@@ -14,7 +14,11 @@
         "ví momo",
         "vi momo",
         "paylater",
-        "momo paylater"
+        "momo paylater",
+        "ví trả sau",
+        "vi tra sau",
+        "túi thần tài",
+        "tui than tai"
       ]
     },
     {
@@ -29,7 +33,11 @@
         "vietcombank",
         "vcb",
         "vcb neo",
-        "vcbneo"
+        "vcbneo",
+        "vcb digibank",
+        "vcbdigibank",
+        "ngân hàng ngoại thương",
+        "ngan hang ngoai thuong"
       ]
     },
     {
@@ -43,7 +51,10 @@
       "keywords": [
         "techcombank",
         "tcb",
-        "techcom"
+        "techcom",
+        "techcombank mobile",
+        "ngân hàng kỹ thương",
+        "ngan hang ky thuong"
       ]
     },
     {
@@ -55,7 +66,11 @@
       ],
       "keywords": [
         "bidv",
-        "bidv smart banking"
+        "bidv smart banking",
+        "bidv smartbanking",
+        "smartbanking bidv",
+        "ngân hàng đầu tư và phát triển",
+        "ngan hang dau tu va phat trien"
       ]
     },
     {
@@ -66,7 +81,11 @@
       ],
       "keywords": [
         "agribank",
-        "agri bank"
+        "agri bank",
+        "agribank plus",
+        "agribank e-mobile",
+        "ngân hàng nông nghiệp",
+        "ngan hang nong nghiep"
       ]
     },
     {
@@ -78,7 +97,11 @@
       ],
       "keywords": [
         "vpbank",
-        "vp bank"
+        "vp bank",
+        "vpbank neo",
+        "vpbank online",
+        "ngân hàng việt nam thịnh vượng",
+        "ngan hang viet nam thinh vuong"
       ]
     },
     {
@@ -91,7 +114,12 @@
       ],
       "keywords": [
         "tpbank",
-        "tp bank"
+        "tp bank",
+        "tpbank ebank",
+        "tpbank mobile",
+        "livebank",
+        "ngân hàng tiên phong",
+        "ngan hang tien phong"
       ]
     },
     {
@@ -103,7 +131,11 @@
       ],
       "keywords": [
         "sacombank",
-        "sacom bank"
+        "sacom bank",
+        "isacombank",
+        "sacombank pay",
+        "sài gòn thương tín",
+        "sai gon thuong tin"
       ]
     },
     {
@@ -115,7 +147,10 @@
       ],
       "keywords": [
         "mbbank",
-        "mb bank"
+        "mb bank",
+        "app mb",
+        "ngân hàng quân đội",
+        "ngan hang quan doi"
       ]
     },
     {
@@ -127,7 +162,11 @@
       ],
       "keywords": [
         "acb",
-        "acb bank"
+        "acb bank",
+        "acb one",
+        "acb online",
+        "ngân hàng á châu",
+        "ngan hang a chau"
       ]
     },
     {
@@ -139,7 +178,10 @@
       ],
       "keywords": [
         "vib",
-        "vib bank"
+        "vib bank",
+        "myvib",
+        "ngân hàng quốc tế",
+        "ngan hang quoc te"
       ]
     },
     {
@@ -151,7 +193,10 @@
       ],
       "keywords": [
         "shinhan",
-        "shinhan bank"
+        "shinhan bank",
+        "shinhan sol",
+        "shinhan vietnam",
+        "shinhan việt nam"
       ]
     }
   ],

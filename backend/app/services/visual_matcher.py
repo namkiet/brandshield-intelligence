@@ -210,7 +210,10 @@ class VisualMatcher:
                 str(bdata.get("display_name") or ""),
                 *(str(k) for k in (bdata.get("keywords") or [])),
             ]
-            if any(tok and _contains(page_ctx, normalize_text(tok)) for tok in tokens):
+            if any(
+                tok and len(norm := normalize_text(tok)) >= 3 and _contains(page_ctx, norm)
+                for tok in tokens
+            ):
                 mentioned_brands.add(bid)
 
         scored: list[dict] = []

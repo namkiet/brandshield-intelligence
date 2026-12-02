@@ -3,7 +3,7 @@
   "dataset_version": "q2-v2.1.0-final",
   "contract_version": "2.0.0",
   "seed": 20261129,
-  "generated_at": "2026-11-29T08:25:00+07:00",
+  "generated_at": "2026-12-02T18:48:25+07:00",
   "psl_metadata": {
     "tldextract_version": "5.1.2",
     "psl_snapshot_file": ".tld_set_snapshot",
@@ -12,50 +12,52 @@
     "include_psl_private_domains": true,
     "network_fetch_disabled": true
   },
-  "total_samples": 132,
+  "total_samples": 131,
   "phishing_label_distribution": {
-    "BENIGN": 86,
+    "BENIGN": 85,
     "PHISHING": 45,
     "UNKNOWN": 1
   },
   "brand_impersonation_label_distribution": {
-    "BENIGN": 86,
-    "UNKNOWN": 40,
-    "IMPOSTOR": 5,
-    "AMBIGUOUS": 1
+    "BENIGN": 85,
+    "UNKNOWN": 32,
+    "NOT_BRAND_IMPERSONATION": 4,
+    "AMBIGUOUS": 5,
+    "IMPOSTOR": 5
   },
   "ground_truth_distribution": {
-    "BENIGN": 86,
-    "UNKNOWN": 40,
-    "IMPOSTOR": 5,
-    "AMBIGUOUS": 1
+    "BENIGN": 89,
+    "UNKNOWN": 32,
+    "AMBIGUOUS": 5,
+    "IMPOSTOR": 5
   },
   "label_status_distribution": {
-    "VERIFIED": 90,
-    "NEEDS_LABEL_CONFIRMATION": 42
+    "VERIFIED": 89,
+    "NEEDS_LABEL_CONFIRMATION": 34,
+    "REVIEWED_CONFIRMED": 8
   },
   "brand_mapping_status_distribution": {
     "UNKNOWN": 115,
-    "IN_DICTIONARY": 16,
+    "IN_DICTIONARY": 15,
     "NEEDS_MAPPING": 1
   },
   "hard_negative_type_distribution": {
     "NOT_APPLICABLE": 105,
-    "OFFICIAL_DOMAIN_CONTROL": 12,
+    "OFFICIAL_DOMAIN_CONTROL": 11,
     "CONTENT_HARD_NEGATIVE": 13,
     "UNVERIFIED_CANDIDATE": 2
   },
   "slice_distribution": {
     "archived_multimodal_lnu_phish": 99,
-    "vn_official_control": 12,
+    "vn_official_control": 11,
     "vn_hard_negative_candidate": 13,
     "synthetic_mock_sites": 8
   },
   "synthetic_count": 8,
-  "real_data_count": 124,
+  "real_data_count": 123,
   "ip_literal_count": 3,
   "tier_eligibility": {
-    "tier1_eligible": 132,
+    "tier1_eligible": 131,
     "tier2_eligible": 131,
     "tier3_eligible": 131,
     "multimodal_complete": 131,
@@ -77,7 +79,7 @@
     "ro": 1,
     "ru": 1,
     "zh": 1,
-    "vi": 33
+    "vi": 32
   },
   "leakage_audit": {
     "duplicate_sample_ids": [],
