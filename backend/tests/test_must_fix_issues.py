@@ -146,3 +146,68 @@ def test_issue_14_model_load_failure_logs_warning(caplog: pytest.LogCaptureFixtu
         analyzer = IntentionAnalyzer(load_settings())
     assert analyzer.model_name == "calibrated-rules-v1"
     assert any("Failed to load Tier 3 LightGBM model" in rec.message for rec in caplog.records)
+
+
+def test_issue_21_brands_json_synced_with_verified_and_reference_endpoint() -> None:
+    import json
+    from fastapi.testclient import TestClient
+    from app.main import app
+
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    be = json.loads((repo_root / "backend" / "app" / "data" / "brands.json").read_text(encoding="utf-8"))
+    bm = json.loads((repo_root / "benchmark" / "reference_brands" / "brands.verified.json").read_text(encoding="utf-8"))
+    be_map = {x["id"]: x for x in be["brands"]}
+    missing_domains = {
+        b["id"]: sorted(set(b["official_domains"]) - set(be_map.get(b["id"], {}).get("official_domains", [])))
+        for b in bm["brands"]
+    }
+    missing_keywords = {
+        b["id"]: sorted(set(b.get("keywords", [])) - set(be_map.get(b["id"], {}).get("keywords", [])))
+        for b in bm["brands"]
+    }
+    assert sum(len(v) for v in missing_domains.values()) == 0
+    assert sum(len(v) for v in missing_keywords.values()) == 0
+
+    with TestClient(app) as client:
+        ok = client.get("/api/v1/brands/momo/reference")
+        assert ok.status_code == 200
+        assert ok.headers["content-type"].startswith("image/")
+        bad = client.get("/api/v1/brands/nonexistent_brand/reference")
+        assert bad.status_code == 404
+
+
+def test_issue_21_visual_matcher_avoids_unrelated_bank_false_match_on_momo_page() -> None:
+    import io
+    import numpy as np
+    from PIL import Image
+    from app.services.visual_matcher import VisualMatcher
+
+    matcher = VisualMatcher(load_settings())
+    matcher._loaded = True
+    matcher._brands = {
+        "momo": {"display_name": "MoMo", "official_domains": ["momo.vn"], "keywords": ["momo", "vi momo"]},
+        "agribank": {"display_name": "Agribank", "official_domains": ["agribank.com.vn"], "keywords": ["agribank"]},
+        "vib": {"display_name": "VIB", "official_domains": ["vib.com.vn"], "keywords": ["vib"]},
+    }
+    matcher._ref_brand_ids = ["momo", "agribank", "vib"]
+    matcher._ref_embeddings = np.eye(3, dtype=np.float32)
+    matcher._embed = lambda crops: np.array([[0.75, 0.77, 0.60] for _ in crops], dtype=np.float32)  # type: ignore[method-assign]
+
+    buf = io.BytesIO()
+    Image.new("RGB", (1280, 720), (255, 255, 255)).save(buf, format="PNG")
+    dom = {
+        "title": "Ví Trả Sau MoMo PayLater",
+        "text_excerpt": "Nâng hạn mức Ví MoMo ngay hôm nay.",
+        "images": [{"src": "icon.svg", "alt": "logo", "bbox": [0.05, 0.05, 0.033, 0.058], "px": [64, 36, 42, 42]}],
+    }
+    res = matcher.match(buf.getvalue(), dom, "namkiet.github.io")
+    assert res["brand_match"] is None
+
+    matcher._embed = lambda crops: np.array([[0.60, 0.77, 0.75] for _ in crops], dtype=np.float32)  # type: ignore[method-assign]
+    dom_vibrant = {
+        "title": "Vibrant Design Studio",
+        "text_excerpt": "Create vibrant artwork online.",
+        "images": [{"src": "icon.svg", "alt": "logo", "bbox": [0.05, 0.05, 0.033, 0.058], "px": [64, 36, 42, 42]}],
+    }
+    res_vibrant = matcher.match(buf.getvalue(), dom_vibrant, "design.example.com")
+    assert res_vibrant["brand_match"] is None or res_vibrant["brand_match"]["brand_id"] != "vib"

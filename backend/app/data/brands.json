@@ -1,55 +1,76 @@
 {
-  "version": "2026-11-27",
-  "note": "Starter brand kit for Tier 1. Quang will expand/verify official domains and keywords in Q2.",
+  "version": "2026-11-29-q2-verified",
+  "note": "Synced with benchmark/reference_brands/brands.verified.json (12 VN fintech/bank brands).",
   "brands": [
     {
       "id": "momo",
       "display_name": "MoMo",
       "official_domains": [
-        "momo.vn"
+        "momo.vn",
+        "developers.momo.vn"
       ],
       "keywords": [
         "momo",
         "ví momo",
         "vi momo",
         "paylater",
-        "momo paylater"
+        "momo paylater",
+        "ví trả sau",
+        "vi tra sau",
+        "túi thần tài",
+        "tui than tai"
       ]
     },
     {
       "id": "vietcombank",
       "display_name": "Vietcombank",
       "official_domains": [
-        "vietcombank.com.vn"
+        "vietcombank.com.vn",
+        "vcbdigibank.vietcombank.com.vn",
+        "vcbneo.com.vn"
       ],
       "keywords": [
         "vietcombank",
         "vcb",
         "vcb neo",
-        "vcbneo"
+        "vcbneo",
+        "vcb digibank",
+        "vcbdigibank",
+        "ngân hàng ngoại thương",
+        "ngan hang ngoai thuong"
       ]
     },
     {
       "id": "techcombank",
       "display_name": "Techcombank",
       "official_domains": [
-        "techcombank.com.vn"
+        "techcombank.com.vn",
+        "techcombank.com",
+        "onlinebanking.techcombank.com.vn"
       ],
       "keywords": [
         "techcombank",
         "tcb",
-        "techcom"
+        "techcom",
+        "techcombank mobile",
+        "ngân hàng kỹ thương",
+        "ngan hang ky thuong"
       ]
     },
     {
       "id": "bidv",
       "display_name": "BIDV",
       "official_domains": [
-        "bidv.com.vn"
+        "bidv.com.vn",
+        "smartbanking.bidv.com.vn"
       ],
       "keywords": [
         "bidv",
-        "bidv smart banking"
+        "bidv smart banking",
+        "bidv smartbanking",
+        "smartbanking bidv",
+        "ngân hàng đầu tư và phát triển",
+        "ngan hang dau tu va phat trien"
       ]
     },
     {
@@ -60,18 +81,27 @@
       ],
       "keywords": [
         "agribank",
-        "agri bank"
+        "agri bank",
+        "agribank plus",
+        "agribank e-mobile",
+        "ngân hàng nông nghiệp",
+        "ngan hang nong nghiep"
       ]
     },
     {
       "id": "vpbank",
       "display_name": "VPBank",
       "official_domains": [
-        "vpbank.com.vn"
+        "vpbank.com.vn",
+        "neo.vpbank.com.vn"
       ],
       "keywords": [
         "vpbank",
-        "vp bank"
+        "vp bank",
+        "vpbank neo",
+        "vpbank online",
+        "ngân hàng việt nam thịnh vượng",
+        "ngan hang viet nam thinh vuong"
       ]
     },
     {
@@ -79,66 +109,94 @@
       "display_name": "TPBank",
       "official_domains": [
         "tpbank.vn",
-        "tpbank.com.vn"
+        "tpbank.com.vn",
+        "ebank.tpb.vn"
       ],
       "keywords": [
         "tpbank",
-        "tp bank"
+        "tp bank",
+        "tpbank ebank",
+        "tpbank mobile",
+        "livebank",
+        "ngân hàng tiên phong",
+        "ngan hang tien phong"
       ]
     },
     {
       "id": "sacombank",
       "display_name": "Sacombank",
       "official_domains": [
-        "sacombank.com.vn"
+        "sacombank.com.vn",
+        "isacombank.com.vn"
       ],
       "keywords": [
         "sacombank",
-        "sacom bank"
+        "sacom bank",
+        "isacombank",
+        "sacombank pay",
+        "sài gòn thương tín",
+        "sai gon thuong tin"
       ]
     },
     {
       "id": "mbbank",
       "display_name": "MB Bank",
       "official_domains": [
-        "mbbank.com.vn"
+        "mbbank.com.vn",
+        "online.mbbank.com.vn"
       ],
       "keywords": [
         "mbbank",
-        "mb bank"
+        "mb bank",
+        "app mb",
+        "ngân hàng quân đội",
+        "ngan hang quan doi"
       ]
     },
     {
       "id": "acb",
       "display_name": "ACB",
       "official_domains": [
-        "acb.com.vn"
+        "acb.com.vn",
+        "online.acb.com.vn"
       ],
       "keywords": [
         "acb",
-        "acb bank"
+        "acb bank",
+        "acb one",
+        "acb online",
+        "ngân hàng á châu",
+        "ngan hang a chau"
       ]
     },
     {
       "id": "vib",
       "display_name": "VIB",
       "official_domains": [
-        "vib.com.vn"
+        "vib.com.vn",
+        "ib.vib.com.vn"
       ],
       "keywords": [
         "vib",
-        "vib bank"
+        "vib bank",
+        "myvib",
+        "ngân hàng quốc tế",
+        "ngan hang quoc te"
       ]
     },
     {
       "id": "shinhan",
       "display_name": "Shinhan Bank",
       "official_domains": [
-        "shinhan.com.vn"
+        "shinhan.com.vn",
+        "online.shinhan.com.vn"
       ],
       "keywords": [
         "shinhan",
-        "shinhan bank"
+        "shinhan bank",
+        "shinhan sol",
+        "shinhan vietnam",
+        "shinhan việt nam"
       ]
     }
   ],

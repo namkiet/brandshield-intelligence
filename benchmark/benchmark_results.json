@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-02T18:02:14.665934+07:00",
+  "generated_at": "2026-12-02T18:26:06.896027+07:00",
   "is_mock_preview": false,
   "dataset_summary": {
     "total_samples": 132,
@@ -21,7 +21,7 @@
       "recall": 0.0,
       "false_takedown_risk": 0.0,
       "abstain_rate": 0.0,
-      "median_latency_ms": 1.5,
+      "median_latency_ms": 2.0,
       "overall_recall": 0.0,
       "overall_false_takedown_risk": 0.0
     },
@@ -32,7 +32,7 @@
       "threat_coverage_recall": 1.0,
       "false_takedown_risk": 0.0,
       "abstain_rate": 0.152,
-      "median_latency_ms": 721.5,
+      "median_latency_ms": 810.4,
       "overall_recall": 0.022,
       "overall_threat_coverage_recall": 0.822,
       "overall_false_takedown_risk": 0.0,
@@ -52,7 +52,7 @@
         "recall": 0.0,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.0,
-        "median_latency_ms": 1.5
+        "median_latency_ms": 2.0
       },
       "brandshield_multimodal": {
         "precision_at_k": 1.0,
@@ -60,7 +60,7 @@
         "threat_coverage_recall": 0.8,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.374,
-        "median_latency_ms": 726.3
+        "median_latency_ms": 800.0
       }
     },
     "vn_fintech_hard_negative_stress_test": {
@@ -75,7 +75,7 @@
         "recall": 0.0,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.0,
-        "median_latency_ms": 1.5
+        "median_latency_ms": 2.0
       },
       "brandshield_multimodal": {
         "precision_at_k": 1.0,
@@ -83,7 +83,7 @@
         "threat_coverage_recall": 1.0,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.152,
-        "median_latency_ms": 721.5
+        "median_latency_ms": 810.4
       }
     }
   },
