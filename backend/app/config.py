@@ -71,6 +71,7 @@ class Settings:
     visual_min_score: int
     visual_torch_threads: int
     tier3_model_path: str
+    groq_api_keys: tuple[str, ...] = ()
     version: str = "1.0.0"
 
 
@@ -130,7 +131,19 @@ def load_settings() -> Settings:
             )
         ),
         gemini_model=os.getenv("GEMINI_MODEL", "gemini-flash-latest"),
-        groq_api_key=os.getenv("GROQ_API_KEY") or None,
+        groq_api_key=(
+            os.getenv("GROQ_API_KEY")
+            or next((k.strip() for k in os.getenv("GROQ_API_KEYS", "").split(",") if k.strip()), None)
+        ),
+        groq_api_keys=tuple(
+            dict.fromkeys(
+                k.strip()
+                for k in (
+                    (os.getenv("GROQ_API_KEYS", "") + "," + os.getenv("GROQ_API_KEY", "")).split(",")
+                )
+                if k.strip()
+            )
+        ),
         groq_model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
         summary_timeout_s=_env_int("BRANDSHIELD_SUMMARY_TIMEOUT_S", 8),
         visual_enabled=_env_bool("BRANDSHIELD_VISUAL_ENABLED", True),
