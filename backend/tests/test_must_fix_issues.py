@@ -417,3 +417,45 @@ def test_audit_9_supabase_list_cases_uses_postgres_pagination_and_exact_count(tm
     assert calls[0]["params"]["limit"] == "10"
     assert calls[0]["params"]["offset"] == "10"
     assert calls[0]["headers"]["Prefer"] == "count=exact"
+
+
+def test_audit_bg_supabase_sync_persists_screenshot_url_and_preserves_review(tmp_path: Path) -> None:
+    posted_rows: list[dict] = []
+    case_id = "case_20261202_140000_bg1234"
+    payload = {
+        "case_id": case_id,
+        "input_url": "https://a.test/",
+        "scanned_at": "2026-12-02T14:00:00+07:00",
+        "source": "QUICK_CHECK",
+        "capture": {
+            "final_url": "https://a.test/",
+            "screenshot_url": f"/api/v1/artifacts/{case_id}/screenshot",
+        },
+        "decision": {"verdict": "BENIGN", "risk_score": 5.0, "calibrated_prob": 0.05},
+        "review": {"status": "PENDING", "analyst_note": "", "reviewed_by": None, "reviewed_at": None},
+        "evidence_summary": {"sha256_hash": "abc"},
+    }
+
+    def fake_post(url, **kwargs):  # noqa: ANN001, ANN202
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.raise_for_status = MagicMock()
+        if "/rest/v1/scan_cases" in str(url):
+            posted_rows.append(kwargs.get("json") or {})
+        return resp
+
+    store = CaseStore(tmp_path / "bg_sync", supabase_url="https://fake.supabase.co", supabase_key="k")
+    exp = store.save_case(payload, 15, sync_supabase=False)
+    # Simulate an analyst PATCHing a review BEFORE the background Supabase upsert lands
+    with patch.object(httpx, "patch", return_value=MagicMock(raise_for_status=MagicMock())):
+        store.update_review(case_id, status="MARKED_BENIGN", analyst_note="verified", reviewed_by="secops")
+
+    with patch.object(httpx, "post", side_effect=fake_post):
+        store.sync_case_to_supabase(payload, exp, screenshot_png=b"\x89PNG\r\n\x1a\nfake")
+
+    assert len(posted_rows) == 1
+    row = posted_rows[0]
+    expected_url = f"https://fake.supabase.co/storage/v1/object/public/scan-screenshots/{case_id}.png"
+    assert row["payload"]["capture"]["screenshot_url"] == expected_url
+    assert row["review_status"] == "MARKED_BENIGN"
+    assert row["payload"]["review"]["status"] == "MARKED_BENIGN"

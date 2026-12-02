@@ -1,9 +1,8 @@
 """Reproducible regressions for the second backend review (Dec 2026).
 
-Every test here documents a *current* failure. They are marked xfail so the
-suite stays green; remove the marker once the underlying bug is fixed and the
-test starts passing (strict=True turns an unexpected pass into a failure, which
-is the reminder to drop it).
+Plain tests guard issues that have already been fixed; tests still marked
+``xfail(strict=True)`` track open follow-ups and turn into failures once fixed
+so the marker gets removed.
 
 Run only these:
     python -m pytest tests/test_review_round2.py -rxX

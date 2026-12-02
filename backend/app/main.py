@@ -104,6 +104,7 @@ async def lifespan(app: FastAPI):
     yield
     if app.state.warmup_task is not None and not app.state.warmup_task.done():
         app.state.warmup_task.cancel()
+    await service.drain_background_tasks(timeout=10.0)
     await manager.stop()
 
 

@@ -8,6 +8,10 @@ import sys
 import gradio as gr
 import uvicorn
 
+# Hugging Face Spaces runs behind a single reverse proxy; trust 1 hop by default.
+os.environ.setdefault("BRANDSHIELD_TRUST_PROXY", "true")
+os.environ.setdefault("BRANDSHIELD_TRUSTED_PROXY_HOPS", "1")
+
 from app.main import app as fastapi_app
 
 

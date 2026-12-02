@@ -308,6 +308,20 @@ class ScanService:
         self._bg_tasks.add(task)
         task.add_done_callback(self._bg_tasks.discard)
 
+    async def drain_background_tasks(self, timeout: float = 10.0) -> None:
+        if not self._bg_tasks:
+            return
+        pending = list(self._bg_tasks)
+        try:
+            await asyncio.wait_for(
+                asyncio.gather(*pending, return_exceptions=True),
+                timeout=timeout,
+            )
+        except TimeoutError:
+            for t in pending:
+                if not t.done():
+                    t.cancel()
+
     async def scan(
         self,
         raw_url: str,
@@ -467,14 +481,6 @@ class ScanService:
                 capture.screenshot_png,
                 sync_supabase=False,
             )
-            if self.store.supabase_enabled:
-                self._spawn_bg(
-                    asyncio.to_thread(
-                        self.store.upload_screenshot_to_supabase,
-                        case_id,
-                        capture.screenshot_png,
-                    )
-                )
             effective_screenshot_sha256 = capture.screenshot_sha256
         await asyncio.to_thread(self.store.save_html, case_id, redactor.redact_text(capture.html))
 
@@ -649,7 +655,12 @@ class ScanService:
         )
         if self.store.supabase_enabled:
             self._spawn_bg(
-                asyncio.to_thread(self.store.sync_case_to_supabase, result, expires_at)
+                asyncio.to_thread(
+                    self.store.sync_case_to_supabase,
+                    result,
+                    expires_at,
+                    screenshot_png=None if screenshot_blocked else capture.screenshot_png,
+                )
             )
         return result
 
