@@ -1,0 +1,12 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+tests/
+scripts/
+data/
+local_artifacts_lnu_phish/
+local_artifacts_lnu_phish.zip
+*.sqlite3
+*.log
