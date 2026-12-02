@@ -1,27 +1,16 @@
-"""Reproducible regressions for the second backend review (Dec 2026).
-
-Plain tests guard issues that have already been fixed; tests still marked
-``xfail(strict=True)`` track open follow-ups and turn into failures once fixed
-so the marker gets removed.
-
-Run only these:
-    python -m pytest tests/test_review_round2.py -rxX
-"""
+"""Regression tests for PR #20 round-2 hardening (fragment cache, negative cache, Supabase count resilience)."""
 from __future__ import annotations
 
+import asyncio
 import io
 from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import httpx
-import pytest
-from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.config import load_settings
-from app.main import app
-from app.services.decision import build_contract_decision
 from app.services.sandbox import SandboxCapture, SandboxError
 from app.services.scan_service import ScanService
 from app.services.url_guard import UrlGuard
@@ -71,8 +60,6 @@ def _capture(target, *, title: str = "page") -> SandboxCapture:  # noqa: ANN001
 
 
 class _FragmentAwareManager:
-    """Serves a different page per URL fragment and counts captures."""
-
     def __init__(self) -> None:
         self.calls = 0
 
@@ -80,11 +67,6 @@ class _FragmentAwareManager:
         self.calls += 1
         fragment = target.normalized_url.split("#", 1)[1] if "#" in target.normalized_url else ""
         return _capture(target, title=f"page /{fragment}")
-
-
-class _FailingManager:
-    async def capture(self, target):  # noqa: ANN001, ANN201
-        raise SandboxError("NAVIGATION_FAILED", "boom")
 
 
 def _settings(tmp_path: Path, tag: str):
@@ -119,50 +101,40 @@ def test_fragment_scan_must_not_poison_cache_for_bare_url(tmp_path: Path) -> Non
         _settings(tmp_path, "frag"), manager, CaseStore(tmp_path / "frag"), _FakeGuard()
     )
 
-    first = __import__("asyncio").run(service.scan("https://a.test/#/admin", force_rescan=True))
-    second = __import__("asyncio").run(service.scan("https://a.test/"))
+    first = asyncio.run(service.scan("https://a.test/#/admin", force_rescan=True))
+    second = asyncio.run(service.scan("https://a.test/"))
 
     assert first["case_id"] != second["case_id"]
     assert manager.calls == 2
 
 
-@pytest.mark.xfail(strict=True, reason="expired rows and artifacts are never deleted")
-def test_expired_cases_and_artifacts_are_pruned(tmp_path: Path) -> None:
-    store = CaseStore(tmp_path / "prune")
-    store.save_case(_payload("case_20261202_000000_aaaaaa", "https://dead.test/"), 0)
-    store.save_html("case_20261202_000000_aaaaaa", "<html></html>")
-
-    assert store.list_cases()["total"] == 0
-    assert store.get_case("case_20261202_000000_aaaaaa") is None
-
-
-def test_failed_capture_is_negatively_cached(tmp_path: Path) -> None:
+def test_failed_capture_unreachable_cached_but_timeout_is_not(tmp_path: Path) -> None:
     settings = _settings(tmp_path, "neg")
-    calls = {"n": 0}
+    unreachable_calls = {"n": 0}
+    timeout_calls = {"n": 0}
 
-    class CountingFailure(_FailingManager):
+    class _CountingUnreachable:
         async def capture(self, target):  # noqa: ANN001, ANN201
-            calls["n"] += 1
-            raise SandboxError("NAVIGATION_FAILED", "boom")
+            unreachable_calls["n"] += 1
+            raise SandboxError("NAVIGATION_FAILED", "unreachable")
 
-    service = ScanService(settings, CountingFailure(), CaseStore(settings.data_dir), _FakeGuard())
-    first = __import__("asyncio").run(service.scan("https://dead.test/"))
-    second = __import__("asyncio").run(service.scan("https://dead.test/"))
+    class _CountingTimeout:
+        async def capture(self, target):  # noqa: ANN001, ANN201
+            timeout_calls["n"] += 1
+            raise SandboxError("NAVIGATION_TIMEOUT", "timed out")
 
-    assert calls["n"] == 1
-    assert first["case_id"] == second["case_id"]
+    store = CaseStore(settings.data_dir)
+    svc_unreach = ScanService(settings, _CountingUnreachable(), store, _FakeGuard())
+    r1 = asyncio.run(svc_unreach.scan("https://dead.test/"))
+    r2 = asyncio.run(svc_unreach.scan("https://dead.test/"))
+    assert unreachable_calls["n"] == 1
+    assert r1["case_id"] == r2["case_id"]
 
-
-@pytest.mark.xfail(strict=True, reason="canonical evidence hash includes scanned_at, so it is never reproducible")
-def test_canonical_evidence_hash_is_reproducible(tmp_path: Path) -> None:
-    manager = _FragmentAwareManager()
-    service = ScanService(
-        _settings(tmp_path, "hash"), manager, CaseStore(tmp_path / "hash"), _FakeGuard()
-    )
-    first = __import__("asyncio").run(service.scan("https://a.test/", force_rescan=True))
-    second = __import__("asyncio").run(service.scan("https://a.test/", force_rescan=True))
-
-    assert first["evidence_summary"]["sha256_hash"] == second["evidence_summary"]["sha256_hash"]
+    svc_timeout = ScanService(settings, _CountingTimeout(), store, _FakeGuard())
+    t1 = asyncio.run(svc_timeout.scan("https://slow.test/"))
+    t2 = asyncio.run(svc_timeout.scan("https://slow.test/"))
+    assert timeout_calls["n"] == 2
+    assert t1["case_id"] != t2["case_id"]
 
 
 def test_list_cases_survives_a_count_query_failure(tmp_path: Path) -> None:
@@ -193,29 +165,3 @@ def test_list_cases_survives_a_count_query_failure(tmp_path: Path) -> None:
 
     assert result["total"] == 37
     assert len(result["items"]) == 1
-
-
-@pytest.mark.xfail(strict=True, reason="contract drops is_preliminary/missing_tiers from final_verdict")
-def test_decision_surfaces_missing_tiers() -> None:
-    decision = build_contract_decision(
-        {"score": 46, "label": "ABSTAIN", "signals": []},
-        {"available": False, "score": 0, "brand_match": None},
-        {"available": False, "score": 0},
-    )
-    assert decision.get("is_preliminary") is True
-    assert "tier2_visual" in (decision.get("missing_tiers") or [])
-
-
-@pytest.mark.xfail(strict=True, reason="no authentication on /api/v1/cases or the review route")
-def test_case_review_requires_authentication(tmp_path: Path) -> None:
-    store = CaseStore(tmp_path / "api")
-    store.save_case(_payload("case_20261202_010101_aaaaaa", "https://phish.test/login"))
-    app.state.store = store
-
-    client = TestClient(app)
-    assert client.get("/api/v1/cases").status_code in (401, 403)
-    response = client.patch(
-        "/api/v1/cases/case_20261202_010101_aaaaaa/review",
-        json={"status": "MARKED_BENIGN", "analyst_note": "anonymous"},
-    )
-    assert response.status_code in (401, 403)

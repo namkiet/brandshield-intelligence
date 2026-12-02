@@ -35,7 +35,12 @@ _STARTED_AT = time.monotonic()
 _CASE_ID_RE = re.compile(r"^case_[0-9A-Za-z_]+$")
 _BRAND_ID_RE = re.compile(r"^[a-z0-9_-]{1,40}$")
 _SCAN_RATE_LIMIT = os.getenv("BRANDSHIELD_SCAN_RATE_LIMIT", "10/minute")
-_TRUST_PROXY = os.getenv("BRANDSHIELD_TRUST_PROXY", "false").strip().lower() in {"1", "true", "yes"}
+_TRUST_PROXY_DEFAULT = "true" if os.getenv("SPACE_ID") else "false"
+_TRUST_PROXY = os.getenv("BRANDSHIELD_TRUST_PROXY", _TRUST_PROXY_DEFAULT).strip().lower() in {
+    "1",
+    "true",
+    "yes",
+}
 try:
     _TRUSTED_PROXY_HOPS = max(0, int(os.getenv("BRANDSHIELD_TRUSTED_PROXY_HOPS", "1")))
 except ValueError:

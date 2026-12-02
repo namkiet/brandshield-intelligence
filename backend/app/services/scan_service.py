@@ -373,6 +373,7 @@ class ScanService:
                 capture_status = "TIMEOUT"
             else:
                 capture_status = "UNREACHABLE"
+            neg_ttl = 0.0 if (has_fragment or capture_status in {"BLOCKED_SSRF", "TIMEOUT"}) else 0.5
             return await self._failed_capture_result(
                 case_id=case_id,
                 scanned_at=scanned_at,
@@ -381,7 +382,7 @@ class ScanService:
                 capture_status=capture_status,
                 reason=f"{exc.code}: {exc.message}",
                 capture_ms=int((time.perf_counter() - started) * 1000),
-                ttl_minutes=0 if (has_fragment or capture_status == "BLOCKED_SSRF") else 2,
+                ttl_minutes=neg_ttl,
             )
 
         warnings = list(capture.warnings or [])
@@ -392,6 +393,7 @@ class ScanService:
         )
         if degraded_dom:
             cap_status = "TIMEOUT" if any("TIMEOUT" in str(w).upper() for w in warnings) else "UNREACHABLE"
+            neg_ttl = 0.0 if (has_fragment or cap_status == "TIMEOUT") else 0.5
             return await self._failed_capture_result(
                 case_id=case_id,
                 scanned_at=scanned_at,
@@ -400,7 +402,7 @@ class ScanService:
                 capture_status=cap_status,
                 reason="; ".join(warnings) or "Degraded capture with empty DOM",
                 capture_ms=int((time.perf_counter() - started) * 1000),
-                ttl_minutes=0 if has_fragment else 2,
+                ttl_minutes=neg_ttl,
             )
 
         # Step 4: AI Core (Tier 1 + Tier 2 SigLIP 2 + Tier 3 Intention)
@@ -650,16 +652,15 @@ class ScanService:
             },
         }
         cache_ttl = 0 if has_fragment else 15
-        expires_at = await asyncio.to_thread(
-            self.store.save_case, result, cache_ttl, sync_supabase=False
-        )
-        if self.store.supabase_enabled:
+        # Upsert scan_cases row before returning 200 OK so /cases & /review see it immediately.
+        # Only the heavy PNG upload + screenshot_url PATCH runs in the background.
+        await asyncio.to_thread(self.store.save_case, result, cache_ttl, sync_supabase=True)
+        if not screenshot_blocked and self.store.supabase_enabled:
             self._spawn_bg(
                 asyncio.to_thread(
-                    self.store.sync_case_to_supabase,
-                    result,
-                    expires_at,
-                    screenshot_png=None if screenshot_blocked else capture.screenshot_png,
+                    self.store.upload_and_patch_screenshot_url,
+                    case_id,
+                    capture.screenshot_png,
                 )
             )
         return result
@@ -674,7 +675,7 @@ class ScanService:
         capture_status: str,
         reason: str,
         capture_ms: int,
-        ttl_minutes: int = 2,
+        ttl_minutes: float = 0.5,
     ) -> dict:
         reason = ScanRedactionContext.from_scan(urls=[input_url, reason], text_blobs=[reason]).redact_text(reason)
         signals = {
@@ -751,11 +752,5 @@ class ScanService:
                 "reviewed_at": None,
             },
         }
-        expires_at = await asyncio.to_thread(
-            self.store.save_case, result, ttl_minutes, sync_supabase=False
-        )
-        if self.store.supabase_enabled:
-            self._spawn_bg(
-                asyncio.to_thread(self.store.sync_case_to_supabase, result, expires_at)
-            )
+        await asyncio.to_thread(self.store.save_case, result, ttl_minutes, sync_supabase=True)
         return result

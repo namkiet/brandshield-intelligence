@@ -1,0 +1,16 @@
+.git/
+.github/
+frontend/
+**/node_modules/
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+backend/.env
+backend/.venv/
+backend/data/
+backend/tests/
+backend/scripts/
+backend/local_artifacts_*/
+backend/local_artifacts_*.zip
+*.sqlite3
+*.log

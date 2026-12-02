@@ -230,29 +230,7 @@ class VisualMatcher:
             is_tiny_crop = candidate["px"][2] <= 56 and candidate["px"][3] <= 56
             if mentioned_brands and brand_id not in mentioned_brands:
                 if best_similarity < 0.86 or margin < 0.08:
-                    # Only promote a context-mentioned brand if it has genuine positive margin
-                    # against the other non-winning brands; otherwise suppress the false match.
-                    ctx_idx = next(
-                        (int(i) for i in order if self._ref_brand_ids[int(i)] in mentioned_brands),
-                        None,
-                    )
-                    if ctx_idx is not None:
-                        ctx_sim = float(row[ctx_idx])
-                        other_max = max(
-                            (float(row[int(i)]) for i in order if int(i) != ctx_idx and int(i) != best_index),
-                            default=0.0,
-                        )
-                        ctx_margin = ctx_sim - other_max
-                        if ctx_sim >= 0.72 and ctx_margin > 0.0:
-                            brand_id = self._ref_brand_ids[ctx_idx]
-                            brand = self._brands[brand_id]
-                            best_similarity = ctx_sim
-                            margin = ctx_margin
-                            score = _similarity_score(best_similarity, margin)
-                        else:
-                            score = min(score, float(self.settings.visual_min_score) - 5.0)
-                    else:
-                        score = min(score, float(self.settings.visual_min_score) - 5.0)
+                    score = min(score, float(self.settings.visual_min_score) - 5.0)
             elif is_tiny_crop and best_similarity < 0.82 and margin < 0.06:
                 score = min(score, float(self.settings.visual_min_score) - 5.0)
 

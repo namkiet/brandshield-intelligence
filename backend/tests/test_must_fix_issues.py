@@ -200,7 +200,7 @@ def test_issue_21_visual_matcher_avoids_unrelated_bank_false_match_on_momo_page(
         "images": [{"src": "icon.svg", "alt": "logo", "bbox": [0.05, 0.05, 0.033, 0.058], "px": [64, 36, 42, 42]}],
     }
     res = matcher.match(buf.getvalue(), dom, "namkiet.github.io")
-    assert res["brand_match"] is None or res["brand_match"]["brand_id"] == "momo"
+    assert res["brand_match"] is None
 
     # Ensure word-boundary matching prevents substring "vibrant" from activating brand "vib"
     matcher._embed = lambda crops: np.array([[0.60, 0.77, 0.75] for _ in crops], dtype=np.float32)  # type: ignore[method-assign]
@@ -213,10 +213,13 @@ def test_issue_21_visual_matcher_avoids_unrelated_bank_false_match_on_momo_page(
     assert res_vibrant["brand_match"] is None or res_vibrant["brand_match"]["brand_id"] != "vib"
 
 
-def test_issue_27_scan_rate_limit_returns_429() -> None:
+def test_issue_27_scan_rate_limit_returns_429(monkeypatch: pytest.MonkeyPatch) -> None:
     from fastapi.testclient import TestClient
+    import app.main as main_mod
     from app.main import app
 
+    monkeypatch.setattr(main_mod, "_TRUST_PROXY", True)
+    monkeypatch.setattr(main_mod, "_TRUSTED_PROXY_HOPS", 1)
     app.state.limiter.reset()
     with TestClient(app) as client:
         statuses = []
@@ -230,11 +233,18 @@ def test_issue_27_scan_rate_limit_returns_429() -> None:
             )
             statuses.append(resp.status_code)
             last_resp = resp
+        # A different client IP behind the proxy must NOT be rate-limited by 203.0.113.77's bucket
+        other_resp = client.post(
+            "/api/v1/scan",
+            json={"url": "http://127.0.0.1/"},
+            headers={"X-Forwarded-For": "198.51.100.88"},
+        )
     app.state.limiter.reset()
     assert statuses[:10] == [400] * 10
     assert statuses[10] == 429
     assert last_resp is not None
     assert last_resp.headers.get("retry-after") == "60"
+    assert other_resp.status_code == 400
 
 
 def test_audit_1_client_ip_rejects_untrusted_and_invalid_xff(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -420,7 +430,7 @@ def test_audit_9_supabase_list_cases_uses_postgres_pagination_and_exact_count(tm
 
 
 def test_audit_bg_supabase_sync_persists_screenshot_url_and_preserves_review(tmp_path: Path) -> None:
-    posted_rows: list[dict] = []
+    patched_bodies: list[dict] = []
     case_id = "case_20261202_140000_bg1234"
     payload = {
         "case_id": case_id,
@@ -440,22 +450,31 @@ def test_audit_bg_supabase_sync_persists_screenshot_url_and_preserves_review(tmp
         resp = MagicMock()
         resp.status_code = 200
         resp.raise_for_status = MagicMock()
-        if "/rest/v1/scan_cases" in str(url):
-            posted_rows.append(kwargs.get("json") or {})
+        return resp
+
+    def fake_patch(url, **kwargs):  # noqa: ANN001, ANN202
+        patched_bodies.append(kwargs.get("json") or {})
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.raise_for_status = MagicMock()
         return resp
 
     store = CaseStore(tmp_path / "bg_sync", supabase_url="https://fake.supabase.co", supabase_key="k")
-    exp = store.save_case(payload, 15, sync_supabase=False)
-    # Simulate an analyst PATCHing a review BEFORE the background Supabase upsert lands
+    with patch.object(httpx, "post", side_effect=fake_post):
+        store.save_case(payload, 15, sync_supabase=True)
+
+    # Simulate an analyst PATCHing a review BEFORE the background PNG upload finishes
     with patch.object(httpx, "patch", return_value=MagicMock(raise_for_status=MagicMock())):
         store.update_review(case_id, status="MARKED_BENIGN", analyst_note="verified", reviewed_by="secops")
 
-    with patch.object(httpx, "post", side_effect=fake_post):
-        store.sync_case_to_supabase(payload, exp, screenshot_png=b"\x89PNG\r\n\x1a\nfake")
+    with patch.object(httpx, "post", side_effect=fake_post), patch.object(httpx, "patch", side_effect=fake_patch):
+        uploaded_url = store.upload_and_patch_screenshot_url(case_id, b"\x89PNG\r\n\x1a\nfake")
 
-    assert len(posted_rows) == 1
-    row = posted_rows[0]
     expected_url = f"https://fake.supabase.co/storage/v1/object/public/scan-screenshots/{case_id}.png"
-    assert row["payload"]["capture"]["screenshot_url"] == expected_url
-    assert row["review_status"] == "MARKED_BENIGN"
-    assert row["payload"]["review"]["status"] == "MARKED_BENIGN"
+    assert uploaded_url == expected_url
+    assert len(patched_bodies) == 1
+    patch_body = patched_bodies[0]
+    # Must NEVER touch review_* columns; must preserve MARKED_BENIGN inside payload
+    assert set(patch_body.keys()) == {"payload"}
+    assert patch_body["payload"]["capture"]["screenshot_url"] == expected_url
+    assert patch_body["payload"]["review"]["status"] == "MARKED_BENIGN"

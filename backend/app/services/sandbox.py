@@ -374,10 +374,26 @@ class BrowserManager:
         dns_lock = asyncio.Lock()
         request_count = 0
         page = None
+        _MAX_REDIRECT_HOPS = 5
+
+        async def _validate_url(raw_target: str) -> ParsedTarget:
+            parsed_target = self.guard.inspect_request(raw_target)
+            key = (parsed_target.host_ascii, parsed_target.port)
+            async with dns_lock:
+                cached_ips = dns_cache.get(key)
+            if cached_ips is None:
+                checked_target = await asyncio.wait_for(
+                    asyncio.to_thread(self.guard.validate_target, parsed_target),
+                    timeout=5,
+                )
+                async with dns_lock:
+                    dns_cache[key] = checked_target.resolved_ips
+            return parsed_target
 
         async def handle_route(route, request) -> None:  # type: ignore[no-untyped-def]
             nonlocal request_count, blocked_count, budget_blocked_count
             nonlocal policy_blocked_count, route_error_count
+            blocked_url = request.url
             try:
                 url = request.url
                 if url.startswith(("data:", "blob:", "about:")):
@@ -408,36 +424,38 @@ class BrowserManager:
                     await route.abort("blockedbyclient")
                     return
 
-                parsed = self.guard.inspect_request(url)
-                cache_key = (parsed.host_ascii, parsed.port)
-                async with dns_lock:
-                    cached = dns_cache.get(cache_key)
-                if cached is None:
-                    checked = await asyncio.wait_for(
-                        asyncio.to_thread(self.guard.validate_target, parsed),
-                        timeout=5,
-                    )
-                    async with dns_lock:
-                        dns_cache[cache_key] = checked.resolved_ips
+                await _validate_url(url)
 
-                # Fetch with max_redirects=0 so 3xx Location targets are validated
-                # before Chromium ever opens a connection to a private/metadata IP.
+                # Fetch with max_redirects=0 and follow up to _MAX_REDIRECT_HOPS manually,
+                # validating every hop before connecting, so Chromium never receives a 3xx
+                # response whose subsequent hops would bypass context.route.
+                current_url = url
                 fetched = await route.fetch(max_redirects=0)
-                if 300 <= fetched.status < 400:
+                hops = 0
+                while 300 <= fetched.status < 400 and hops < _MAX_REDIRECT_HOPS:
                     loc_header = fetched.headers.get("location")
-                    if loc_header:
-                        loc_url = urljoin(url, loc_header)
-                        parsed_loc = self.guard.inspect_request(loc_url)
-                        loc_key = (parsed_loc.host_ascii, parsed_loc.port)
-                        async with dns_lock:
-                            loc_cached = dns_cache.get(loc_key)
-                        if loc_cached is None:
-                            loc_checked = await asyncio.wait_for(
-                                asyncio.to_thread(self.guard.validate_target, parsed_loc),
-                                timeout=5,
-                            )
-                            async with dns_lock:
-                                dns_cache[loc_key] = loc_checked.resolved_ips
+                    if not loc_header:
+                        break
+                    next_url = urljoin(current_url, loc_header)
+                    blocked_url = next_url
+                    await _validate_url(next_url)
+                    next_method = "GET" if fetched.status in (301, 302, 303) else request.method
+                    fetched = await context.request.fetch(
+                        next_url,
+                        method=next_method,
+                        max_redirects=0,
+                        timeout=5000,
+                        fail_on_status_code=False,
+                    )
+                    current_url = next_url
+                    hops += 1
+
+                if 300 <= fetched.status < 400 and fetched.headers.get("location"):
+                    raise GuardError(
+                        "TOO_MANY_REDIRECTS",
+                        f"Vượt quá {_MAX_REDIRECT_HOPS} bước chuyển hướng trong sandbox.",
+                    )
+
                 await route.fulfill(response=fetched)
             except GuardError as exc:
                 blocked_count += 1
@@ -445,7 +463,7 @@ class BrowserManager:
                 if blocked_count <= 25:
                     blocked_requests.append(
                         {
-                            "url": request.url[:500],
+                            "url": blocked_url[:500],
                             "code": exc.code,
                             "message": exc.message,
                         }
@@ -460,7 +478,7 @@ class BrowserManager:
                 if blocked_count <= 25:
                     blocked_requests.append(
                         {
-                            "url": request.url[:500],
+                            "url": blocked_url[:500],
                             "code": "ROUTE_ERROR",
                             "message": _first_line(exc),
                         }
@@ -539,9 +557,60 @@ class BrowserManager:
             nav_started = time.perf_counter()
             status_code: int | None = None
             nav_error: str | None = None
+
+            # Pre-resolve main-document 3xx redirects hop-by-hop with UrlGuard
+            # before page.goto so Chromium lands on the real final URL and never
+            # follows an unvalidated redirect hop.
+            nav_url = target.normalized_url
+            pre_hops = 0
+            try:
+                await _validate_url(nav_url)
+                while pre_hops < _MAX_REDIRECT_HOPS:
+                    pre_resp = await context.request.fetch(
+                        nav_url,
+                        max_redirects=0,
+                        timeout=min(5000, self.settings.nav_timeout_ms),
+                        fail_on_status_code=False,
+                    )
+                    if 300 <= pre_resp.status < 400 and pre_resp.headers.get("location"):
+                        doc_responses.append({"url": nav_url, "status": pre_resp.status})
+                        next_nav_url = urljoin(nav_url, pre_resp.headers["location"])
+                        await _validate_url(next_nav_url)
+                        nav_url = next_nav_url
+                        pre_hops += 1
+                    else:
+                        break
+                else:
+                    raise GuardError(
+                        "TOO_MANY_REDIRECTS",
+                        f"Vượt quá {_MAX_REDIRECT_HOPS} bước chuyển hướng trong sandbox.",
+                    )
+            except TimeoutError as exc:
+                raise SandboxError(
+                    "REQUEST_BLOCKED",
+                    "Tra cứu DNS quá thời gian cho đích chuyển hướng trong sandbox.",
+                    str(exc),
+                ) from exc
+            except GuardError as exc:
+                policy_blocked_count += 1
+                blocked_requests.append(
+                    {
+                        "url": nav_url[:500],
+                        "code": exc.code,
+                        "message": exc.message,
+                    }
+                )
+                raise SandboxError(
+                    "REQUEST_BLOCKED",
+                    "Trang chuyển hướng tới đích bị chặn bởi SSRF guard trong sandbox.",
+                    exc.message,
+                ) from exc
+            except Exception:  # noqa: BLE001 - let page.goto report normal navigation errors
+                pass
+
             try:
                 response = await page.goto(
-                    target.normalized_url,
+                    nav_url,
                     wait_until="domcontentloaded",
                     timeout=self.settings.nav_timeout_ms,
                 )

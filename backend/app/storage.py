@@ -110,7 +110,7 @@ class CaseStore:
     def save_case(
         self,
         result: dict,
-        ttl_minutes: int = 15,
+        ttl_minutes: float = 15,
         *,
         sync_supabase: bool = True,
     ) -> str:
@@ -155,59 +155,65 @@ class CaseStore:
             self.sync_case_to_supabase(result, expires_at)
         return expires_at
 
+    def upload_and_patch_screenshot_url(self, case_id: str, png: bytes) -> str | None:
+        """Upload screenshot PNG to Supabase Storage and PATCH only payload.capture.screenshot_url.
+
+        Never touches review_* columns so a concurrent HITL review cannot be overwritten.
+        """
+        if not self.supabase_enabled:
+            return None
+        uploaded_url = self.upload_screenshot_to_supabase(case_id, png)
+        if uploaded_url is None:
+            return None
+
+        updated_payload: dict | None = None
+        try:
+            with self._connect() as connection:
+                row = connection.execute(
+                    "SELECT payload FROM scan_cases WHERE case_id = ?",
+                    (case_id,),
+                ).fetchone()
+                if row is not None:
+                    updated_payload = json.loads(row["payload"])
+                    capture = dict(updated_payload.get("capture") or {})
+                    capture["screenshot_url"] = uploaded_url
+                    updated_payload["capture"] = capture
+                    connection.execute(
+                        "UPDATE scan_cases SET payload = ? WHERE case_id = ?",
+                        (json.dumps(updated_payload, ensure_ascii=False), case_id),
+                    )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Local SQLite screenshot_url update failed: %s", type(exc).__name__)
+
+        if updated_payload is not None:
+            try:
+                httpx.patch(
+                    f"{self.supabase_url}/rest/v1/scan_cases?case_id=eq.{case_id}",
+                    headers=self._sb_headers(),
+                    json={"payload": updated_payload},
+                    timeout=5.0,
+                ).raise_for_status()
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Supabase screenshot_url patch failed: %s", type(exc).__name__)
+        return uploaded_url
+
     def sync_case_to_supabase(
         self,
         result: dict,
         expires_at: str,
-        *,
-        screenshot_png: bytes | None = None,
     ) -> None:
         if not self.supabase_enabled:
             return
-        payload = dict(result)
-        capture = dict(payload.get("capture") or {})
-        payload["capture"] = capture
-
-        if screenshot_png is not None:
-            uploaded_url = self.upload_screenshot_to_supabase(payload["case_id"], screenshot_png)
-            if uploaded_url is not None:
-                capture["screenshot_url"] = uploaded_url
-
-        # Re-read latest local review so a concurrent PATCH /review is never overwritten by PENDING.
-        review = dict(payload.get("review") or {})
-        try:
-            with self._connect() as connection:
-                cur_row = connection.execute(
-                    """
-                    SELECT review_status, analyst_note, reviewed_by, reviewed_at
-                    FROM scan_cases WHERE case_id = ?
-                    """,
-                    (payload["case_id"],),
-                ).fetchone()
-                if cur_row is not None and cur_row["review_status"] != "PENDING":
-                    review = {
-                        "status": cur_row["review_status"],
-                        "analyst_note": cur_row["analyst_note"] or "",
-                        "reviewed_by": cur_row["reviewed_by"],
-                        "reviewed_at": cur_row["reviewed_at"],
-                    }
-                    payload["review"] = review
-                if screenshot_png is not None and capture.get("screenshot_url"):
-                    connection.execute(
-                        "UPDATE scan_cases SET payload = ? WHERE case_id = ?",
-                        (json.dumps(payload, ensure_ascii=False), payload["case_id"]),
-                    )
-        except Exception:  # noqa: BLE001
-            pass
-
-        decision = payload.get("decision") or {}
-        evidence = payload.get("evidence_summary") or {}
+        decision = result.get("decision") or {}
+        capture = result.get("capture") or {}
+        review = result.get("review") or {}
+        evidence = result.get("evidence_summary") or {}
         try:
             row = {
-                "case_id": payload["case_id"],
-                "input_url": payload["input_url"],
+                "case_id": result["case_id"],
+                "input_url": result["input_url"],
                 "final_url": capture.get("final_url"),
-                "source": payload.get("source", "QUICK_CHECK"),
+                "source": result.get("source", "QUICK_CHECK"),
                 "verdict": decision.get("verdict", "ABSTAIN_NEEDS_REVIEW"),
                 "risk_score": float(decision.get("risk_score", 0.0)),
                 "calibrated_prob": float(decision.get("calibrated_prob", 0.0)),
@@ -216,8 +222,8 @@ class CaseStore:
                 "reviewed_by": review.get("reviewed_by"),
                 "reviewed_at": review.get("reviewed_at"),
                 "sha256_hash": evidence.get("sha256_hash", ""),
-                "payload": payload,
-                "scanned_at": payload["scanned_at"],
+                "payload": result,
+                "scanned_at": result["scanned_at"],
                 "expires_at": expires_at,
             }
             resp = httpx.post(
