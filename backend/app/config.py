@@ -96,8 +96,8 @@ def load_settings() -> Settings:
     )
     return Settings(
         data_dir=data_dir,
-        shared_dir=REPO_ROOT / "shared",
-        benchmark_dir=REPO_ROOT / "benchmark",
+        shared_dir=Path(os.getenv("BRANDSHIELD_SHARED_DIR", str(REPO_ROOT / "shared"))),
+        benchmark_dir=Path(os.getenv("BRANDSHIELD_BENCHMARK_DIR", str(REPO_ROOT / "benchmark"))),
         allow_private_targets=_env_bool("BRANDSHIELD_ALLOW_PRIVATE", False),
         max_url_length=_env_int("BRANDSHIELD_MAX_URL_LENGTH", 2048),
         allowed_ports=(80, 443),

@@ -1,6 +1,6 @@
 # Q2 QA VALIDATION & DEVELOPER HANDOFF (`v2.1.0-final`)
 
-**Ngày cập nhật:** 02/12/2026 | **Branch:** `fix/should-fix-issues-18-19` | **Trạng thái:** `QUANG_SCOPE_COMPLETE` | `DATA_READY` (T1/T2/T3) | `RUNTIME_READY = COMPLETE` (2-slice benchmark executed via `benchmark/evaluate.py`)
+**Ngày cập nhật:** 29/11/2026 | **Branch:** `docs/quang-q1-q2-alignment` | **Trạng thái:** `QUANG_SCOPE_COMPLETE` | `DATA_READY` (T1/T2/T3) | `RUNTIME_READY = NOT_RUN` (chờ Nam)
 
 ## 1. Bàn giao cho Nam (AI & Backend — `N2.1` & `N3.1`)
 - **Dataset & Manifests:**

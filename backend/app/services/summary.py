@@ -41,13 +41,10 @@ class SummaryGenerator:
         self.api_keys = keys
         self.api_key = keys[0] if keys else None
         self.model = settings.gemini_model
-        raw_groq_key = getattr(settings, "groq_api_key", None)
-        if raw_groq_key:
-            groq_keys = list(getattr(settings, "groq_api_keys", ()) or ())
-            if not groq_keys:
-                groq_keys = [raw_groq_key]
-        else:
-            groq_keys = []
+        raw_groq_key = (getattr(settings, "groq_api_key", None) or "").strip() or None
+        groq_keys = [k for k in (getattr(settings, "groq_api_keys", ()) or ()) if k]
+        if raw_groq_key and raw_groq_key not in groq_keys:
+            groq_keys = [raw_groq_key, *groq_keys]
         self.groq_api_keys = groq_keys
         self.groq_api_key = groq_keys[0] if groq_keys else None
         self.groq_model = getattr(settings, "groq_model", "llama-3.3-70b-versatile")
@@ -61,11 +58,17 @@ class SummaryGenerator:
         active_keys = [
             k for k in self.api_keys if self._cooldown_until.get(k, 0.0) <= now
         ]
+        active_groq_keys = [
+            k for k in self.groq_api_keys if self._groq_cooldown_until.get(k, 0.0) <= now
+        ]
         last_error: str | None = None
-        deadline = now + float(self.settings.summary_timeout_s)
+        total_budget = float(self.settings.summary_timeout_s)
+        total_deadline = now + total_budget
+        # Reserve ~40% of total budget for Groq fallback when both providers are configured.
+        gemini_deadline = now + (total_budget * 0.6 if active_groq_keys else total_budget)
 
         for key in active_keys:
-            remaining = deadline - time.monotonic()
+            remaining = min(gemini_deadline, total_deadline) - time.monotonic()
             if remaining <= 0.5:
                 break
             try:
@@ -82,12 +85,8 @@ class SummaryGenerator:
                 self._cooldown_until[key] = time.monotonic() + 60.0
                 logger.warning("Gemini key failed (%s), rotating/falling back", last_error)
 
-        active_groq_keys = [
-            k for k in self.groq_api_keys if self._groq_cooldown_until.get(k, 0.0) <= time.monotonic()
-        ]
-        groq_deadline = time.monotonic() + float(self.settings.summary_timeout_s)
         for g_key in active_groq_keys:
-            remaining = groq_deadline - time.monotonic()
+            remaining = total_deadline - time.monotonic()
             if remaining <= 0.5:
                 break
             try:

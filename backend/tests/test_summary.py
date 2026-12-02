@@ -52,7 +52,13 @@ def make_result(label: str = "IMPOSTOR") -> dict:
 
 
 def test_template_summary_is_grounded_and_mentions_label() -> None:
-    settings = replace(load_settings(), gemini_api_key="", gemini_api_keys=(), groq_api_key=None)
+    settings = replace(
+        load_settings(),
+        gemini_api_key="",
+        gemini_api_keys=(),
+        groq_api_key=None,
+        groq_api_keys=(),
+    )
     summary = asyncio.run(SummaryGenerator(settings).summarize(make_result()))
 
     assert summary["provider"] == "template"
@@ -65,7 +71,13 @@ def test_template_summary_is_grounded_and_mentions_label() -> None:
 
 
 def test_template_summary_for_benign() -> None:
-    settings = replace(load_settings(), gemini_api_key="", gemini_api_keys=(), groq_api_key=None)
+    settings = replace(
+        load_settings(),
+        gemini_api_key="",
+        gemini_api_keys=(),
+        groq_api_key=None,
+        groq_api_keys=(),
+    )
     result = make_result(label="BENIGN")
     result["verdict"]["risk_score"] = 8
     summary = asyncio.run(SummaryGenerator(settings).summarize(result))
@@ -94,12 +106,8 @@ def test_gemini_key_rotation_falls_back_to_second_key(monkeypatch) -> None:
 
 @pytest.mark.asyncio
 async def test_groq_api_key_rotation_on_failure() -> None:
-    from dataclasses import replace
     from unittest.mock import MagicMock, patch
     import httpx
-    import pytest
-    from app.config import load_settings
-    from app.services.summary import SummaryGenerator
 
     settings = replace(
         load_settings(),

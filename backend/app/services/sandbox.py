@@ -370,7 +370,7 @@ class BrowserManager:
         dialogs: list[dict] = []
         opened_pages: list[dict] = []
         popup_tasks: list[asyncio.Task] = []
-        dns_cache: dict[str, tuple[str, ...]] = {}
+        dns_cache: dict[tuple[str, int], tuple[str, ...]] = {}
         dns_lock = asyncio.Lock()
         request_count = 0
         page = None
@@ -409,17 +409,36 @@ class BrowserManager:
                     return
 
                 parsed = self.guard.inspect_request(url)
+                cache_key = (parsed.host_ascii, parsed.port)
                 async with dns_lock:
-                    cached = dns_cache.get(parsed.host_ascii)
+                    cached = dns_cache.get(cache_key)
                 if cached is None:
                     checked = await asyncio.wait_for(
                         asyncio.to_thread(self.guard.validate_target, parsed),
                         timeout=5,
                     )
                     async with dns_lock:
-                        dns_cache[parsed.host_ascii] = checked.resolved_ips
+                        dns_cache[cache_key] = checked.resolved_ips
 
-                await route.continue_()
+                # Fetch with max_redirects=0 so 3xx Location targets are validated
+                # before Chromium ever opens a connection to a private/metadata IP.
+                fetched = await route.fetch(max_redirects=0)
+                if 300 <= fetched.status < 400:
+                    loc_header = fetched.headers.get("location")
+                    if loc_header:
+                        loc_url = urljoin(url, loc_header)
+                        parsed_loc = self.guard.inspect_request(loc_url)
+                        loc_key = (parsed_loc.host_ascii, parsed_loc.port)
+                        async with dns_lock:
+                            loc_cached = dns_cache.get(loc_key)
+                        if loc_cached is None:
+                            loc_checked = await asyncio.wait_for(
+                                asyncio.to_thread(self.guard.validate_target, parsed_loc),
+                                timeout=5,
+                            )
+                            async with dns_lock:
+                                dns_cache[loc_key] = loc_checked.resolved_ips
+                await route.fulfill(response=fetched)
             except GuardError as exc:
                 blocked_count += 1
                 policy_blocked_count += 1

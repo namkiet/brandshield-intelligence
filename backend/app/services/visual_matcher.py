@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image
 
 from ..config import Settings
+from .baseline import _contains, normalize_text
 
 logger = logging.getLogger(__name__)
 
@@ -193,17 +194,23 @@ class VisualMatcher:
         embeddings = self._embed(crops)
         similarities = embeddings @ self._ref_embeddings.T
 
-        page_ctx = " ".join(
-            [
-                str(host or ""),
-                str((dom or {}).get("title") or ""),
-                str((dom or {}).get("text_excerpt") or "")[:3000],
-            ]
-        ).lower()
+        page_ctx = normalize_text(
+            " ".join(
+                [
+                    str(host or ""),
+                    str((dom or {}).get("title") or ""),
+                    str((dom or {}).get("text_excerpt") or "")[:3000],
+                ]
+            )
+        )
         mentioned_brands: set[str] = set()
         for bid, bdata in self._brands.items():
-            tokens = [bid, str(bdata.get("display_name") or "").lower(), *(str(a).lower() for a in (bdata.get("aliases") or []))]
-            if any(tok and len(tok) >= 3 and tok in page_ctx for tok in tokens):
+            tokens = [
+                bid,
+                str(bdata.get("display_name") or ""),
+                *(str(k) for k in (bdata.get("keywords") or [])),
+            ]
+            if any(tok and _contains(page_ctx, normalize_text(tok)) for tok in tokens):
                 mentioned_brands.add(bid)
 
         scored: list[dict] = []
@@ -223,17 +230,27 @@ class VisualMatcher:
             is_tiny_crop = candidate["px"][2] <= 56 and candidate["px"][3] <= 56
             if mentioned_brands and brand_id not in mentioned_brands:
                 if best_similarity < 0.86 or margin < 0.08:
-                    # Check if any mentioned brand also scored reasonably on this crop.
+                    # Only promote a context-mentioned brand if it has genuine positive margin
+                    # against the other non-winning brands; otherwise suppress the false match.
                     ctx_idx = next(
                         (int(i) for i in order if self._ref_brand_ids[int(i)] in mentioned_brands),
                         None,
                     )
-                    if ctx_idx is not None and float(row[ctx_idx]) >= 0.72:
-                        brand_id = self._ref_brand_ids[ctx_idx]
-                        brand = self._brands[brand_id]
-                        best_similarity = float(row[ctx_idx])
-                        margin = max(0.04, best_similarity - second_similarity)
-                        score = _similarity_score(best_similarity, margin)
+                    if ctx_idx is not None:
+                        ctx_sim = float(row[ctx_idx])
+                        other_max = max(
+                            (float(row[int(i)]) for i in order if int(i) != ctx_idx and int(i) != best_index),
+                            default=0.0,
+                        )
+                        ctx_margin = ctx_sim - other_max
+                        if ctx_sim >= 0.72 and ctx_margin > 0.0:
+                            brand_id = self._ref_brand_ids[ctx_idx]
+                            brand = self._brands[brand_id]
+                            best_similarity = ctx_sim
+                            margin = ctx_margin
+                            score = _similarity_score(best_similarity, margin)
+                        else:
+                            score = min(score, float(self.settings.visual_min_score) - 5.0)
                     else:
                         score = min(score, float(self.settings.visual_min_score) - 5.0)
             elif is_tiny_crop and best_similarity < 0.82 and margin < 0.06:

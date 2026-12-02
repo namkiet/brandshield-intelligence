@@ -80,6 +80,7 @@ async def test_issue_11_prompt_injection_detected_in_hidden_html_and_without_pre
         gemini_api_key="",
         gemini_api_keys=(),
         groq_api_key="",
+        groq_api_keys=(),
     )
     store = CaseStore(settings.data_dir)
     cap = SandboxCapture(
@@ -182,11 +183,11 @@ def test_issue_21_visual_matcher_avoids_unrelated_bank_false_match_on_momo_page(
     matcher = VisualMatcher(load_settings())
     matcher._loaded = True
     matcher._brands = {
-        "momo": {"display_name": "MoMo", "official_domains": ["momo.vn"], "aliases": ["momo", "vi momo"]},
-        "agribank": {"display_name": "Agribank", "official_domains": ["agribank.com.vn"], "aliases": ["agribank"]},
-        "acb": {"display_name": "ACB", "official_domains": ["acb.com.vn"], "aliases": ["acb"]},
+        "momo": {"display_name": "MoMo", "official_domains": ["momo.vn"], "keywords": ["momo", "vi momo"]},
+        "agribank": {"display_name": "Agribank", "official_domains": ["agribank.com.vn"], "keywords": ["agribank"]},
+        "vib": {"display_name": "VIB", "official_domains": ["vib.com.vn"], "keywords": ["vib"]},
     }
-    matcher._ref_brand_ids = ["momo", "agribank", "acb"]
+    matcher._ref_brand_ids = ["momo", "agribank", "vib"]
     matcher._ref_embeddings = np.eye(3, dtype=np.float32)
     # Simulate a generic 42x42 icon scoring 0.77 on agribank and 0.75 on momo on a MoMo PayLater page.
     matcher._embed = lambda crops: np.array([[0.75, 0.77, 0.60] for _ in crops], dtype=np.float32)  # type: ignore[method-assign]
@@ -201,6 +202,16 @@ def test_issue_21_visual_matcher_avoids_unrelated_bank_false_match_on_momo_page(
     res = matcher.match(buf.getvalue(), dom, "namkiet.github.io")
     assert res["brand_match"] is None or res["brand_match"]["brand_id"] == "momo"
 
+    # Ensure word-boundary matching prevents substring "vibrant" from activating brand "vib"
+    matcher._embed = lambda crops: np.array([[0.60, 0.77, 0.75] for _ in crops], dtype=np.float32)  # type: ignore[method-assign]
+    dom_vibrant = {
+        "title": "Vibrant Design Studio",
+        "text_excerpt": "Create vibrant artwork online.",
+        "images": [{"src": "icon.svg", "alt": "logo", "bbox": [0.05, 0.05, 0.033, 0.058], "px": [64, 36, 42, 42]}],
+    }
+    res_vibrant = matcher.match(buf.getvalue(), dom_vibrant, "design.example.com")
+    assert res_vibrant["brand_match"] is None or res_vibrant["brand_match"]["brand_id"] != "vib"
+
 
 def test_issue_27_scan_rate_limit_returns_429() -> None:
     from fastapi.testclient import TestClient
@@ -209,14 +220,18 @@ def test_issue_27_scan_rate_limit_returns_429() -> None:
     app.state.limiter.reset()
     with TestClient(app) as client:
         statuses = []
-        for _ in range(11):
-            # 127.0.0.1 is rejected fast with 400 by SSRF guard, still counted by rate limiter
+        last_resp = None
+        for i in range(11):
+            # Spoofing leftmost X-Forwarded-For must not bypass rate limit; rightmost proxy hop is bucketed
             resp = client.post(
                 "/api/v1/scan",
                 json={"url": "http://127.0.0.1/"},
-                headers={"X-Forwarded-For": "203.0.113.77"},
+                headers={"X-Forwarded-For": f"1.1.1.{i + 1}, 203.0.113.77"},
             )
             statuses.append(resp.status_code)
+            last_resp = resp
     app.state.limiter.reset()
     assert statuses[:10] == [400] * 10
     assert statuses[10] == 429
+    assert last_resp is not None
+    assert last_resp.headers.get("retry-after") == "60"

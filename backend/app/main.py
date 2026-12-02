@@ -33,14 +33,17 @@ settings = load_settings()
 _STARTED_AT = time.monotonic()
 _CASE_ID_RE = re.compile(r"^case_[0-9A-Za-z_]+$")
 _BRAND_ID_RE = re.compile(r"^[a-z0-9_-]{1,40}$")
+_SCAN_RATE_LIMIT = os.getenv("BRANDSHIELD_SCAN_RATE_LIMIT", "10/minute")
+_TRUST_PROXY = os.getenv("BRANDSHIELD_TRUST_PROXY", "true").strip().lower() in {"1", "true", "yes"}
 
 
 def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        first = forwarded.split(",")[0].strip()
-        if first:
-            return first
+    if _TRUST_PROXY:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            parts = [p.strip() for p in forwarded.split(",") if p.strip()]
+            if parts:
+                return parts[-1]
     return get_remote_address(request)
 
 
@@ -106,10 +109,11 @@ app.state.limiter = limiter
 async def _rate_limit_handler(request: Request, exc: RateLimitExceeded):
     return JSONResponse(
         status_code=429,
+        headers={"Retry-After": "60"},
         content={
             "detail": {
                 "code": "RATE_LIMITED",
-                "message": "Vượt quá giới hạn tần suất quét (10 lượt/phút/IP). Vui lòng thử lại sau.",
+                "message": f"Vượt quá giới hạn tần suất quét ({_SCAN_RATE_LIMIT}). Vui lòng thử lại sau.",
                 "detail": str(exc.detail),
             }
         },
@@ -165,7 +169,7 @@ async def health() -> dict:
 
 
 @app.post("/api/v1/scan", response_model=ScanResult)
-@limiter.limit(os.getenv("BRANDSHIELD_SCAN_RATE_LIMIT", "10/minute"))
+@limiter.limit(_SCAN_RATE_LIMIT)
 async def scan(request: Request, payload: ScanRequest):
     service: ScanService = app.state.scan_service
     try:

@@ -77,24 +77,42 @@ async def test_issue_18_dns_timeout_raises_dns_timeout(tmp_path: Path) -> None:
 
 @pytest.mark.asyncio
 async def test_issue_19_redirect_302_to_private_ip_is_blocked_ssrf(tmp_path: Path) -> None:
+    secret_hits: list[bytes] = []
+
+    async def handle_secret(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            data = await asyncio.wait_for(reader.read(512), timeout=1.0)
+        except Exception:  # noqa: BLE001
+            data = b""
+        secret_hits.append(data)
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nSECRET")
+        await writer.drain()
+        writer.close()
+
+    secret_server = await asyncio.start_server(handle_secret, "127.0.0.1", 0)
+    secret_port = secret_server.sockets[0].getsockname()[1]
+
+    redirect_hits: list[bytes] = []
+
     async def handle_client(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
-            await asyncio.wait_for(reader.read(512), timeout=1.0)
+            data = await asyncio.wait_for(reader.read(512), timeout=1.0)
         except Exception:  # noqa: BLE001
-            pass
+            data = b""
+        redirect_hits.append(data)
         writer.write(
-            b"HTTP/1.1 302 Found\r\n"
-            b"Location: http://169.254.169.254/latest/meta-data/\r\n"
-            b"Content-Length: 0\r\n"
-            b"Connection: close\r\n\r\n"
+            (
+                "HTTP/1.1 302 Found\r\n"
+                f"Location: http://127.0.0.1:{secret_port}/internal-secret\r\n"
+                "Content-Length: 0\r\n"
+                "Connection: close\r\n\r\n"
+            ).encode("ascii")
         )
         await writer.drain()
         writer.close()
 
     server = await asyncio.start_server(handle_client, "127.0.0.1", 0)
     port = server.sockets[0].getsockname()[1]
-    orig_args = list(sb._LAUNCH_ARGS)
-    sb._LAUNCH_ARGS = [*orig_args, "--host-resolver-rules=MAP a.com 127.0.0.1"]
 
     settings = replace(
         load_settings(),
@@ -102,11 +120,12 @@ async def test_issue_19_redirect_302_to_private_ip_is_blocked_ssrf(tmp_path: Pat
         visual_enabled=False,
         supabase_url=None,
     )
-    guard = UrlGuard(allowed_ports=(80, 443, port))
+    guard = UrlGuard(allowed_ports=(80, 443, port, secret_port))
     orig_validate = guard.validate_target
 
     def patched_validate(parsed):  # noqa: ANN001, ANN202
-        if parsed.host_ascii == "a.com":
+        # Allow ONLY the initial attacker redirector on `port`; `secret_port` must be blocked by orig_validate.
+        if parsed.host_ascii == "127.0.0.1" and parsed.port == port:
             return GuardResult(parsed.requested_url, parsed, ("1.1.1.1",))
         return orig_validate(parsed)
 
@@ -114,12 +133,15 @@ async def test_issue_19_redirect_302_to_private_ip_is_blocked_ssrf(tmp_path: Pat
     manager = sb.BrowserManager(settings, guard)
     service = ScanService(settings, manager, CaseStore(settings.data_dir), guard)
     try:
-        result = await service.scan(f"http://a.com:{port}/", force_rescan=True)
+        result = await service.scan(f"http://127.0.0.1:{port}/", force_rescan=True)
     finally:
-        sb._LAUNCH_ARGS = orig_args
         await manager.stop()
         server.close()
         await server.wait_closed()
+        secret_server.close()
+        await secret_server.wait_closed()
 
+    assert len(redirect_hits) >= 1, "Initial redirector server was never reached"
+    assert len(secret_hits) == 0, "Chromium connected to internal redirect target before SSRF block"
     assert result["capture"]["status"] == "BLOCKED_SSRF"
     assert result["decision"]["verdict"] != "BENIGN"
