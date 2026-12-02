@@ -107,6 +107,10 @@ export const SIMULATED_FEED_PRESETS: Array<{
   source: ScanSource;
 }> = [
   {
+    url: "https://namkiet.github.io/brandshield-intelligence/case-1-momo-otp-impostor/",
+    source: "CSKH_REPORT",
+  },
+  {
     url: "https://namkiet.github.io/brandshield-intelligence/case-2-typosquat-m0mo/",
     source: "CT_LOGS",
   },
@@ -119,8 +123,20 @@ export const SIMULATED_FEED_PRESETS: Array<{
     source: "QR_GATEWAY",
   },
   {
+    url: "https://namkiet.github.io/brandshield-intelligence/case-5-prompt-injection/",
+    source: "THREAT_INTEL",
+  },
+  {
+    url: "https://namkiet.github.io/brandshield-intelligence/case-6-news-hard-negative/",
+    source: "THREAT_INTEL",
+  },
+  {
     url: "https://namkiet.github.io/brandshield-intelligence/case-7-merchant-benign/",
     source: "QR_GATEWAY",
+  },
+  {
+    url: "https://namkiet.github.io/brandshield-intelligence/case-8-ambiguous-abstain/",
+    source: "QUICK_CHECK",
   },
 ];
 
