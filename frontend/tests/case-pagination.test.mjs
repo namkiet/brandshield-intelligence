@@ -28,7 +28,7 @@ function load(rel, dependencies, globals = {}) {
     module, exports: module.exports,
     require: (name) => dependencies[name] ?? placeholders,
     process: { env: { NEXT_PUBLIC_USE_MOCK: "false" } },
-    AbortController, URLSearchParams, Error, setTimeout, ...globals,
+    AbortController, URLSearchParams, Error, setTimeout, clearTimeout, ...globals,
   });
   return module.exports;
 }
@@ -215,7 +215,7 @@ test("queue errors allow retry and stale page responses cannot replace a newer f
   const ui = renderPage("src/app/cases/page.tsx", api);
   ui.select("Lọc theo kết luận AI", "BENIGN");
   assert.equal(pending[0].options.signal.aborted, true);
-  pending[1].resolve(new Response("temporarily offline", { status: 503 }));
+  pending[1].resolve(new Response("temporarily offline", { status: 502 }));
   await ui.settle();
   assert.match(ui.text(), /temporarily offline/);
   assert.equal(ui.button("Trang tiếp").props.disabled, true);
@@ -229,7 +229,7 @@ test("queue errors allow retry and stale page responses cannot replace a newer f
 test("detail restarts missing-case lookup on route changes and distinguishes API failure from absence", async () => {
   let fail = false;
   const api = apiWith(async (input) => fail
-    ? new Response("lookup offline", { status: 503 })
+    ? new Response("lookup offline", { status: 502 })
     : Response.json(page(Number(new URL(input).searchParams.get("offset")), 100)));
   const ui = renderPage("src/app/cases/[id]/page.tsx", api, "missing");
   assert.match(ui.text(), /Đang tải chi tiết/);
