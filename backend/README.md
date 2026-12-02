@@ -17,3 +17,16 @@ Tuân thủ tuyệt đối schema trong `../shared/api_contract.json` và tài l
 - **URL Query Sanitization (NĐ 13/2023/NĐ-CP):** Loại bỏ hoặc hash giá trị query parameters/fragment nhạy cảm (`?phone=`, `?token=`, `?otp=`) trước khi lưu Supabase và gửi sang Gemini 2.5 Flash.
 - **Prompt Injection Defense:** Không bao giờ để LLM quyết định `verdict`; LLM chỉ tóm tắt JSON tín hiệu đã kiểm chứng với `<untrusted_page_text>`.
 - **False-Positive Guard (P4/P5):** Tách riêng form thu thập tài chính rủi ro cao (`OTP/PIN 6 số`, `CCCD`, `card`) khỏi form đăng nhập thông thường (`generic_login_form`) và ưu tiên logo vùng nhận diện chính (`y < 0.55`) để không gắn nhầm `IMPOSTOR_SUSPECTED` lên merchant hợp pháp.
+
+## Build & chạy bằng Docker
+Build từ **thư mục gốc của repo** (để đóng gói kèm `benchmark/benchmark_results.json` và `shared/api_contract.json`):
+
+```bash
+docker build -f backend/Dockerfile -t brandshield-backend .
+docker run --rm -p 7860:7860 \
+  -e BRANDSHIELD_TRUST_PROXY=true \
+  -e BRANDSHIELD_TRUSTED_PROXY_HOPS=1 \
+  brandshield-backend
+```
+
+*(Khi chạy trực tiếp không qua reverse proxy, giữ mặc định `BRANDSHIELD_TRUST_PROXY=false` để tránh giả mạo `X-Forwarded-For`.)*

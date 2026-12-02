@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image
 
 from ..config import Settings
+from .baseline import _contains, normalize_text
 
 logger = logging.getLogger(__name__)
 
@@ -193,6 +194,25 @@ class VisualMatcher:
         embeddings = self._embed(crops)
         similarities = embeddings @ self._ref_embeddings.T
 
+        page_ctx = normalize_text(
+            " ".join(
+                [
+                    str(host or ""),
+                    str((dom or {}).get("title") or ""),
+                    str((dom or {}).get("text_excerpt") or "")[:3000],
+                ]
+            )
+        )
+        mentioned_brands: set[str] = set()
+        for bid, bdata in self._brands.items():
+            tokens = [
+                bid,
+                str(bdata.get("display_name") or ""),
+                *(str(k) for k in (bdata.get("keywords") or [])),
+            ]
+            if any(tok and _contains(page_ctx, normalize_text(tok)) for tok in tokens):
+                mentioned_brands.add(bid)
+
         scored: list[dict] = []
         for index, candidate in enumerate(candidates):
             row = similarities[index]
@@ -204,6 +224,16 @@ class VisualMatcher:
             brand_id = self._ref_brand_ids[best_index]
             brand = self._brands[brand_id]
             score = _similarity_score(best_similarity, margin)
+
+            # Prevent small generic icons from falsely matching an unrelated bank
+            # when the page explicitly references another known brand (e.g. MoMo).
+            is_tiny_crop = candidate["px"][2] <= 56 and candidate["px"][3] <= 56
+            if mentioned_brands and brand_id not in mentioned_brands:
+                if best_similarity < 0.86 or margin < 0.08:
+                    score = min(score, float(self.settings.visual_min_score) - 5.0)
+            elif is_tiny_crop and best_similarity < 0.82 and margin < 0.06:
+                score = min(score, float(self.settings.visual_min_score) - 5.0)
+
             scored.append(
                 {
                     **candidate,

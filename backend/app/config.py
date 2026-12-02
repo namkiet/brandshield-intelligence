@@ -71,6 +71,7 @@ class Settings:
     visual_min_score: int
     visual_torch_threads: int
     tier3_model_path: str
+    groq_api_keys: tuple[str, ...] = ()
     version: str = "1.0.0"
 
 
@@ -95,8 +96,8 @@ def load_settings() -> Settings:
     )
     return Settings(
         data_dir=data_dir,
-        shared_dir=REPO_ROOT / "shared",
-        benchmark_dir=REPO_ROOT / "benchmark",
+        shared_dir=Path(os.getenv("BRANDSHIELD_SHARED_DIR", str(REPO_ROOT / "shared"))),
+        benchmark_dir=Path(os.getenv("BRANDSHIELD_BENCHMARK_DIR", str(REPO_ROOT / "benchmark"))),
         allow_private_targets=_env_bool("BRANDSHIELD_ALLOW_PRIVATE", False),
         max_url_length=_env_int("BRANDSHIELD_MAX_URL_LENGTH", 2048),
         allowed_ports=(80, 443),
@@ -130,9 +131,21 @@ def load_settings() -> Settings:
             )
         ),
         gemini_model=os.getenv("GEMINI_MODEL", "gemini-flash-latest"),
-        groq_api_key=os.getenv("GROQ_API_KEY") or None,
+        groq_api_key=(
+            os.getenv("GROQ_API_KEY")
+            or next((k.strip() for k in os.getenv("GROQ_API_KEYS", "").split(",") if k.strip()), None)
+        ),
+        groq_api_keys=tuple(
+            dict.fromkeys(
+                k.strip()
+                for k in (
+                    (os.getenv("GROQ_API_KEYS", "") + "," + os.getenv("GROQ_API_KEY", "")).split(",")
+                )
+                if k.strip()
+            )
+        ),
         groq_model=os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile"),
-        summary_timeout_s=_env_int("BRANDSHIELD_SUMMARY_TIMEOUT_S", 8),
+        summary_timeout_s=_env_int("BRANDSHIELD_SUMMARY_TIMEOUT_S", 15),
         visual_enabled=_env_bool("BRANDSHIELD_VISUAL_ENABLED", True),
         visual_model=os.getenv(
             "BRANDSHIELD_VISUAL_MODEL", "google/siglip2-base-patch16-224"

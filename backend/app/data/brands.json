@@ -6,7 +6,8 @@
       "id": "momo",
       "display_name": "MoMo",
       "official_domains": [
-        "momo.vn"
+        "momo.vn",
+        "developers.momo.vn"
       ],
       "keywords": [
         "momo",
@@ -20,7 +21,9 @@
       "id": "vietcombank",
       "display_name": "Vietcombank",
       "official_domains": [
-        "vietcombank.com.vn"
+        "vietcombank.com.vn",
+        "vcbdigibank.vietcombank.com.vn",
+        "vcbneo.com.vn"
       ],
       "keywords": [
         "vietcombank",
@@ -33,7 +36,9 @@
       "id": "techcombank",
       "display_name": "Techcombank",
       "official_domains": [
-        "techcombank.com.vn"
+        "techcombank.com.vn",
+        "techcombank.com",
+        "onlinebanking.techcombank.com.vn"
       ],
       "keywords": [
         "techcombank",
@@ -45,7 +50,8 @@
       "id": "bidv",
       "display_name": "BIDV",
       "official_domains": [
-        "bidv.com.vn"
+        "bidv.com.vn",
+        "smartbanking.bidv.com.vn"
       ],
       "keywords": [
         "bidv",
@@ -67,7 +73,8 @@
       "id": "vpbank",
       "display_name": "VPBank",
       "official_domains": [
-        "vpbank.com.vn"
+        "vpbank.com.vn",
+        "neo.vpbank.com.vn"
       ],
       "keywords": [
         "vpbank",
@@ -79,7 +86,8 @@
       "display_name": "TPBank",
       "official_domains": [
         "tpbank.vn",
-        "tpbank.com.vn"
+        "tpbank.com.vn",
+        "ebank.tpb.vn"
       ],
       "keywords": [
         "tpbank",
@@ -90,7 +98,8 @@
       "id": "sacombank",
       "display_name": "Sacombank",
       "official_domains": [
-        "sacombank.com.vn"
+        "sacombank.com.vn",
+        "isacombank.com.vn"
       ],
       "keywords": [
         "sacombank",
@@ -101,7 +110,8 @@
       "id": "mbbank",
       "display_name": "MB Bank",
       "official_domains": [
-        "mbbank.com.vn"
+        "mbbank.com.vn",
+        "online.mbbank.com.vn"
       ],
       "keywords": [
         "mbbank",
@@ -112,7 +122,8 @@
       "id": "acb",
       "display_name": "ACB",
       "official_domains": [
-        "acb.com.vn"
+        "acb.com.vn",
+        "online.acb.com.vn"
       ],
       "keywords": [
         "acb",
@@ -123,7 +134,8 @@
       "id": "vib",
       "display_name": "VIB",
       "official_domains": [
-        "vib.com.vn"
+        "vib.com.vn",
+        "ib.vib.com.vn"
       ],
       "keywords": [
         "vib",
@@ -134,7 +146,8 @@
       "id": "shinhan",
       "display_name": "Shinhan Bank",
       "official_domains": [
-        "shinhan.com.vn"
+        "shinhan.com.vn",
+        "online.shinhan.com.vn"
       ],
       "keywords": [
         "shinhan",
