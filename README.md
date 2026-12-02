@@ -1,153 +1,173 @@
-# 🛡️ BrandShield Intelligence — MoMo Tech Contest 2026
+<div align="center">
 
-**AI Brand Protection & SecOps Workspace** protecting digital brand fronts across the **MoMo ecosystem** (MoMo, PayLater / *Ví Trả Sau*, and directly integrated payment partner banks) at the **Upstream Pre-Transaction** layer. The system implements a **Multimodal / Multi-Evidence AI Pipeline + Human-in-the-Loop SecOps Workflow**, aligned with the contest theme **"Imagine the Future Workspace (Human Centered. AI Powered)"** under the **Cybersecurity** and **Anti-Fraud** tracks.
+# BrandShield AI
 
-- **Detailed Positioning & Scope:** See [`docs/BRANDSHIELD_POSITIONING.md`](docs/BRANDSHIELD_POSITIONING.md) *(In-Scope / Out-of-Scope boundaries, 4 post-detection response actions, and 12 Q&A defense points)*.
-- **3 Operational Views:**
-  1. **SecOps Triage Workspace (`/cases`, `/cases/[id]`) — Primary:** Ingests suspicious URLs from `CT_LOGS`, `CSKH_REPORT`, `QR_GATEWAY`, `THREAT_INTEL`, and `QUICK_CHECK`; provides side-by-side visual forensics with normalized Bounding Boxes (`logo_bbox`, `form_bbox`, `biometric_bbox`); supports *Human-in-the-Loop* review (`MARKED_BENIGN` / `CONFIRMED_IMPOSTOR` / `FOLLOW_UP`); and exports integrity-hashed **Evidence Packs (`PDF`/`JSON` + `SHA-256`)** for MoMo ecosystem blocking, Anti-Fraud IOC enrichment, Takedown / Safe Browsing reporting, and early community warnings.
-  2. **On-Demand Scan / Report (`/`) — Secondary:** Single-URL lookup tool for SecOps/Customer Support analysts and 8 one-click *Quick Sample Pills* for judges to test live *(not positioned as a B2C consumer app requiring end-users to copy-paste links)*.
-  3. **Benchmark Lab (`/benchmark`) — Validation:** Side-by-side evaluation of Tier 1 Lexical Baseline vs. BrandShield 3-Tier AI across 2 slices (*Cross-Domain Public Split `GroupKFold`* and *VN Fintech Hard-Negative Stress-Test*) with documented *Failure Cases*.
-- **Safety & Privacy Guardrails:** Never reads SMS, Zalo, or external browser traffic; enforces **SSRF Guard**, **URL Query Sanitization** (Vietnam Decree 13/2023/ND-CP) before database storage or LLM calls, and **Prompt Injection Defense** (LLM cannot override `verdict`). `BENIGN` results always display *"Chưa phát hiện dấu hiệu giả mạo thương hiệu"* (*No Brand Impersonation Signal detected*) rather than claiming absolute safety.
+**Multimodal Brand Impersonation & Fintech Phishing Triage Platform**
 
----
+[![MoMo TechDay 2026](https://img.shields.io/badge/MoMo_TechDay-2026-A50064?style=for-the-badge)](docs/BRANDSHIELD_POSITIONING.md)
+[![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?style=for-the-badge&logo=next.js)](frontend/package.json)
+[![FastAPI](https://img.shields.io/badge/FastAPI-Python_3.10+-009688?style=for-the-badge&logo=fastapi&logoColor=white)](backend/requirements.txt)
+[![SigLIP 2](https://img.shields.io/badge/Vision-SigLIP_2-4285F4?style=for-the-badge)](backend/app/data/reference_brands/README.md)
+[![LightGBM](https://img.shields.io/badge/Tabular-LightGBM-2E7D32?style=for-the-badge)](backend/app/data/tier3_lgbm.joblib)
 
-## 1. Architecture & Technology Stack
+**[Live Web App](https://brandshield-intelligence.vercel.app)** · **[Live API Docs](https://namkiett-brandshield-backend.hf.space/api/docs)** · **[8 Safe Mock Sites](https://namkiet.github.io/brandshield-intelligence/)** · **[Positioning](docs/BRANDSHIELD_POSITIONING.md)**
 
-### Multi-Evidence AI + Human-in-the-Loop Pipeline
-1. **Safe Ingestion & Isolated Sandbox (`backend/app/services/url_guard.py`, `sandbox.py`):** Incoming URLs pass `UrlGuard` (SSRF protection blocking private/loopback/link-local IPs and unsafe `3xx` redirects, plus query/fragment PII redaction/HMAC hashing) before loading in a stateless **Playwright Chromium** sandbox (no cookies, downloads blocked) to capture a `1280x720` screenshot, extract DOM metadata, inspect TLS certificates (`cryptography`), and decode embedded QR codes (`zxing-cpp`).
-2. **3-Tier Independent Evidence Analysis:**
-   - **Tier 1 — Lexical & Domain Baseline (`backend/app/services/baseline.py`):** Evaluates domain structure, punycode/homographs (`idna`), Levenshtein edit distance (`rapidfuzz`), brand keywords, and the official allowlist of 12 MoMo/banking brands (`backend/app/data/brands.json`).
-   - **Tier 2 — Visual Brand Matching (`backend/app/services/visual_matcher.py`):** Uses **Google SigLIP 2** (`google/siglip2-base-patch16-224`) running on **CPU via PyTorch + Hugging Face Transformers** to compare cropped logo/header candidates against reference brand logos and output normalized `[0..1]` `logo_bbox` coordinates. *(Note: the current implementation runs SigLIP 2 via PyTorch/Transformers CPU rather than ONNX Runtime).*
-   - **Tier 3 — DOM Credential Intention (`backend/app/services/intention.py`):** Uses a **LightGBM + `CalibratedClassifierCV`** model (`lightgbm-calibrated-v1`, stored at `backend/app/data/tier3_lgbm.joblib`) combined with Vietnamese financial context heuristics to separate `high_risk_financial_form` (6-digit OTP/PIN, national ID/CCCD, payment card, biometric camera lures) from `generic_login_form`, outputting `form_bbox` and `biometric_bbox`.
-3. **Deterministic Decision & Abstain Gate (`backend/app/services/decision.py`):** Combines weighted evidence (`0.25 * T1 + 0.30 * T2 + 0.45 * T3` plus allowlist and merchant-login safety guards) into `IMPOSTOR_SUSPECTED`, `ABSTAIN_NEEDS_REVIEW` (mitigating *False Takedown Risk*), or `BENIGN`.
-4. **Grounded Summary LLM (`backend/app/services/summary.py`):** Calls **Google Gemini API** (`gemini-flash-latest` / Gemini Flash Free via Google AI Studio, supporting multi-key rotation) with automatic fallback to **Groq API** (`llama-3.3-70b-versatile` default in `config.py`, configurable via `GROQ_MODEL` such as `openai/gpt-oss-120b`) and a deterministic Vietnamese template fallback. The LLM only summarizes verified `FACTS` into 2–3 Vietnamese sentences and treats page text strictly as `<untrusted_page_text>`.
-
-### Technology Stack
-- **Frontend:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, shadcn/ui (Radix UI), Recharts, pdfmake (client-side PDF Evidence Pack generation with embedded Vietnamese fonts & bounding boxes), hosted on **Vercel (Hobby Free)**.
-- **Backend & AI Serving:** Python 3.12, FastAPI, Uvicorn, Gradio (`gr.mount_gradio_app` on port `7860` for **Hugging Face Spaces**), Playwright Chromium, PyTorch + Transformers (`SigLIP 2`), LightGBM + Scikit-learn, `slowapi` rate limiting.
-- **Database & Storage:** **Supabase** (PostgreSQL + `scan-screenshots` Storage bucket) with automatic local SQLite fallback (`backend/app/storage.py`) when running offline/locally without Supabase credentials.
-- **Mock Demo & CI/CD:** GitHub Pages for `mock-sites/`, GitHub Actions ([`.github/workflows/sync-hf-space.yml`](.github/workflows/sync-hf-space.yml)) to sync backend files to Hugging Face Spaces.
+</div>
 
 ---
 
-## 2. Monorepo Structure
+**BrandShield AI** protects Vietnamese fintech, e-wallet, and banking brands from **zero-day brand impersonation**, **lookalike domains**, and **credential/QR phishing pages**. Instead of relying on static blacklists, an isolated Playwright browser renders the target page, verifies identity across **4 evidence tiers** (DNS/TLS & Lexical → SigLIP 2 Visual Logo Matching → Calibrated LightGBM DOM Intent → Grounded LLM Analyst Summary), and routes every verdict through a **conformal 3-way decision gate** (`IMPOSTOR_SUSPECTED`, `ABSTAIN_NEEDS_REVIEW`, `BENIGN`) so low-confidence edge cases never trigger false takedowns.
 
-```text
-Momo-Tech-Contest/
-├── shared/
-│   ├── api_contract.json            # Single Source of Truth JSON schema & mock payloads
-│   └── API_CONTRACT.md              # REST endpoints & normalized BoundingBox specification
-├── frontend/                        # Next.js 15 + Tailwind + shadcn/ui + pdfmake (Vercel) — Kiet
-├── backend/                         # FastAPI + Gradio + Playwright + SigLIP 2 + LightGBM (HF Spaces) — Nam
-├── mock-sites/                      # 8 static safe phishing & benign simulation pages (GitHub Pages) — Kiet & Quang
-├── benchmark/                       # ground_truth.csv (131 samples), reference_brands/, evaluate.py — Quang & Nam
-├── docs/                            # Project proposal, product positioning, official contest rules
-└── .github/workflows/               # sync-hf-space.yml backend sync workflow
+> **Safety & Privacy Guardrails:** Only public HTTP/HTTPS URLs or opt-in safe simulation sites are scanned, with strict SSRF IP-literal/private-network blocking (`allow_private=false` by default). Zero PII or form credentials are collected; scans auto-expire after `15 minutes` (`expires_at`).
+
+---
+
+## Key Highlights
+
+### 3 Operational Views
+| View | Purpose | Key Output |
+| :--- | :--- | :--- |
+| **1. Quick Check** | Single-URL live inspection | 4-Tier forensic evidence, bounding-box screenshot overlay, QR decode, grounded VN analyst summary, and **PDF Evidence Pack** |
+| **2. SecOps Queue** | Triage queue & human-in-the-loop review | Filterable verdicts, brand heatmap, **Confirm Impostor / Mark Benign / Follow Up** actions, and CSV export |
+| **3. Benchmark Lab** | Transparent offline evaluation | Live 2-slice evaluation comparing `BrandShield Multimodal` vs `Lexical Baseline` across Precision@K, Recall, False Takedown Risk, and Latency |
+
+### Benchmark Performance (`131` Samples — Live Replay, `is_mock_preview: false`)
+Evaluated on [`benchmark/benchmark_results.json`](benchmark/benchmark_results.json) using 5-fold domain-grouped cross-validation (`130` domain groups, `dup:DUP-001` leakage guard):
+
+| Evaluation Slice | Samples | Precision@K | Threat Recall | False Takedown Risk | Abstain Rate | Median Latency |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Overall (`BrandShield Multimodal`)** | `131` | **`100.0%`** | **`89.2%`** | **`0.0%`** | `32.1%` | `795.6 ms` |
+| **Cross-Domain Public Split** (`LNU-Phish` + public benign) | `99` | **`100.0%`** | **`87.5%`** | **`0.0%`** | `37.4%` | `791.6 ms` |
+| **VN Fintech Hard-Negative Stress Test** | `32` | `—` | **`100.0%`** | **`0.0%`** | `15.6%` | `815.5 ms` |
+| *Lexical Baseline (Overall comparison)* | `131` | `—` | `0.0%` | `0.0%` | `0.0%` | `2.1 ms` |
+
+---
+
+## Architecture & Technology Stack
+
+```mermaid
+flowchart LR
+    U["SecOps Analyst<br/>(Next.js 15)"] -->|"POST /api/scan"| API["FastAPI + SSRF Guard<br/>(HF Spaces)"]
+    API --> SB["Playwright Chromium<br/>1280x720 + DOM + QR"]
+    SB --> T1["Tier 1: Lexical<br/>DNS/TLS Allowlist"]
+    SB --> T2["Tier 2: SigLIP 2<br/>Visual Logo Match"]
+    SB --> T3["Tier 3: LightGBM<br/>Calibrated DOM Intent"]
+    T1 & T2 & T3 --> GATE["Conformal 3-Way Gate<br/>(Impostor / Abstain / Benign)"]
+    GATE -->|"FACTS only"| LLM["Tier 4: Gemini / Groq<br/>Grounded VN Summary"]
+    GATE & LLM --> DB["Supabase<br/>PostgreSQL + Storage"]
+    DB -->|"PDF Pack & Triage"| U
 ```
 
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | `Next.js 15` (App Router), `React 19`, `TypeScript 5.7`, `Tailwind CSS`, `shadcn/ui` (`Radix UI`), `Recharts`, `pdfmake` (with Vietnamese `TTF` fonts) |
+| **Backend & Sandbox** | `FastAPI`, `Uvicorn`, `Gradio` (HF Spaces wrapper), `Playwright` (headless Chromium `1280x720`), `zxing-cpp` (QR decoder), `cryptography` (X.509/TLS), `slowapi` |
+| **AI & Calibration** | `Google SigLIP 2` (`google/siglip2-base-patch16-224` on CPU), `LightGBM` + `Scikit-learn` `CalibratedClassifierCV`, `Google Gemini` (`gemini-flash-latest`), `Groq` (`llama-3.3-70b-versatile`) |
+| **Storage & Hosting** | `Vercel` (Frontend), `Hugging Face Spaces` (`2 vCPU`, `16GB RAM` Docker/Gradio), `Supabase` (PostgreSQL + `scan-screenshots` Public bucket) |
+
 ---
 
-## 3. How to Run & Test
+## Quick Start (How to Run & Test)
 
-### Prerequisites
-- **Node.js 22+** and **npm** (Frontend & demo seeding script)
-- **Python 3.12** (Backend, Playwright Sandbox & Benchmark)
-- *(Optional)* **Docker** for containerized Backend execution
+**Prerequisites:** Python `>= 3.10`, Node.js `>= 20` (`npm >= 10`), and Playwright Chromium (`playwright install chromium`).
 
-### 3.1. Run Backend Locally (Port `7860`)
-> **Note:** Run Backend commands from inside `backend/` so Python resolves the `app` package properly.
-
-```bash
+```powershell
+# 1. Start Backend (http://127.0.0.1:7860/api/docs)
 cd backend
 python -m venv .venv
-# Windows PowerShell: .venv\Scripts\Activate.ps1
-# Linux / macOS:      source .venv/bin/activate
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements-dev.txt && playwright install chromium
+$env:PYTHONPATH="."; uvicorn app.main:app --host 0.0.0.0 --port 7860
 
-pip install -r requirements-dev.txt
-playwright install chromium
-
-# Copy environment template (API keys are optional for local runs)
-cp .env.example .env
-```
-
-- **Zero-key local mode:** Leaving `GEMINI_API_KEY`, `GROQ_API_KEY`, `SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` unset works out of the box using local SQLite storage and the deterministic summary template.
-- Start FastAPI directly:
-  ```bash
-  uvicorn app.main:app --host 0.0.0.0 --port 7860
-  ```
-- Or start the Gradio + FastAPI entrypoint (matching Hugging Face Spaces, from `backend/`):
-  ```bash
-  python app.py
-  ```
-- Or build & run via Docker from the **repository root**:
-  ```bash
-  docker build -f backend/Dockerfile -t brandshield-backend .
-  docker run --rm -p 7860:7860 brandshield-backend
-  ```
-  *(Behind a reverse proxy such as Nginx or HF Spaces, pass `-e BRANDSHIELD_TRUST_PROXY=true -e BRANDSHIELD_TRUSTED_PROXY_HOPS=1`; keep `false` for direct local exposure).*
-
-### 3.2. Run Frontend Locally (Port `3000`)
-
-```bash
+# 2. Start Frontend (http://localhost:3000)
 cd frontend
-npm install
-cp .env.example .env.local
+npm install && npm run dev
+
+# 3. Verify Test Suites
+cd frontend; npm test && npm run typecheck
+cd backend; $env:PYTHONPATH="."; pytest tests -q
 ```
 
-Choose one mode in `frontend/.env.local`:
-- **Mock-First mode (no Backend required):**
-  ```env
-  NEXT_PUBLIC_USE_MOCK=true
+<details>
+<summary><strong>Full Runbook: Mock vs Live Mode, 8 Safe Mock Sites, Docker & Benchmark Commands</strong></summary>
+
+### 1. Backend Setup (`backend/`)
+- Install & run:
+  ```powershell
+  cd backend
+  python -m venv .venv
+  .\.venv\Scripts\Activate.ps1   # Linux/macOS: source .venv/bin/activate
+  pip install -r requirements-dev.txt
+  playwright install chromium
   ```
-- **Live API mode (connected to local Backend on port `7860` or HF Spaces):**
-  ```env
-  NEXT_PUBLIC_USE_MOCK=false
-  NEXT_PUBLIC_API_BASE_URL=http://localhost:7860
+- Copy `backend/.env.example` to `backend/.env` if needed (`GEMINI_API_KEY`, `GROQ_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_BUCKET`). Without cloud keys, the API runs in local memory mode with deterministic Vietnamese template summaries.
+- Entrypoints:
+  - Local API dev: `uvicorn app.main:app --host 0.0.0.0 --port 7860` (`http://127.0.0.1:7860/api/docs`)
+  - HF Spaces / Gradio entrypoint: `python app.py`
+  - Docker:
+    ```bash
+    docker build -t brandshield-backend ./backend
+    docker run -p 7860:7860 -e BRANDSHIELD_TRUST_PROXY=true brandshield-backend
+    ```
+
+### 2. Frontend Setup (`frontend/`)
+- Configure `frontend/.env.local` (see `frontend/.env.example`):
+  - **Mock-First Mode (no Backend required):**
+    ```env
+    NEXT_PUBLIC_USE_MOCK=true
+    ```
+  - **Live API Mode (connected to local Backend or HF Space):**
+    ```env
+    NEXT_PUBLIC_USE_MOCK=false
+    NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:7860
+    ```
+- Build & run:
+  ```bash
+  cd frontend
+  npm install
+  npm run dev     # http://localhost:3000
+  npm run build && npm run start
   ```
 
-Start the development server (`predev` automatically runs `sync-contract` from `shared/api_contract.json`):
-```bash
-npm run dev
-```
-Build & run in production mode:
-```bash
-npm run build
-npm run start
-```
-
-### 3.3. Serve the 8 Safe Mock Sites Locally
+### 3. Local 8 Safe Simulation Sites (`mock-sites/`)
 ```bash
 python -m http.server 8080 --directory mock-sites
 ```
-Open `http://localhost:8080/index.html`. *(Note: `UrlGuard` blocks private/loopback IPs by default; set `BRANDSHIELD_ALLOW_PRIVATE=true` only in local development if you want the Backend to scan `localhost:8080`, and never enable it in production).*
+> Only enable `BRANDSHIELD_ALLOW_PRIVATE=true` when scanning `127.0.0.1` / `localhost` in local tests; keep `false` in production.
 
-### 3.4. Run Tests, Validation & Benchmark Scripts
-```bash
-# 1. Frontend unit tests & TypeScript typecheck (from frontend/)
-cd frontend && npm test && npm run typecheck
+### 4. Tests & Benchmark Verification
+```powershell
+# Frontend contract, URL safety & helper tests (37 tests) + TypeScript check
+cd frontend
+npm test
+npm run typecheck
 
-# 2. Backend unit & API contract tests (from backend/)
-cd backend && pytest
+# Backend unit, SSRF, Tier 1-3 & API contract tests (115 tests)
+cd backend
+$env:PYTHONPATH="."; pytest tests -q
 python scripts/selfcheck_ssrf.py
 
-# 3. Mock-sites safety & contract tests (from repo root)
-python -m unittest mock-sites/test_mock_sites.py
-
-# 4. Benchmark dataset manifest validation (requires extra packages: pip install pandas tldextract)
-python benchmark/validate_dataset.py --manifest-csv benchmark/ground_truth.csv --secondary-manifest-csv benchmark/secondary_phreshphish_manifest.csv
-
-# 5. Offline Replay 2-slice benchmark evaluation (requires local dataset captures; committed output at benchmark/benchmark_results.json)
+# Validate mock-sites & benchmark dataset integrity
+python scripts/test_mock_sites.py
+python benchmark/validate_dataset.py
 python benchmark/evaluate.py --help
 
-# 6. (Optional) Seed 8 demo scenarios into a running Backend /cases queue
-node frontend/scripts/seed-demo-queue.mjs --api-url http://localhost:7860
+# Optional: Seed 8 mock cases into a running local Backend
+node scripts/seed-demo-queue.mjs --base-url http://127.0.0.1:7860
 ```
+
+</details>
 
 ---
 
-## 4. Pre-existing Assets
+## Contest Compliance (MoMo Tech Contest 2026 — Điều 12 & Điều 28)
 
-In accordance with Article 28.1 of the MoMo Tech Contest Rules, the team declares all pre-existing assets used as foundation or evaluation data:
+This repository includes full declarations required by the competition rules and submission checklist (`cách chạy`, `công nghệ`, `tài sản có sẵn`, `thư viện mã nguồn mở`, `công cụ AI đã dùng`):
+
+> **Data Compliance Declaration ([`benchmark/DATA_COMPLIANCE.md`](benchmark/DATA_COMPLIANCE.md)):** This repository and benchmark contain **`0`** real customer records, **`0`** internal MoMo transaction data, **`0`** PII, **`0`** secrets/tokens, and **`0`** live phishing URLs in public Git history.
+
+<details>
+<summary><strong>1. Pre-existing Assets (Điều 28.1) — Models, Reference Logos, Datasets & Mock Fixtures</strong></summary>
 
 | Asset Group | Location / Identifier | Source & License | Usage Scope & Compliance Notes |
 | :--- | :--- | :--- | :--- |
@@ -162,13 +182,12 @@ In accordance with Article 28.1 of the MoMo Tech Contest Rules, the team declare
 | **Frontend Mock Assets & Fonts** | `frontend/public/mock-assets/` (`brands/momo_official.png`, `screenshots/case_*.png`), `frontend/public/fonts/` (`bs-regular.ttf`, `bs-bold.ttf`), `IBM Plex Sans` / `IBM Plex Mono` | Internal UI mockups + Google Fonts / embedded TTF fonts for `pdfmake` | Supports Mock-First mode and Vietnamese diacritics in exported PDF Evidence Packs. |
 | **8 Safe Simulation Sites** | `mock-sites/case-1-*` .. `case-8-*` | Built for the contest | Displays simulation banner, `<meta name="robots" content="noindex, nofollow" />`, and locks all forms with `event.preventDefault()`. |
 
-> **Data Compliance Declaration ([`benchmark/DATA_COMPLIANCE.md`](benchmark/DATA_COMPLIANCE.md)):** The repository and benchmark contain `0` real customer records, `0` internal MoMo transaction data, `0` PII, `0` secrets/tokens, and `0` live phishing URLs in public Git history.
+</details>
 
----
+<details>
+<summary><strong>2. Open-Source Libraries & Licenses (Điều 28.2) — Frontend, Backend & Benchmark</strong></summary>
 
-## 5. Open-Source Libraries
-
-### 5.1. Frontend ([`frontend/package.json`](frontend/package.json))
+### Frontend ([`frontend/package.json`](frontend/package.json))
 | Library | Declared Version | License | Purpose |
 | :--- | :--- | :--- | :--- |
 | `next` | `^15.2.0` | `MIT` | React App Router framework & SSR/CSR |
@@ -181,7 +200,7 @@ In accordance with Article 28.1 of the MoMo Tech Contest Rules, the team declare
 | `recharts` | `^3.11.1` | `MIT` | Charts for SecOps Queue & Benchmark Lab |
 | `pdfmake` (+ `@types/pdfmake`) | `^0.3.15` (`^0.3.5`) | `MIT` | Client-side PDF Evidence Pack generator |
 
-### 5.2. Backend & AI ([`backend/requirements.txt`](backend/requirements.txt), [`backend/requirements-dev.txt`](backend/requirements-dev.txt), [`backend/packages.txt`](backend/packages.txt))
+### Backend & AI ([`backend/requirements.txt`](backend/requirements.txt), [`backend/requirements-dev.txt`](backend/requirements-dev.txt), [`backend/packages.txt`](backend/packages.txt))
 | Library | Declared Version | License | Purpose |
 | :--- | :--- | :--- | :--- |
 | `fastapi`, `uvicorn[standard]` | `>=0.115,<1.0` / `>=0.30,<1.0` | `MIT` / `BSD-3-Clause` | Async REST API server |
@@ -197,42 +216,45 @@ In accordance with Article 28.1 of the MoMo Tech Contest Rules, the team declare
 | `pytest`, `pytest-asyncio` | `>=8.0` / `>=0.24` | `MIT` / `Apache-2.0` | Backend unit & API contract testing |
 | Linux system packages (`backend/packages.txt`) | `libnss3`, `libgbm1`, `libpango-1.0-0`, `fonts-liberation`, ... | Debian / Open-Source | Headless Chromium shared libraries on Debian / HF Spaces |
 
-### 5.3. Benchmark Dataset Scripts (`benchmark/`)
+### Benchmark Dataset Scripts (`benchmark/`)
 - `pandas`, `tldextract` *(used offline in [`benchmark/prepare_dataset.py`](benchmark/prepare_dataset.py) and [`benchmark/validate_dataset.py`](benchmark/validate_dataset.py) for Public Suffix List extraction)*.
 
----
+</details>
 
-## 6. AI Tools Used
-
-In accordance with Article 28.4 of the MoMo Tech Contest Rules:
-
-1. **AI Models & APIs Integrated in the Product (Runtime):**
-   - **Google SigLIP 2 (`google/siglip2-base-patch16-224`):** Multimodal vision-language encoder running locally on CPU to match captured page logos against reference brand logos.
-   - **LightGBM + Scikit-learn `CalibratedClassifierCV` (`lightgbm-calibrated-v1`):** Tabular ML classifier trained on DOM features to detect high-risk credential harvesting intent.
-   - **Google Gemini API (`gemini-flash-latest` / Gemini Flash Free via Google AI Studio):** Generates concise 2–3 sentence Vietnamese analyst summaries strictly grounded in verified `FACTS`.
-   - **Groq API (`llama-3.3-70b-versatile` default in `config.py`, configurable via `GROQ_MODEL` such as `openai/gpt-oss-120b`):** Fast fallback LLM when Gemini errors or times out.
-2. **AI Tools Used During Development & Data Preparation:**
-   - **Offline Provisional Brand Annotation (`AI_ASSISTED_PROVISIONAL`):** Assisted initial offline review of archived HTML text and local screenshots for 40 phishing samples in `LNU-Phish` (documented in [`benchmark/DATA_COMPLIANCE.md`](benchmark/DATA_COMPLIANCE.md)); all ambiguous items in `annotation_review_queue.csv` (`8/8`) were manually reviewed by team members before finalizing `ground_truth.csv`.
-   - **AI Coding & Documentation Assistants:** **GitHub Copilot**, **OpenAI Codex** (recorded on `codex/*` branches in Git history), and **Google Antigravity (Gemini)** (used to review code and update project documentation).
+### 3. AI Tools Used (Điều 28.4)
+- **Runtime Models & APIs:**
+  - **Google SigLIP 2 (`google/siglip2-base-patch16-224`):** Local CPU vision-language encoder for Tier 2 brand logo matching.
+  - **LightGBM + `CalibratedClassifierCV` (`lightgbm-calibrated-v1`):** Tabular DOM intention classifier & probability calibration.
+  - **Google Gemini API (`gemini-flash-latest`):** Generates 2–3 sentence Vietnamese analyst summaries strictly grounded in verified `FACTS`.
+  - **Groq API (`llama-3.3-70b-versatile` default, configurable via `GROQ_MODEL`):** Fast fallback LLM when Gemini errors or times out.
+- **Development & Data Preparation:**
+  - **Offline Provisional Brand Annotation (`AI_ASSISTED_PROVISIONAL`):** Assisted initial offline review of 40 `LNU-Phish` samples ([`benchmark/DATA_COMPLIANCE.md`](benchmark/DATA_COMPLIANCE.md)); all ambiguous items in `annotation_review_queue.csv` (`8/8`) were manually verified by team members before finalizing `ground_truth.csv`.
+  - **AI Coding & Documentation Assistants:** **GitHub Copilot**, **OpenAI Codex** (`codex/*` branches), and **Google Antigravity (Gemini)**.
 
 ---
 
-## 7. Team Workflow & Cloud Deployment (0 USD)
+## Monorepo & Cloud Deployment (0 USD)
 
-### 7.1. Parallel Mock-First Workflow & Git Conventions
-- **Shared Contract:** Both Frontend (`Kiet`) and Backend (`Nam`) adhere strictly to [`shared/api_contract.json`](shared/api_contract.json) and [`shared/API_CONTRACT.md`](shared/API_CONTRACT.md).
-- **Branch Conventions:** `main` (stable), `feat/fe-*` (Frontend & Mock Sites), `feat/be-*` (Sandbox, AI & FastAPI), `docs/*` (Documentation, benchmark & compliance), `fix/*` / `chore/*`.
+```text
+Momo-Tech-Contest/
+├── frontend/     # Next.js 15 App Router UI (Quick Check, SecOps Queue, Benchmark Lab)
+├── backend/      # FastAPI + Playwright Sandbox + 4-Tier AI Pipeline + HF Spaces app.py
+├── shared/       # Shared API contract (api_contract.json, API_CONTRACT.md)
+├── benchmark/    # Offline dataset tooling, manifests, mock fixtures & live benchmark_results.json
+├── mock-sites/   # 8 safe simulation sites (case-1..case-8) with forms locked
+├── scripts/      # Verification & demo seeding helpers
+└── docs/         # Positioning & compliance rules
+```
 
-### 7.2. Free-Tier Cloud Deployment Checklist (0 USD)
+<details>
+<summary><strong>Cloud Deployment Checklist (Vercel, HF Spaces, Supabase) & SQL Setup</strong></summary>
+
 | Service | Purpose | Setup Summary |
 | :--- | :--- | :--- |
-| **1. Vercel (Hobby Free)** | Host Next.js Frontend | `https://brandshield-intelligence.vercel.app` — Connect GitHub repo `namkiet/brandshield-intelligence`, set `Root Directory = frontend`, add env vars from `frontend/.env.example`. *(Disable Auto-Deploy before final submission on `03/12/2026`).* |
-| **2. Hugging Face Spaces** | Host Backend (2 vCPU, 16GB RAM) | Space `namkiett/brandshield-backend` (`https://namkiett-brandshield-backend.hf.space`) — **Gradio** SDK mounting FastAPI via `gr.mount_gradio_app` in `backend/app.py`, Chromium Linux libs in `backend/packages.txt`, port `7860`, synced via [`.github/workflows/sync-hf-space.yml`](.github/workflows/sync-hf-space.yml). |
-| **3. Supabase (Free Tier)** | PostgreSQL + Storage (`1GB`) | Project URL: `https://ltnjtmlfrdyaalutrvyn.supabase.co` — Enable **RLS**, run the SQL schema below for `scan_cases`, and create a **Public** Storage Bucket named `scan-screenshots`. |
-| **4. Google AI Studio & Groq** | Grounded Summary LLM (`P6`) | Obtain `GEMINI_API_KEY` from `aistudio.google.com` (and optionally `GROQ_API_KEY` fallback) -> store in HF Space Secrets (never expose on Frontend). |
-
-### 7.3. Supabase SQL Initialization Script
-Run the following SQL in **Supabase Dashboard -> SQL Editor** to create the scan and SecOps review table:
+| **1. Vercel (Hobby Free)** | Host Next.js Frontend | `https://brandshield-intelligence.vercel.app` — Root Directory = `frontend`, env vars from `frontend/.env.example`. *(Disable Auto-Deploy before final submission on `03/12/2026`).* |
+| **2. Hugging Face Spaces** | Host Backend (`2 vCPU`, `16GB RAM`) | `https://namkiett-brandshield-backend.hf.space` — **Gradio** SDK mounting FastAPI via `gr.mount_gradio_app` in `backend/app.py`, port `7860`, synced via [`.github/workflows/sync-hf-space.yml`](.github/workflows/sync-hf-space.yml). |
+| **3. Supabase (Free Tier)** | PostgreSQL + Storage (`1GB`) | `https://ltnjtmlfrdyaalutrvyn.supabase.co` — Enable **RLS**, run the SQL below, and create a **Public** Storage Bucket named `scan-screenshots`. |
+| **4. Google AI Studio & Groq** | Grounded Summary LLM (`P6`) | Store `GEMINI_API_KEY` (and optional `GROQ_API_KEY`) in HF Space Secrets only. |
 
 ```sql
 CREATE TABLE IF NOT EXISTS public.scan_cases (
@@ -258,3 +280,5 @@ CREATE INDEX IF NOT EXISTS idx_scan_cases_verdict_scanned_at ON public.scan_case
 ```
 
 Then navigate to **Storage -> New Bucket** and create a bucket named **`scan-screenshots`** with **Public bucket = ON** so the Frontend can render `1280x720` screenshots with Bounding Box overlays.
+
+</details>
