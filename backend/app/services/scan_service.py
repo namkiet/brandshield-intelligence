@@ -301,6 +301,12 @@ class ScanService:
         self.visual_matcher = VisualMatcher(settings)
         self.intention = IntentionAnalyzer(settings)
         self.summary_gen = SummaryGenerator(settings)
+        self._bg_tasks: set[asyncio.Task] = set()
+
+    def _spawn_bg(self, coro) -> None:  # noqa: ANN001
+        task = asyncio.create_task(coro)
+        self._bg_tasks.add(task)
+        task.add_done_callback(self._bg_tasks.discard)
 
     async def scan(
         self,
@@ -361,6 +367,7 @@ class ScanService:
                 capture_status=capture_status,
                 reason=f"{exc.code}: {exc.message}",
                 capture_ms=int((time.perf_counter() - started) * 1000),
+                ttl_minutes=0 if (has_fragment or capture_status == "BLOCKED_SSRF") else 2,
             )
 
         warnings = list(capture.warnings or [])
@@ -379,6 +386,7 @@ class ScanService:
                 capture_status=cap_status,
                 reason="; ".join(warnings) or "Degraded capture with empty DOM",
                 capture_ms=int((time.perf_counter() - started) * 1000),
+                ttl_minutes=0 if has_fragment else 2,
             )
 
         # Step 4: AI Core (Tier 1 + Tier 2 SigLIP 2 + Tier 3 Intention)
@@ -418,7 +426,7 @@ class ScanService:
             tier2=tier2_raw,
         )
 
-        raw_qr_codes = decode_qr_codes(capture.screenshot_png)
+        raw_qr_codes = await asyncio.to_thread(decode_qr_codes, capture.screenshot_png)
         raw_qr_urls = [str(q.get("text") or "") for q in raw_qr_codes if q.get("type") == "url" and q.get("text")]
         raw_dialogs = list(getattr(capture, "dialogs", None) or [])
         raw_opened_pages = list(getattr(capture, "opened_pages", None) or [])
@@ -454,8 +462,19 @@ class ScanService:
             effective_screenshot_sha256 = "REDACTED_FOR_PRIVACY"
         else:
             screenshot_url = await asyncio.to_thread(
-                self.store.save_screenshot, case_id, capture.screenshot_png
+                self.store.save_screenshot,
+                case_id,
+                capture.screenshot_png,
+                sync_supabase=False,
             )
+            if self.store.supabase_enabled:
+                self._spawn_bg(
+                    asyncio.to_thread(
+                        self.store.upload_screenshot_to_supabase,
+                        case_id,
+                        capture.screenshot_png,
+                    )
+                )
             effective_screenshot_sha256 = capture.screenshot_sha256
         await asyncio.to_thread(self.store.save_html, case_id, redactor.redact_text(capture.html))
 
@@ -624,7 +643,14 @@ class ScanService:
                 "reviewed_at": None,
             },
         }
-        await asyncio.to_thread(self.store.save_case, result, 15)
+        cache_ttl = 0 if has_fragment else 15
+        expires_at = await asyncio.to_thread(
+            self.store.save_case, result, cache_ttl, sync_supabase=False
+        )
+        if self.store.supabase_enabled:
+            self._spawn_bg(
+                asyncio.to_thread(self.store.sync_case_to_supabase, result, expires_at)
+            )
         return result
 
     async def _failed_capture_result(
@@ -637,6 +663,7 @@ class ScanService:
         capture_status: str,
         reason: str,
         capture_ms: int,
+        ttl_minutes: int = 2,
     ) -> dict:
         reason = ScanRedactionContext.from_scan(urls=[input_url, reason], text_blobs=[reason]).redact_text(reason)
         signals = {
@@ -713,5 +740,11 @@ class ScanService:
                 "reviewed_at": None,
             },
         }
-        await asyncio.to_thread(self.store.save_case, result, 0)
+        expires_at = await asyncio.to_thread(
+            self.store.save_case, result, ttl_minutes, sync_supabase=False
+        )
+        if self.store.supabase_enabled:
+            self._spawn_bg(
+                asyncio.to_thread(self.store.sync_case_to_supabase, result, expires_at)
+            )
         return result

@@ -3,7 +3,9 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -37,6 +39,8 @@ class CaseStore:
         self.supabase_url = sb_url or None
         self.supabase_key = supabase_key or None
         self.supabase_bucket = supabase_bucket or "scan-screenshots"
+        self._sb_counts_cache: tuple[float, dict[str, int]] | None = None
+        self._sb_counts_ttl_s: float = 15.0
         self._init_db()
 
     @property
@@ -103,7 +107,13 @@ class CaseStore:
                 "CREATE INDEX IF NOT EXISTS idx_scan_cases_scanned_at ON scan_cases(scanned_at DESC)"
             )
 
-    def save_case(self, result: dict, ttl_minutes: int = 15) -> None:
+    def save_case(
+        self,
+        result: dict,
+        ttl_minutes: int = 15,
+        *,
+        sync_supabase: bool = True,
+    ) -> str:
         decision = result.get("decision") or {}
         capture = result.get("capture") or {}
         review = result.get("review") or {}
@@ -139,49 +149,61 @@ class CaseStore:
                     expires_at,
                 ),
             )
+        self._sb_counts_cache = None
 
-        if self.supabase_enabled:
-            try:
-                row = {
-                    "case_id": result["case_id"],
-                    "input_url": result["input_url"],
-                    "final_url": capture.get("final_url"),
-                    "source": result.get("source", "QUICK_CHECK"),
-                    "verdict": decision.get("verdict", "ABSTAIN_NEEDS_REVIEW"),
-                    "risk_score": float(decision.get("risk_score", 0.0)),
-                    "calibrated_prob": float(decision.get("calibrated_prob", 0.0)),
-                    "review_status": review.get("status", "PENDING"),
-                    "analyst_note": review.get("analyst_note", ""),
-                    "reviewed_by": review.get("reviewed_by"),
-                    "reviewed_at": review.get("reviewed_at"),
-                    "sha256_hash": evidence.get("sha256_hash", ""),
-                    "payload": result,
-                    "scanned_at": result["scanned_at"],
-                    "expires_at": expires_at,
-                }
+        if sync_supabase and self.supabase_enabled:
+            self.sync_case_to_supabase(result, expires_at)
+        return expires_at
+
+    def sync_case_to_supabase(self, result: dict, expires_at: str) -> None:
+        if not self.supabase_enabled:
+            return
+        decision = result.get("decision") or {}
+        capture = result.get("capture") or {}
+        review = result.get("review") or {}
+        evidence = result.get("evidence_summary") or {}
+        try:
+            row = {
+                "case_id": result["case_id"],
+                "input_url": result["input_url"],
+                "final_url": capture.get("final_url"),
+                "source": result.get("source", "QUICK_CHECK"),
+                "verdict": decision.get("verdict", "ABSTAIN_NEEDS_REVIEW"),
+                "risk_score": float(decision.get("risk_score", 0.0)),
+                "calibrated_prob": float(decision.get("calibrated_prob", 0.0)),
+                "review_status": review.get("status", "PENDING"),
+                "analyst_note": review.get("analyst_note", ""),
+                "reviewed_by": review.get("reviewed_by"),
+                "reviewed_at": review.get("reviewed_at"),
+                "sha256_hash": evidence.get("sha256_hash", ""),
+                "payload": result,
+                "scanned_at": result["scanned_at"],
+                "expires_at": expires_at,
+            }
+            resp = httpx.post(
+                f"{self.supabase_url}/rest/v1/scan_cases",
+                headers={
+                    **self._sb_headers(),
+                    "Prefer": "resolution=merge-duplicates",
+                },
+                json=row,
+                timeout=5.0,
+            )
+            if resp.status_code == 400 and "expires_at" in row:
+                fallback_row = {k: v for k, v in row.items() if k != "expires_at"}
                 resp = httpx.post(
                     f"{self.supabase_url}/rest/v1/scan_cases",
                     headers={
                         **self._sb_headers(),
                         "Prefer": "resolution=merge-duplicates",
                     },
-                    json=row,
+                    json=fallback_row,
                     timeout=5.0,
                 )
-                if resp.status_code == 400 and "expires_at" in row:
-                    fallback_row = {k: v for k, v in row.items() if k != "expires_at"}
-                    resp = httpx.post(
-                        f"{self.supabase_url}/rest/v1/scan_cases",
-                        headers={
-                            **self._sb_headers(),
-                            "Prefer": "resolution=merge-duplicates",
-                        },
-                        json=fallback_row,
-                        timeout=5.0,
-                    )
-                resp.raise_for_status()
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("Supabase save_case failed (SQLite kept): %s", type(exc).__name__)
+            resp.raise_for_status()
+            self._sb_counts_cache = None
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Supabase save_case failed (SQLite kept): %s", type(exc).__name__)
 
     def _hydrate_local(self, payload: dict, *, expires_at: str | None = None) -> None:
         decision = payload.get("decision") or {}
@@ -333,22 +355,46 @@ class CaseStore:
                     "ABSTAIN_NEEDS_REVIEW": 0,
                     "BENIGN": 0,
                 }
-                for v_key in summary_counts:
-                    c_resp = httpx.get(
-                        f"{self.supabase_url}/rest/v1/scan_cases",
-                        headers={**self._sb_headers(), "Prefer": "count=exact"},
-                        params={"select": "verdict", "verdict": f"eq.{v_key}", "limit": "1"},
-                        timeout=5.0,
-                    )
-                    c_resp.raise_for_status()
-                    c_total = self._parse_content_range_total(c_resp, fallback=-1)
-                    if c_total >= 0:
-                        summary_counts[v_key] = c_total
-                    else:
-                        rows_v = c_resp.json()
-                        summary_counts[v_key] = sum(
-                            1 for r in rows_v if isinstance(r, dict) and r.get("verdict") == v_key
-                        )
+                now_mono = time.monotonic()
+                if (
+                    self._sb_counts_cache is not None
+                    and (now_mono - self._sb_counts_cache[0]) < self._sb_counts_ttl_s
+                ):
+                    summary_counts = dict(self._sb_counts_cache[1])
+                else:
+                    def _fetch_verdict_count(v_key: str) -> tuple[str, int | None]:
+                        try:
+                            c_resp = httpx.get(
+                                f"{self.supabase_url}/rest/v1/scan_cases",
+                                headers={**self._sb_headers(), "Prefer": "count=exact"},
+                                params={"select": "verdict", "verdict": f"eq.{v_key}", "limit": "1"},
+                                timeout=5.0,
+                            )
+                            c_resp.raise_for_status()
+                            c_total = self._parse_content_range_total(c_resp, fallback=-1)
+                            if c_total >= 0:
+                                return v_key, c_total
+                            rows_v = c_resp.json()
+                            return v_key, sum(
+                                1 for r in rows_v if isinstance(r, dict) and r.get("verdict") == v_key
+                            )
+                        except Exception as exc:  # noqa: BLE001
+                            logger.warning(
+                                "Supabase count query failed for %s (keeping page): %s",
+                                v_key,
+                                type(exc).__name__,
+                            )
+                            return v_key, None
+
+                    all_ok = True
+                    with ThreadPoolExecutor(max_workers=3) as pool:
+                        for v_key, cnt in pool.map(_fetch_verdict_count, list(summary_counts.keys())):
+                            if cnt is None:
+                                all_ok = False
+                            else:
+                                summary_counts[v_key] = cnt
+                    if all_ok:
+                        self._sb_counts_cache = (now_mono, dict(summary_counts))
                 return {
                     "total": total,
                     "limit": limit,
@@ -454,26 +500,41 @@ class CaseStore:
             except Exception as exc:  # noqa: BLE001
                 logger.warning("Supabase update_review failed: %s", type(exc).__name__)
 
+        self._sb_counts_cache = None
         return {"case_id": case_id, "review": review_obj}
 
-    def save_screenshot(self, case_id: str, png: bytes) -> str:
+    def upload_screenshot_to_supabase(self, case_id: str, png: bytes) -> str | None:
+        if not self.supabase_enabled:
+            return None
+        try:
+            obj_path = f"{case_id}.png"
+            httpx.post(
+                f"{self.supabase_url}/storage/v1/object/{self.supabase_bucket}/{obj_path}",
+                headers={
+                    **self._sb_headers(content_type="image/png"),
+                    "x-upsert": "true",
+                },
+                content=png,
+                timeout=8.0,
+            ).raise_for_status()
+            return f"{self.supabase_url}/storage/v1/object/public/{self.supabase_bucket}/{obj_path}"
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Supabase screenshot upload failed: %s", type(exc).__name__)
+            return None
+
+    def save_screenshot(
+        self,
+        case_id: str,
+        png: bytes,
+        *,
+        sync_supabase: bool = True,
+    ) -> str:
         path = self.screenshots_dir / f"{case_id}.png"
         path.write_bytes(png)
-        if self.supabase_enabled:
-            try:
-                obj_path = f"{case_id}.png"
-                httpx.post(
-                    f"{self.supabase_url}/storage/v1/object/{self.supabase_bucket}/{obj_path}",
-                    headers={
-                        **self._sb_headers(content_type="image/png"),
-                        "x-upsert": "true",
-                    },
-                    content=png,
-                    timeout=8.0,
-                ).raise_for_status()
-                return f"{self.supabase_url}/storage/v1/object/public/{self.supabase_bucket}/{obj_path}"
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("Supabase screenshot upload failed: %s", type(exc).__name__)
+        if sync_supabase and self.supabase_enabled:
+            uploaded = self.upload_screenshot_to_supabase(case_id, png)
+            if uploaded is not None:
+                return uploaded
         return f"/api/v1/artifacts/{case_id}/screenshot"
 
     def save_html(self, case_id: str, html: str) -> Path:
