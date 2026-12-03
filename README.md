@@ -18,7 +18,7 @@
 
 **BrandShield AI** protects Vietnamese fintech, e-wallet, and banking brands from **zero-day brand impersonation**, **lookalike domains**, and **credential/QR phishing pages**. Instead of relying on static blacklists, an isolated Playwright browser renders the target page, verifies identity across **4 evidence tiers** (DNS/TLS & Lexical → SigLIP 2 Visual Logo Matching → Calibrated LightGBM DOM Intent → Grounded LLM Analyst Summary), and routes every verdict through a **conformal 3-way decision gate** (`IMPOSTOR_SUSPECTED`, `ABSTAIN_NEEDS_REVIEW`, `BENIGN`) so low-confidence edge cases never trigger false takedowns.
 
-> **Safety & Privacy Guardrails:** Only public HTTP/HTTPS URLs or opt-in safe simulation sites are scanned, with strict SSRF IP-literal/private-network blocking (`allow_private=false` by default). Zero PII or form credentials are collected; scans auto-expire after `15 minutes` (`expires_at`).
+> **Safety & Privacy Guardrails:** Only public HTTP/HTTPS URLs or opt-in safe simulation sites are scanned, with strict SSRF IP-literal/private-network blocking (`allow_private=false` by default) and IP pinning against DNS rebinding. Zero PII or form credentials are collected; scan cache TTL is `15 minutes` (`expires_at`), stored cases/artifacts expire after `BRANDSHIELD_RETENTION_DAYS=7`, and optional `BRANDSHIELD_API_KEY` protects `/api/v1/cases`, `/review`, and `/artifacts/*`.
 
 ---
 
@@ -29,22 +29,28 @@
 | :--- | :--- | :--- |
 | **1. Quick Check** | Single-URL live inspection | 4-Tier forensic evidence, bounding-box screenshot overlay, QR decode, grounded VN analyst summary, and **PDF Evidence Pack** |
 | **2. SecOps Queue** | Triage queue & human-in-the-loop review | Filterable verdicts, brand heatmap, **Confirm Impostor / Mark Benign / Follow Up** actions, and CSV export |
-| **3. Benchmark Lab** | Transparent offline evaluation | Live 2-slice evaluation comparing `BrandShield Multimodal` vs `Lexical Baseline` across Precision@K, Recall, False Takedown Risk, and Latency |
+| **3. Benchmark Lab** | Transparent offline evaluation | Live 2-slice evaluation comparing `BrandShield Multimodal` vs `Lexical Baseline` across Threat Coverage, Auto-Impostor Precision/Recall, False Takedown Risk, Abstain Rate, and Latency |
 
 ### Benchmark Performance (`131` Samples — Live Replay, `is_mock_preview: false`)
 Evaluated on [`benchmark/benchmark_results.json`](benchmark/benchmark_results.json) using 5-fold domain-grouped cross-validation (`130` domain groups, `dup:DUP-001` leakage guard):
 
 **1. Model Comparison (`131` Samples Overall)**
-| Model | Samples | Threat Recall | False Takedown Risk | Abstain Rate | Median Latency |
+| Model | Samples | Threat Coverage | False Takedown Risk | Abstain Rate | Median Latency |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **BrandShield Multimodal (4-Tier + Conformal Gate)** | `131` | **`94.6%`** | **`0.0%`** | `34.4%` | `823.8 ms` |
-| *Lexical Baseline (Tier 1 only)* | `131` | `0.0%` | `0.0%` | `0.0%` | `2.2 ms` |
+| **BrandShield Multimodal (4-Tier + Conformal Gate)** | `131` | **`94.6%`** | **`0.0%`** | `34.4%` | `609.1 ms` |
+| *Lexical Baseline (Tier 1 only)* | `131` | `0.0%` | `0.0%` | `0.0%` | `1.9 ms` |
 
 **2. 2-Slice Breakdown (`BrandShield Multimodal`)**
-| Evaluation Slice | Samples | Threat Recall | False Takedown Risk | Abstain Rate | Median Latency |
+| Evaluation Slice | Samples | Threat Coverage | False Takedown Risk | Abstain Rate | Median Latency |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Cross-Domain Public Split** (`LNU-Phish` + public benign) | `99` | **`93.8%`** | **`0.0%`** | `40.4%` | `824.9 ms` |
-| **VN Fintech Hard-Negative Stress Test** | `32` | **`100.0%`** | **`0.0%`** | `15.6%` | `813.9 ms` |
+| **Cross-Domain Public Split** (`LNU-Phish` + public benign) | `99` | **`93.8%`** | **`0.0%`** | `40.4%` | `594.4 ms` |
+| **VN Fintech Hard-Negative Stress Test** | `32` | **`100.0%`** | **`0.0%`** | `15.6%` | `807.4 ms` |
+
+> **Metric Definitions & Transparency Note (Why strict `Recall = 0.0%` and `Precision = N/A` offline):**
+> - **`Threat Coverage` (`threat_coverage_recall`):** Counts threats caught by **`IMPOSTOR_SUSPECTED + ABSTAIN_NEEDS_REVIEW`** (`35/37 = 94.6%` overall: `30/32 = 93.8%` public + `5/5 = 100.0%` VN) — ensuring threats are not silently passed as `BENIGN`.
+> - **Not ranked Top-K Precision@K:** The JSON field `precision_at_k` in `benchmark_results.json` is kept for API contract compatibility, but **`benchmark/evaluate.py` computes standard overall Precision `TP / (TP + FP)` across all auto-flagged `IMPOSTOR_SUSPECTED` predictions** (not top-K ranking).
+> - **Why `Precision = N/A` (`null`) and strict `Recall = 0.0%` on offline replay:** In the `131`-sample offline replay, `0/37` threats are auto-convicted (`TP = 0, FP = 0` → `0 / 0 = N/A`, strict `Recall = 0 / 37 = 0.0%`) because: (1) all `32` `LNU-Phish` threats target international brands *outside* the 12 VN fintech brands, so open-set safety policy routes `30/32` to `ABSTAIN_NEEDS_REVIEW` rather than auto-convicting an unknown brand; and (2) the `5` VN mock impostors are hosted on `namkiet.github.io` (valid domain) and offline HTML replay does not extract live browser DOM `<img>` crops (in live Playwright scans, `Case 1` matches the MoMo logo at `0.715` and outputs `IMPOSTOR_SUSPECTED`).
+> - **Why `Lexical Baseline` is `0.0%` / `N/A`:** Tier 1 alone only flags Vietnamese fintech domain typosquatting/keywords (`score >= 60`), which neither international `LNU-Phish` domains nor `namkiet.github.io` trigger.
 
 ---
 
@@ -68,7 +74,7 @@ flowchart LR
 | **Frontend** | `Next.js 15` (App Router), `React 19`, `TypeScript 5.7`, `Tailwind CSS`, `shadcn/ui` (`Radix UI`), `Recharts`, `pdfmake` (with Vietnamese `TTF` fonts) |
 | **Backend & Sandbox** | `FastAPI`, `Uvicorn`, `Gradio` (HF Spaces wrapper), `Playwright` (headless Chromium `1280x720`), `zxing-cpp` (QR decoder), `cryptography` (X.509/TLS), `slowapi` |
 | **AI & Calibration** | `Google SigLIP 2` (`google/siglip2-base-patch16-224` on CPU), `LightGBM` + `Scikit-learn` `CalibratedClassifierCV`, `Google Gemini` (`gemini-flash-latest`), `Groq` (`llama-3.3-70b-versatile`) |
-| **Storage & Hosting** | `Vercel` (Frontend), `Hugging Face Spaces` (`2 vCPU`, `16GB RAM` Docker/Gradio), `Supabase` (PostgreSQL + `scan-screenshots` Public bucket) |
+| **Storage & Hosting** | `Vercel` (Frontend), `Hugging Face Spaces` (`2 vCPU`, `16GB RAM` Docker/Gradio), `Supabase` (PostgreSQL + `scan-screenshots` Private bucket with signed URLs) |
 
 ---
 
@@ -142,7 +148,7 @@ python -m http.server 8080 --directory mock-sites
 
 ### 4. Tests & Benchmark Verification
 ```powershell
-# Frontend contract, URL safety & helper tests (37 tests) + TypeScript check
+# Frontend contract, URL safety & helper tests (38 tests) + TypeScript check
 cd frontend
 npm test
 npm run typecheck
@@ -257,7 +263,7 @@ Momo-Tech-Contest/
 | :--- | :--- | :--- |
 | **1. Vercel (Hobby Free)** | Host Next.js Frontend | `https://brandshield-intelligence.vercel.app` — Root Directory = `frontend`, env vars from `frontend/.env.example`. *(Disable Auto-Deploy before final submission on `03/12/2026`).* |
 | **2. Hugging Face Spaces** | Host Backend (`2 vCPU`, `16GB RAM`) | `https://namkiett-brandshield-backend.hf.space` — **Gradio** SDK mounting FastAPI via `gr.mount_gradio_app` in `backend/app.py`, port `7860`, synced via [`.github/workflows/sync-hf-space.yml`](.github/workflows/sync-hf-space.yml). |
-| **3. Supabase (Free Tier)** | PostgreSQL + Storage (`1GB`) | `https://ltnjtmlfrdyaalutrvyn.supabase.co` — Enable **RLS**, run the SQL below, and create a **Public** Storage Bucket named `scan-screenshots`. |
+| **3. Supabase (Free Tier)** | PostgreSQL + Storage (`1GB`) | `https://ltnjtmlfrdyaalutrvyn.supabase.co` — Enable **RLS**, run the SQL below, and create a **Private** Storage Bucket named `scan-screenshots` (accessed via signed URLs). |
 | **4. Google AI Studio & Groq** | Grounded Summary LLM (`P6`) | Store `GEMINI_API_KEY` (and optional `GROQ_API_KEY`) in HF Space Secrets only. |
 
 ```sql
@@ -283,6 +289,6 @@ CREATE INDEX IF NOT EXISTS idx_scan_cases_input_url ON public.scan_cases (input_
 CREATE INDEX IF NOT EXISTS idx_scan_cases_verdict_scanned_at ON public.scan_cases (verdict, scanned_at DESC);
 ```
 
-Then navigate to **Storage -> New Bucket** and create a bucket named **`scan-screenshots`** with **Public bucket = ON** so the Frontend can render `1280x720` screenshots with Bounding Box overlays.
+Then navigate to **Storage -> New Bucket** and create a **Private** bucket named **`scan-screenshots`** (`Public bucket = OFF`). The backend generates signed URLs (`/storage/v1/object/sign/...`, TTL matched to `BRANDSHIELD_RETENTION_DAYS`, default `7` days) and falls back to HMAC-signed `/api/v1/artifacts/{case_id}/screenshot?sig=...` when running locally with `BRANDSHIELD_API_KEY`.
 
 </details>

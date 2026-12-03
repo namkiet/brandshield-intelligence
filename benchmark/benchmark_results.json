@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-03T12:58:27.361555+07:00",
+  "generated_at": "2026-12-03T19:08:06.421499+07:00",
   "is_mock_preview": false,
   "dataset_summary": {
     "total_samples": 131,
@@ -23,7 +23,7 @@
       "recall": 0.0,
       "false_takedown_risk": 0.0,
       "abstain_rate": 0.0,
-      "median_latency_ms": 2.2
+      "median_latency_ms": 1.9
     },
     "brandshield_multimodal": {
       "name": "BrandShield AI (3 Tầng + lightgbm-calibrated-v1 + Abstain)",
@@ -32,7 +32,7 @@
       "threat_coverage_recall": 0.946,
       "false_takedown_risk": 0.0,
       "abstain_rate": 0.344,
-      "median_latency_ms": 823.8
+      "median_latency_ms": 609.1
     }
   },
   "slices": {
@@ -48,7 +48,7 @@
         "recall": 0.0,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.0,
-        "median_latency_ms": 2.3
+        "median_latency_ms": 1.9
       },
       "brandshield_multimodal": {
         "precision_at_k": null,
@@ -56,7 +56,7 @@
         "threat_coverage_recall": 0.938,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.404,
-        "median_latency_ms": 824.9
+        "median_latency_ms": 594.4
       }
     },
     "vn_fintech_hard_negative_stress_test": {
@@ -71,7 +71,7 @@
         "recall": 0.0,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.0,
-        "median_latency_ms": 1.8
+        "median_latency_ms": 1.9
       },
       "brandshield_multimodal": {
         "precision_at_k": null,
@@ -79,7 +79,7 @@
         "threat_coverage_recall": 1.0,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.156,
-        "median_latency_ms": 813.9
+        "median_latency_ms": 807.4
       }
     }
   },

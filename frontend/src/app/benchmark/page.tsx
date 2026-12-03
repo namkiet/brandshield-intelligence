@@ -285,9 +285,20 @@ export default function BenchmarkPage() {
           <strong className="bs-ink">Cách đọc chỉ số:</strong> Threat coverage
           tính cả <code className="font-mono-tech">IMPOSTOR_SUSPECTED</code> và{" "}
           <code className="font-mono-tech">ABSTAIN_NEEDS_REVIEW</code>; đây là{" "}
-          {readyReport.dataset_summary.total_samples} mẫu offline replay, không phải cam kết production. Tier 3 chỉ gắn
-          cờ <strong className="bs-ink">yêu cầu</strong> sinh trắc học/eKYC như
-          tín hiệu social-engineering — hệ thống không xác thực khuôn mặt, không
+          {readyReport.dataset_summary.total_samples} mẫu offline replay, không
+          phải cam kết production. Lưu ý: trường{" "}
+          <code className="font-mono-tech">precision_at_k</code> trong JSON là{" "}
+          <strong className="bs-ink">Precision tổng (`TP / (TP + FP)`)</strong>{" "}
+          trên các ca tự động gắn{" "}
+          <code className="font-mono-tech">IMPOSTOR_SUSPECTED</code> (không phải
+          xếp hạng top-K), nên hiển thị{" "}
+          <code className="font-mono-tech">N/A</code> (và{" "}
+          <code className="font-mono-tech">Recall = 0.0%</code>) khi replay
+          offline đẩy toàn bộ mối đe dọa sang{" "}
+          <code className="font-mono-tech">ABSTAIN_NEEDS_REVIEW</code> để giữ 0%
+          khóa nhầm. Tier 3 chỉ gắn cờ{" "}
+          <strong className="bs-ink">yêu cầu</strong> sinh trắc học/eKYC như tín
+          hiệu social-engineering — hệ thống không xác thực khuôn mặt, không
           phát hiện deepfake/liveness và không truy cập camera.
         </CardContent>
       </Card>

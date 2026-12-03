@@ -38,8 +38,11 @@ open-licensed assets.
 
 Same model, threshold, decision policy, and samples; only the reference set
 changes. `threat_coverage_recall` counts `IMPOSTOR_SUSPECTED + ABSTAIN`.
+Note: the `Precision` column (JSON key `precision_at_k`) is overall Precision
+`TP / (TP + FP)` on auto-flagged `IMPOSTOR_SUSPECTED` (not ranked top-K
+Precision@K), so it is `N/A` whenever `TP + FP = 0` (`Recall = 0.0`).
 
-| Reference set | Precision@K | Recall | Threat coverage | False takedown | Abstain |
+| Reference set | Precision (`precision_at_k`) | Recall | Threat coverage | False takedown | Abstain |
 | :--- | :---: | :---: | :---: | :---: | :---: |
 | Old favicon starter (12) | 1.0 | 0.027 | 0.892 | 0.0 | 0.321 |
 | **High-res base (12) — runtime default** | N/A | 0.0 | **0.946** | 0.0 | 0.344 |
