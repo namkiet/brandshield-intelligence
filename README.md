@@ -37,14 +37,14 @@ Evaluated on [`benchmark/benchmark_results.json`](benchmark/benchmark_results.js
 **1. Model Comparison (`131` Samples Overall)**
 | Model | Samples | Precision@K | Threat Recall | False Takedown Risk | Abstain Rate | Median Latency |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **BrandShield Multimodal (4-Tier + Conformal Gate)** | `131` | **`100.0%`** | **`89.2%`** | **`0.0%`** | `32.1%` | `795.6 ms` |
-| *Lexical Baseline (Tier 1 only)* | `131` | `—` | `0.0%` | `0.0%` | `0.0%` | `2.1 ms` |
+| **BrandShield Multimodal (4-Tier + Conformal Gate)** | `131` | `—` | **`94.6%`** | **`0.0%`** | `34.4%` | `823.8 ms` |
+| *Lexical Baseline (Tier 1 only)* | `131` | `—` | `0.0%` | `0.0%` | `0.0%` | `2.2 ms` |
 
 **2. 2-Slice Breakdown (`BrandShield Multimodal`)**
 | Evaluation Slice | Samples | Precision@K | Threat Recall | False Takedown Risk | Abstain Rate | Median Latency |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Cross-Domain Public Split** (`LNU-Phish` + public benign) | `99` | **`100.0%`** | **`87.5%`** | **`0.0%`** | `37.4%` | `791.6 ms` |
-| **VN Fintech Hard-Negative Stress Test** | `32` | `—` | **`100.0%`** | **`0.0%`** | `15.6%` | `815.5 ms` |
+| **Cross-Domain Public Split** (`LNU-Phish` + public benign) | `99` | `—` | **`93.8%`** | **`0.0%`** | `40.4%` | `824.9 ms` |
+| **VN Fintech Hard-Negative Stress Test** | `32` | `—` | **`100.0%`** | **`0.0%`** | `15.6%` | `813.9 ms` |
 
 ---
 
@@ -109,10 +109,10 @@ cd backend; $env:PYTHONPATH="."; pytest tests -q
 - Entrypoints:
   - Local API dev: `uvicorn app.main:app --host 0.0.0.0 --port 7860` (`http://127.0.0.1:7860/api/docs`)
   - HF Spaces / Gradio entrypoint: `python app.py`
-  - Docker:
+  - Docker (from repository root):
     ```bash
-    docker build -t brandshield-backend ./backend
-    docker run -p 7860:7860 -e BRANDSHIELD_TRUST_PROXY=true brandshield-backend
+    docker build -f backend/Dockerfile -t brandshield-backend .
+    docker run --rm -p 7860:7860 -e BRANDSHIELD_TRUST_PROXY=true brandshield-backend
     ```
 
 ### 2. Frontend Setup (`frontend/`)
@@ -152,13 +152,13 @@ cd backend
 $env:PYTHONPATH="."; pytest tests -q
 python scripts/selfcheck_ssrf.py
 
-# Validate mock-sites & benchmark dataset integrity
-python scripts/test_mock_sites.py
-python benchmark/validate_dataset.py
+# Validate mock-sites & benchmark dataset integrity (from repo root)
+python -m unittest mock-sites/test_mock_sites.py
+python benchmark/validate_dataset.py --manifest-csv benchmark/ground_truth.csv --secondary-manifest-csv benchmark/secondary_phreshphish_manifest.csv
 python benchmark/evaluate.py --help
 
 # Optional: Seed 8 mock cases into a running local Backend
-node scripts/seed-demo-queue.mjs --base-url http://127.0.0.1:7860
+node frontend/scripts/seed-demo-queue.mjs --api-url http://127.0.0.1:7860
 ```
 
 </details>
@@ -247,7 +247,6 @@ Momo-Tech-Contest/
 ├── shared/       # Shared API contract (api_contract.json, API_CONTRACT.md)
 ├── benchmark/    # Offline dataset tooling, manifests, mock fixtures & live benchmark_results.json
 ├── mock-sites/   # 8 safe simulation sites (case-1..case-8) with forms locked
-├── scripts/      # Verification & demo seeding helpers
 └── docs/         # Positioning & compliance rules
 ```
 
