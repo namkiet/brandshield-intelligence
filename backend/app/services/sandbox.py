@@ -7,7 +7,9 @@ import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin, urlsplit, urlunsplit
+
+import httpx
 
 from playwright.async_api import (
     Browser,
@@ -195,6 +197,33 @@ if os.name != "nt":
     _LAUNCH_ARGS.append("--no-sandbox")
 
 
+def _build_pinned_request_args(
+    url: str,
+    pinned_ip: str,
+    headers: dict[str, str] | None = None,
+) -> tuple[str, dict[str, str], dict[str, str]]:
+    """Rewrite a validated URL to connect directly to `pinned_ip` while preserving Host & SNI."""
+    parts = urlsplit(url)
+    host_lit = f"[{pinned_ip}]" if ":" in pinned_ip else pinned_ip
+    pinned_netloc = f"{host_lit}:{parts.port}" if parts.port is not None else host_lit
+    pinned_url = urlunsplit((parts.scheme, pinned_netloc, parts.path or "/", parts.query, ""))
+    clean_headers = {
+        k: v
+        for k, v in (headers or {}).items()
+        if k.lower() not in {"host", "content-length", "connection"}
+    }
+    clean_headers["Host"] = parts.netloc
+    extensions = (
+        {"sni_hostname": parts.hostname}
+        if parts.scheme == "https" and parts.hostname
+        else {}
+    )
+    return pinned_url, clean_headers, extensions
+
+
+_STRIP_FULFILL_HEADERS = frozenset({"content-encoding", "content-length", "transfer-encoding"})
+
+
 def _first_line(exc: BaseException) -> str:
     lines = str(exc).strip().splitlines()
     return (lines[0] if lines else type(exc).__name__)[:300]
@@ -372,11 +401,12 @@ class BrowserManager:
         popup_tasks: list[asyncio.Task] = []
         dns_cache: dict[tuple[str, int], tuple[str, ...]] = {}
         dns_lock = asyncio.Lock()
+        pinned_client = httpx.AsyncClient(verify=False, follow_redirects=False, timeout=5.0)
         request_count = 0
         page = None
         _MAX_REDIRECT_HOPS = 5
 
-        async def _validate_url(raw_target: str) -> ParsedTarget:
+        async def _validate_url(raw_target: str) -> tuple[ParsedTarget, tuple[str, ...]]:
             parsed_target = self.guard.inspect_request(raw_target)
             key = (parsed_target.host_ascii, parsed_target.port)
             async with dns_lock:
@@ -386,9 +416,29 @@ class BrowserManager:
                     asyncio.to_thread(self.guard.validate_target, parsed_target),
                     timeout=5,
                 )
+                cached_ips = checked_target.resolved_ips
                 async with dns_lock:
-                    dns_cache[key] = checked_target.resolved_ips
-            return parsed_target
+                    dns_cache[key] = cached_ips
+            return parsed_target, cached_ips
+
+        async def _pinned_fetch(
+            url: str,
+            *,
+            method: str = "GET",
+            headers: dict[str, str] | None = None,
+            body: bytes | None = None,
+            pinned_ip: str,
+        ) -> httpx.Response:
+            pinned_url, clean_headers, extensions = _build_pinned_request_args(
+                url, pinned_ip, headers
+            )
+            return await pinned_client.request(
+                method,
+                pinned_url,
+                headers=clean_headers,
+                content=body,
+                extensions=extensions,
+            )
 
         async def handle_route(route, request) -> None:  # type: ignore[no-untyped-def]
             nonlocal request_count, blocked_count, budget_blocked_count
@@ -424,39 +474,53 @@ class BrowserManager:
                     await route.abort("blockedbyclient")
                     return
 
-                await _validate_url(url)
+                parsed_req, ips = await _validate_url(url)
 
-                # Fetch with max_redirects=0 and follow up to _MAX_REDIRECT_HOPS manually,
-                # validating every hop before connecting, so Chromium never receives a 3xx
-                # response whose subsequent hops would bypass context.route.
+                # Fetch with max_redirects=0 against the validated pinned IP and follow up to
+                # _MAX_REDIRECT_HOPS manually, validating every hop before connecting.
                 current_url = url
-                fetched = await route.fetch(max_redirects=0)
+                req_headers = await request.all_headers()
+                fetched = await _pinned_fetch(
+                    url,
+                    method=request.method,
+                    headers=req_headers,
+                    body=request.post_data_buffer,
+                    pinned_ip=parsed_req.host_ascii if parsed_req.is_ip_literal else ips[0],
+                )
                 hops = 0
-                while 300 <= fetched.status < 400 and hops < _MAX_REDIRECT_HOPS:
+                while 300 <= fetched.status_code < 400 and hops < _MAX_REDIRECT_HOPS:
                     loc_header = fetched.headers.get("location")
                     if not loc_header:
                         break
                     next_url = urljoin(current_url, loc_header)
                     blocked_url = next_url
-                    await _validate_url(next_url)
-                    next_method = "GET" if fetched.status in (301, 302, 303) else request.method
-                    fetched = await context.request.fetch(
+                    parsed_next, next_ips = await _validate_url(next_url)
+                    next_method = "GET" if fetched.status_code in (301, 302, 303) else request.method
+                    fetched = await _pinned_fetch(
                         next_url,
                         method=next_method,
-                        max_redirects=0,
-                        timeout=5000,
-                        fail_on_status_code=False,
+                        headers={"User-Agent": self.settings.user_agent},
+                        pinned_ip=parsed_next.host_ascii if parsed_next.is_ip_literal else next_ips[0],
                     )
                     current_url = next_url
                     hops += 1
 
-                if 300 <= fetched.status < 400 and fetched.headers.get("location"):
+                if 300 <= fetched.status_code < 400 and fetched.headers.get("location"):
                     raise GuardError(
                         "TOO_MANY_REDIRECTS",
                         f"Vượt quá {_MAX_REDIRECT_HOPS} bước chuyển hướng trong sandbox.",
                     )
 
-                await route.fulfill(response=fetched)
+                fulfill_headers = {
+                    k: v
+                    for k, v in fetched.headers.items()
+                    if k.lower() not in _STRIP_FULFILL_HEADERS
+                }
+                await route.fulfill(
+                    status=fetched.status_code,
+                    headers=fulfill_headers,
+                    body=fetched.content,
+                )
             except GuardError as exc:
                 blocked_count += 1
                 policy_blocked_count += 1
@@ -564,18 +628,17 @@ class BrowserManager:
             nav_url = target.normalized_url
             pre_hops = 0
             try:
-                await _validate_url(nav_url)
+                parsed_nav, nav_ips = await _validate_url(nav_url)
                 while pre_hops < _MAX_REDIRECT_HOPS:
-                    pre_resp = await context.request.fetch(
+                    pre_resp = await _pinned_fetch(
                         nav_url,
-                        max_redirects=0,
-                        timeout=min(5000, self.settings.nav_timeout_ms),
-                        fail_on_status_code=False,
+                        headers={"User-Agent": self.settings.user_agent},
+                        pinned_ip=parsed_nav.host_ascii if parsed_nav.is_ip_literal else nav_ips[0],
                     )
-                    if 300 <= pre_resp.status < 400 and pre_resp.headers.get("location"):
-                        doc_responses.append({"url": nav_url, "status": pre_resp.status})
+                    if 300 <= pre_resp.status_code < 400 and pre_resp.headers.get("location"):
+                        doc_responses.append({"url": nav_url, "status": pre_resp.status_code})
                         next_nav_url = urljoin(nav_url, pre_resp.headers["location"])
-                        await _validate_url(next_nav_url)
+                        parsed_nav, nav_ips = await _validate_url(next_nav_url)
                         nav_url = next_nav_url
                         pre_hops += 1
                     else:
@@ -765,7 +828,9 @@ class BrowserManager:
                 async def _probe_tls_timed(url: str) -> tuple[dict, float]:
                     probe_started = time.perf_counter()
                     try:
-                        result = await asyncio.to_thread(probe_tls, url)
+                        parsed_tls, ips = await _validate_url(url)
+                        pin = parsed_tls.host_ascii if parsed_tls.is_ip_literal else (ips[0] if ips else None)
+                        result = await asyncio.to_thread(probe_tls, url, pinned_ip=pin)
                     except Exception as exc:  # noqa: BLE001
                         result = {"error": _first_line(exc)}
                     return result, round((time.perf_counter() - probe_started) * 1000, 1)
@@ -899,6 +964,10 @@ class BrowserManager:
         finally:
             if tls_task is not None and not tls_task.done():
                 tls_task.cancel()
+            try:
+                await pinned_client.aclose()
+            except Exception:  # noqa: BLE001
+                pass
             if page is not None:
                 try:
                     await page.close()

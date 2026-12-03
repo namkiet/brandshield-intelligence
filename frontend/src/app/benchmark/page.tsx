@@ -280,6 +280,18 @@ export default function BenchmarkPage() {
         ))}
       </section>
 
+      <Card>
+        <CardContent className="py-3 text-[12px] bs-muted">
+          <strong className="bs-ink">Cách đọc chỉ số:</strong> Threat coverage
+          tính cả <code className="font-mono-tech">IMPOSTOR_SUSPECTED</code> và{" "}
+          <code className="font-mono-tech">ABSTAIN_NEEDS_REVIEW</code>; đây là{" "}
+          {readyReport.dataset_summary.total_samples} mẫu offline replay, không phải cam kết production. Tier 3 chỉ gắn
+          cờ <strong className="bs-ink">yêu cầu</strong> sinh trắc học/eKYC như
+          tín hiệu social-engineering — hệ thống không xác thực khuôn mặt, không
+          phát hiện deepfake/liveness và không truy cập camera.
+        </CardContent>
+      </Card>
+
       {availableSlices.length > 0 && (
         <section className="grid gap-3 md:grid-cols-2">
           {availableSlices.map(({ key, slice }) => {

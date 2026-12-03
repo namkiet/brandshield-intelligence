@@ -462,6 +462,10 @@ def test_audit_bg_supabase_sync_persists_screenshot_url_and_preserves_review(tmp
         resp = MagicMock()
         resp.status_code = 200
         resp.raise_for_status = MagicMock()
+        if "/object/sign/" in str(url):
+            resp.json.return_value = {"signedURL": f"/object/sign/scan-screenshots/{case_id}.png?token=signed"}
+        else:
+            resp.json.return_value = {}
         return resp
 
     def fake_patch(url, **kwargs):  # noqa: ANN001, ANN202
@@ -482,7 +486,7 @@ def test_audit_bg_supabase_sync_persists_screenshot_url_and_preserves_review(tmp
     with patch.object(httpx, "post", side_effect=fake_post), patch.object(httpx, "patch", side_effect=fake_patch):
         uploaded_url = store.upload_and_patch_screenshot_url(case_id, b"\x89PNG\r\n\x1a\nfake")
 
-    expected_url = f"https://fake.supabase.co/storage/v1/object/public/scan-screenshots/{case_id}.png"
+    expected_url = f"https://fake.supabase.co/storage/v1/object/sign/scan-screenshots/{case_id}.png?token=signed"
     assert uploaded_url == expected_url
     assert len(patched_bodies) == 1
     patch_body = patched_bodies[0]

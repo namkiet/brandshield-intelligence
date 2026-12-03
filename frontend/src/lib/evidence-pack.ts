@@ -1,4 +1,4 @@
-import { resolveArtifactUrl } from "@/lib/api";
+import { getApiAuthHeaders, resolveArtifactUrl } from "@/lib/api";
 import type { BoundingBox, ScanResult } from "@/lib/types";
 import {
   clampNormalizedBbox,
@@ -164,7 +164,13 @@ export async function renderScreenshotWithBboxes(
   if (!src || item.capture.status !== "OK") return null;
 
   try {
-    const res = await fetch(src, { mode: "cors" });
+    const authHeaders =
+      typeof getApiAuthHeaders === "function" ? getApiAuthHeaders() : {};
+    const fetchInit: RequestInit =
+      Object.keys(authHeaders).length > 0 && src.includes("/api/v1/")
+        ? { mode: "cors", headers: authHeaders }
+        : { mode: "cors" };
+    const res = await fetch(src, fetchInit);
     if (!res.ok) return null;
     const blob = await res.blob();
     const imgUrl = URL.createObjectURL(blob);

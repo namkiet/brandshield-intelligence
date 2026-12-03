@@ -70,8 +70,12 @@ class Settings:
     visual_max_candidates: int
     visual_min_score: int
     visual_torch_threads: int
+    visual_reference_dir: Path
+    visual_reference_include_variants: bool
     tier3_model_path: str
     groq_api_keys: tuple[str, ...] = ()
+    api_key: str | None = None
+    retention_days: int = 7
     version: str = "1.0.0"
 
 
@@ -153,5 +157,14 @@ def load_settings() -> Settings:
         visual_max_candidates=_env_int("BRANDSHIELD_VISUAL_MAX_CANDIDATES", 6),
         visual_min_score=_env_int("BRANDSHIELD_VISUAL_MIN_SCORE", 35),
         visual_torch_threads=_env_int("BRANDSHIELD_VISUAL_TORCH_THREADS", 4),
+        visual_reference_dir=Path(
+            os.getenv("BRANDSHIELD_REFERENCE_DIR")
+            or str(APP_DIR / "data" / "reference_brands")
+        ).expanduser().resolve(),
+        visual_reference_include_variants=_env_bool(
+            "BRANDSHIELD_REFERENCE_INCLUDE_VARIANTS", False
+        ),
         tier3_model_path=os.getenv("BRANDSHIELD_TIER3_MODEL_PATH", ""),
+        api_key=(os.getenv("BRANDSHIELD_API_KEY") or "").strip() or None,
+        retention_days=max(0, _env_int("BRANDSHIELD_RETENTION_DAYS", 7)),
     )

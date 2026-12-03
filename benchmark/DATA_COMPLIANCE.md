@@ -1,6 +1,6 @@
 # DATA COMPLIANCE — KHAI BÁO TUÂN THỦ DỮ LIỆU, BẢN QUYỀN & PHÁP LÝ (`v2.1.0`)
 
-**Ngày cập nhật:** 29/11/2026 | **Phạm vi:** `benchmark/` phục vụ **MoMo Tech Contest 2026** *(Tài liệu khai báo minh bạch; không thay thế thẩm định pháp lý độc lập).*
+**Ngày cập nhật:** 03/12/2026 | **Phạm vi:** `benchmark/` phục vụ **MoMo Tech Contest 2026** *(Tài liệu khai báo minh bạch; không thay thế thẩm định pháp lý độc lập).*
 
 ## 1. Thống kê Dữ liệu Thực tế
 - **Primary Multimodal Dataset (`benchmark/ground_truth.csv` — `131` mẫu):**
@@ -17,7 +17,7 @@
 | `DS-02-PHRESHPHISH` | `CC-BY-4.0` | Chỉ lưu `sha256` record ID | Không commit raw phishing HTML/URL sống; tái lập cục bộ qua `prepare_dataset.py`. |
 | `VN Benign Captures` | Public corporate/news pages | Chỉ lưu manifest & metadata | Chụp thụ động, không đăng nhập, không vượt CAPTCHA/WAF; giữ file ảnh/DOM cục bộ. |
 | `K1.2_MOCK_SITES` | Internal Contest Fixture | Có (`mock-sites/`) | Có banner MoMo Tech Contest, `noindex`, `preventDefault`. |
-| `12 Reference Brand Logos` | Corporate Trademarks (`SOURCE_VERIFIED`, `RIGHTS_UNVERIFIED`) | **KHÔNG** (`redistribution_allowed = false`) | Đã xác minh nguồn chính thức & SHA-256 (`logo_manifest.csv`), nhưng **chưa có văn bản cấp phép sử dụng/tái phân phối** -> lưu local-only, không đẩy lên Git hoặc gói chia sẻ công khai. |
+| `12 Reference Brand Logos` (+ high-res variants) | Corporate Trademarks (`SOURCE_VERIFIED`, `RIGHTS_UNVERIFIED`) | **KHÔNG** (`redistribution_allowed = false`) | Đã xác minh nguồn chính thức & SHA-256 (`logo_manifest.csv`), nhưng **chưa có văn bản cấp phép sử dụng/tái phân phối** -> không đóng gói/chia sẻ công khai; runtime production dùng private volume. Runtime mặc định chỉ nạp 12 PNG gốc; worktree hiện có 27 PNG high-res (12 gốc + 15 variant opt-in qua `BRANDSHIELD_REFERENCE_INCLUDE_VARIANTS=true`). Nếu repo sẽ public, phải gỡ khỏi cây public (và lịch sử nếu cần) hoặc giữ repo private. |
 
 ## 3. Phương pháp Gán nhãn & Xác minh Domain
 - **Offline Brand Annotation (`benchmark/brand_annotation.csv`):** Thực hiện hoàn toàn ngoại tuyến trên 40 mẫu phishing LNU-Phish bằng đọc tĩnh HTML text + quan sát ảnh lưu trữ cục bộ (không thực thi HTML, không dùng SigLIP 2 làm oracle, không gửi dữ liệu phishing tới API bên ngoài). Kết quả: `32` `AI_ASSISTED_PROVISIONAL`, `8` `HUMAN_REVIEW_REQUIRED` (`annotation_review_queue.csv`). Không tự động nâng cấp nhãn provisional thành Ground Truth xác minh độc lập.

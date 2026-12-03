@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import ipaddress
 import json
 import logging
@@ -9,7 +10,7 @@ import re
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -22,7 +23,7 @@ from .schemas import ReviewRequest, ScanRequest, ScanResult
 from .services.sandbox import BrowserManager
 from .services.scan_service import ScanRejectedError, ScanService
 from .services.url_guard import ScanRedactionContext, UrlGuard, sanitize_url
-from .storage import CaseStore
+from .storage import CaseStore, verify_artifact_token
 
 logging.basicConfig(
     level=logging.INFO,
@@ -81,7 +82,12 @@ async def lifespan(app: FastAPI):
         supabase_url=settings.supabase_url,
         supabase_key=settings.supabase_service_role_key,
         supabase_bucket=settings.supabase_storage_bucket,
+        retention_days=settings.retention_days,
+        api_key=settings.api_key,
     )
+    removed = await asyncio.to_thread(store.cleanup_expired)
+    if removed:
+        logger.info("Cleaned up %d expired scan cases on startup", removed)
     guard = UrlGuard(
         max_url_length=settings.max_url_length,
         allowed_ports=settings.allowed_ports,
@@ -220,7 +226,20 @@ async def scan(request: Request, payload: ScanRequest):
         ) from exc
 
 
-@app.get("/api/v1/cases")
+def _require_api_key(request: Request) -> None:
+    expected = getattr(getattr(request.app.state, "settings", None), "api_key", None) or settings.api_key
+    if not expected:
+        return
+    provided = (request.headers.get("x-api-key") or "").strip()
+    if not provided:
+        auth = (request.headers.get("authorization") or "").strip()
+        if auth.lower().startswith("bearer "):
+            provided = auth[7:].strip()
+    if not provided or not hmac.compare_digest(provided, expected):
+        raise HTTPException(status_code=401, detail="Unauthorized")
+
+
+@app.get("/api/v1/cases", dependencies=[Depends(_require_api_key)])
 async def list_cases(
     verdict: str | None = Query(default=None),
     review_status: str | None = Query(default=None),
@@ -237,7 +256,7 @@ async def list_cases(
     )
 
 
-@app.patch("/api/v1/cases/{case_id}/review")
+@app.patch("/api/v1/cases/{case_id}/review", dependencies=[Depends(_require_api_key)])
 async def review_case(case_id: str, payload: ReviewRequest) -> dict:
     if not _CASE_ID_RE.fullmatch(case_id):
         raise HTTPException(status_code=404, detail="Case not found")
@@ -287,7 +306,12 @@ async def get_brand_reference(brand_id: str):
 
 
 @app.get("/api/v1/artifacts/{case_id}/screenshot")
-async def get_screenshot(case_id: str):
+async def get_screenshot(case_id: str, request: Request):
+    expected = getattr(getattr(request.app.state, "settings", None), "api_key", None) or settings.api_key
+    if expected:
+        sig = request.query_params.get("sig", "")
+        if not (sig and verify_artifact_token(case_id, sig, expected)):
+            _require_api_key(request)
     if not _CASE_ID_RE.fullmatch(case_id):
         raise HTTPException(status_code=404, detail="Artifact not found")
     store: CaseStore = app.state.store
@@ -301,7 +325,7 @@ async def get_screenshot(case_id: str):
     )
 
 
-@app.get("/api/v1/artifacts/{case_id}/html")
+@app.get("/api/v1/artifacts/{case_id}/html", dependencies=[Depends(_require_api_key)])
 async def get_html(case_id: str):
     if not _CASE_ID_RE.fullmatch(case_id):
         raise HTTPException(status_code=404, detail="Artifact not found")

@@ -18,6 +18,11 @@ export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ||
   "https://namkiett-brandshield-backend.hf.space";
+const API_KEY = process.env.NEXT_PUBLIC_API_KEY || "";
+
+export function getApiAuthHeaders(): Record<string, string> {
+  return API_KEY ? { "x-api-key": API_KEY } : {};
+}
 
 export function resolveArtifactUrl(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -112,7 +117,15 @@ export async function fetchWithTimeoutAndRetry(
     }
 
     try {
-      const res = await fetch(input, { ...init, signal: attemptController.signal });
+      let requestInit: RequestInit = { ...init, signal: attemptController.signal };
+      if (API_KEY) {
+        const headers = new Headers(init.headers);
+        if (!headers.has("x-api-key")) {
+          headers.set("x-api-key", API_KEY);
+        }
+        requestInit = { ...requestInit, headers };
+      }
+      const res = await fetch(input, requestInit);
       clearTimeout(timer);
       if (callerSignal?.aborted) {
         throw callerSignal.reason ?? createAbortError();

@@ -59,7 +59,7 @@ def _not_before(cert: x509.Certificate) -> datetime:
     return cert.not_valid_before.replace(tzinfo=timezone.utc)
 
 
-def probe_tls(url: str, timeout: float = 3.0) -> dict:
+def probe_tls(url: str, timeout: float = 3.0, *, pinned_ip: str | None = None) -> dict:
     """Fetch certificate metadata without failing on invalid/self-signed certs."""
     parts = urlsplit(url)
     if parts.scheme != "https":
@@ -67,13 +67,14 @@ def probe_tls(url: str, timeout: float = 3.0) -> dict:
 
     host = parts.hostname or ""
     port = parts.port or 443
+    connect_host = pinned_ip or host
     result: dict = {"host": host, "port": port, "error": None}
 
     try:
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
-        with socket.create_connection((host, port), timeout=timeout) as raw_sock:
+        with socket.create_connection((connect_host, port), timeout=timeout) as raw_sock:
             with context.wrap_socket(raw_sock, server_hostname=host) as tls_sock:
                 der = tls_sock.getpeercert(binary_form=True)
                 result["protocol"] = tls_sock.version()
