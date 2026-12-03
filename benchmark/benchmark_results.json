@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-03T08:31:30.846952+07:00",
+  "generated_at": "2026-12-03T12:58:27.361555+07:00",
   "is_mock_preview": false,
   "dataset_summary": {
     "total_samples": 131,
@@ -23,16 +23,16 @@
       "recall": 0.0,
       "false_takedown_risk": 0.0,
       "abstain_rate": 0.0,
-      "median_latency_ms": 2.4
+      "median_latency_ms": 2.2
     },
     "brandshield_multimodal": {
       "name": "BrandShield AI (3 Tầng + lightgbm-calibrated-v1 + Abstain)",
       "precision_at_k": null,
       "recall": 0.0,
-      "threat_coverage_recall": 0.919,
+      "threat_coverage_recall": 0.946,
       "false_takedown_risk": 0.0,
-      "abstain_rate": 0.336,
-      "median_latency_ms": 975.9
+      "abstain_rate": 0.344,
+      "median_latency_ms": 823.8
     }
   },
   "slices": {
@@ -48,15 +48,15 @@
         "recall": 0.0,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.0,
-        "median_latency_ms": 2.4
+        "median_latency_ms": 2.3
       },
       "brandshield_multimodal": {
         "precision_at_k": null,
         "recall": 0.0,
-        "threat_coverage_recall": 0.906,
+        "threat_coverage_recall": 0.938,
         "false_takedown_risk": 0.0,
-        "abstain_rate": 0.394,
-        "median_latency_ms": 993.4
+        "abstain_rate": 0.404,
+        "median_latency_ms": 824.9
       }
     },
     "vn_fintech_hard_negative_stress_test": {
@@ -71,7 +71,7 @@
         "recall": 0.0,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.0,
-        "median_latency_ms": 2.1
+        "median_latency_ms": 1.8
       },
       "brandshield_multimodal": {
         "precision_at_k": null,
@@ -79,7 +79,7 @@
         "threat_coverage_recall": 1.0,
         "false_takedown_risk": 0.0,
         "abstain_rate": 0.156,
-        "median_latency_ms": 853.8
+        "median_latency_ms": 813.9
       }
     }
   },
@@ -95,8 +95,8 @@
         "samples": 27,
         "domain_groups": 26,
         "false_takedown_risk": 0.0,
-        "threat_coverage_recall": 0.9,
-        "abstain_rate": 0.333
+        "threat_coverage_recall": 1.0,
+        "abstain_rate": 0.37
       },
       {
         "fold": 1,
