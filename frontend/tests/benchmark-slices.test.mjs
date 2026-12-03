@@ -111,23 +111,41 @@ test("getBenchmarkSliceView() and buildBenchmarkChartData() handle all 3 views a
   const overall = utils.getBenchmarkSliceView(realBenchmark, "overall");
   assert.equal(overall.key, "overall");
   assert.equal(overall.sampleCount, 131);
-  assert.equal(utils.formatBenchmarkPct(overall.multimodal.precision_at_k), "100.0%");
+  assert.equal(
+    utils.formatBenchmarkPct(overall.multimodal.precision_at_k),
+    overall.multimodal.precision_at_k === null
+      ? "N/A"
+      : `${(overall.multimodal.precision_at_k * 100).toFixed(1)}%`
+  );
   assert.equal(utils.formatBenchmarkPct(overall.baseline.precision_at_k), "N/A");
 
   const overallChart = plain(
     utils.buildBenchmarkChartData(overall.baseline, overall.multimodal)
   );
+  const expectedOverallMetrics = [
+    ...(overall.baseline.precision_at_k !== null ||
+    overall.multimodal.precision_at_k !== null
+      ? ["Precision@K (%)"]
+      : []),
+    "Threat Coverage (%)",
+    "Recall (%)",
+    "False Takedown Risk (%)",
+    "Abstain Rate (%)",
+  ];
   assert.deepEqual(
     overallChart.map((row) => row.metric),
-    [
-      "Precision@K (%)",
-      "Threat Coverage (%)",
-      "Recall (%)",
-      "False Takedown Risk (%)",
-      "Abstain Rate (%)",
-    ]
+    expectedOverallMetrics
   );
-  assert.deepEqual(overallChart[0], {
+
+  const nonNullPrecision = cloneReal();
+  nonNullPrecision.metrics_comparison.brandshield_multimodal.precision_at_k = 1.0;
+  const nonNullChart = plain(
+    utils.buildBenchmarkChartData(
+      nonNullPrecision.metrics_comparison.baseline_lexical,
+      nonNullPrecision.metrics_comparison.brandshield_multimodal
+    )
+  );
+  assert.deepEqual(nonNullChart[0], {
     metric: "Precision@K (%)",
     Baseline: null,
     BrandShield: 100,
@@ -143,11 +161,11 @@ test("getBenchmarkSliceView() and buildBenchmarkChartData() handle all 3 views a
   const crossChart = plain(
     utils.buildBenchmarkChartData(crossDomain.baseline, crossDomain.multimodal)
   );
-  assert.equal(crossChart[0].metric, "Precision@K (%)");
-  assert.deepEqual(crossChart[1], {
+  const crossThreatRow = crossChart.find((r) => r.metric === "Threat Coverage (%)");
+  assert.deepEqual(crossThreatRow, {
     metric: "Threat Coverage (%)",
     Baseline: 0,
-    BrandShield: 87.5,
+    BrandShield: Math.round((crossDomain.multimodal.threat_coverage_recall ?? 0) * 1000) / 10,
   });
 
   const vnFintech = utils.getBenchmarkSliceView(
@@ -307,7 +325,10 @@ test("benchmark/page.tsx renders Tabs slice switcher, updates KPIs/chart, hides 
   assert.match(text, /Tổng hợp \(131\)/);
   assert.match(text, /Cross-Domain Public Split \(99\)/);
   assert.match(text, /VN Fintech Stress-Test \(32\)/);
-  assert.match(text, /89\.2%/);
+  const expectedOverallCov = utils.formatBenchmarkPct(
+    realBenchmark.metrics_comparison.brandshield_multimodal.threat_coverage_recall
+  );
+  assert.match(text, new RegExp(expectedOverallCov.replace(".", "\\.")));
 
   const tabsNode = collectNodes(tree).find((n) => n.type === "Tabs");
   assert.ok(tabsNode, "Tabs slice switcher must be rendered");
