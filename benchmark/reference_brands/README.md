@@ -28,6 +28,9 @@
 - Public availability does **not** grant redistribution rights.
 - All 12 brand logos are corporate trademarks: `permission_status = LOCAL_INTERNAL_RESEARCH_ONLY`, `redistribution_allowed = false`.
 - **For Nam (Backend Integration):** Load `local_logos/<brand_id>.png` locally or in private runtime storage (e.g., HF Space secrets/volume); **do NOT commit corporate trademark logo binaries to public Git repositories** without written permission from the respective rights holders.
+- **Runtime switch:** `BRANDSHIELD_REFERENCE_DIR` points Tier 2 at a private directory. The loader accepts flat `<brand_id>.png` files or a `local_logos/` staging subdirectory, and deduplicates byte-identical variants.
+- **Verified staging:** `prepare_reference_assets.py --validation-only` checks source SHA-256 against `logo_manifest.csv`; without `--validation-only` it copies verified files to `<output-dir>/local_logos/` for the private runtime. The source manifest hash applies to the unmodified download, not to runtime re-encodes.
+- **Benchmark note:** the 12 high-res base logos scored better than the old favicons and better than the 27-image (and earlier 49-image) variant kits (threat coverage `0.946` vs `0.892` / `0.919` on the 131-sample replay). The runtime loader therefore uses the base 12 by default; `<brand_id>__<variant>.png` files are opt-in via `BRANDSHIELD_REFERENCE_INCLUDE_VARIANTS=true`. See `backend/app/data/reference_brands/README.md` for the A/B table.
 
 ## 5. Deliverables Index
 - `brands.verified.json` — Verified brand dictionary & allowlist (100% `brands.json` schema parity).
