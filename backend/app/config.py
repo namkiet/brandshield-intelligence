@@ -74,6 +74,8 @@ class Settings:
     visual_reference_include_variants: bool
     tier3_model_path: str
     groq_api_keys: tuple[str, ...] = ()
+    api_key: str | None = None
+    retention_days: int = 7
     version: str = "1.0.0"
 
 
@@ -163,4 +165,6 @@ def load_settings() -> Settings:
             "BRANDSHIELD_REFERENCE_INCLUDE_VARIANTS", False
         ),
         tier3_model_path=os.getenv("BRANDSHIELD_TIER3_MODEL_PATH", ""),
+        api_key=(os.getenv("BRANDSHIELD_API_KEY") or "").strip() or None,
+        retention_days=max(0, _env_int("BRANDSHIELD_RETENTION_DAYS", 7)),
     )

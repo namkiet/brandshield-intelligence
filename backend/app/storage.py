@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import logging
 import sqlite3
@@ -32,6 +34,24 @@ def _to_utc_iso(value: str | datetime) -> str:
         return raw
 
 
+def sign_artifact_token(case_id: str, api_key: str, *, ttl_s: int = 3600) -> str:
+    exp = int(time.time()) + max(60, int(ttl_s))
+    mac = hmac.new(api_key.encode("utf-8"), f"{case_id}:{exp}".encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+    return f"{exp}.{mac}"
+
+
+def verify_artifact_token(case_id: str, token: str, api_key: str) -> bool:
+    exp_str, sep, mac = (token or "").strip().partition(".")
+    if not sep or not exp_str.isdigit() or int(exp_str) < int(time.time()):
+        return False
+    expected = hmac.new(
+        api_key.encode("utf-8"),
+        f"{case_id}:{exp_str}".encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()[:24]
+    return hmac.compare_digest(mac, expected)
+
+
 class CaseStore:
     """Case & artifact store: uses Supabase Postgres/Storage when configured, SQLite locally."""
 
@@ -42,6 +62,8 @@ class CaseStore:
         supabase_url: str | None = None,
         supabase_key: str | None = None,
         supabase_bucket: str = "scan-screenshots",
+        retention_days: int = 7,
+        api_key: str | None = None,
     ) -> None:
         self.data_dir = data_dir
         self.screenshots_dir = data_dir / "screenshots"
@@ -55,6 +77,8 @@ class CaseStore:
         self.supabase_url = sb_url or None
         self.supabase_key = supabase_key or None
         self.supabase_bucket = supabase_bucket or "scan-screenshots"
+        self.retention_days = max(0, int(retention_days))
+        self.api_key = (api_key or "").strip() or None
         self._sb_counts_cache: tuple[float, dict[str, int]] | None = None
         self._sb_counts_ttl_s: float = 15.0
         self._init_db()
@@ -529,6 +553,21 @@ class CaseStore:
         if existing is None:
             return None
 
+        if self.supabase_enabled:
+            try:
+                sb_resp = httpx.get(
+                    f"{self.supabase_url}/rest/v1/scan_cases",
+                    headers=self._sb_headers(),
+                    params={"case_id": f"eq.{case_id}", "select": "payload", "limit": "1"},
+                    timeout=5.0,
+                )
+                sb_resp.raise_for_status()
+                sb_rows = sb_resp.json()
+                if sb_rows and isinstance(sb_rows[0], dict) and isinstance(sb_rows[0].get("payload"), dict):
+                    existing = dict(sb_rows[0]["payload"])
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Supabase update_review pre-fetch failed: %s", type(exc).__name__)
+
         reviewed_at = datetime.now(VN_TZ).isoformat()
         review_obj = {
             "status": status,
@@ -569,7 +608,13 @@ class CaseStore:
         self._sb_counts_cache = None
         return {"case_id": case_id, "review": review_obj}
 
-    def upload_screenshot_to_supabase(self, case_id: str, png: bytes) -> str | None:
+    def upload_screenshot_to_supabase(
+        self,
+        case_id: str,
+        png: bytes,
+        *,
+        signed_ttl_s: int | None = None,
+    ) -> str | None:
         if not self.supabase_enabled:
             return None
         try:
@@ -583,10 +628,67 @@ class CaseStore:
                 content=png,
                 timeout=8.0,
             ).raise_for_status()
-            return f"{self.supabase_url}/storage/v1/object/public/{self.supabase_bucket}/{obj_path}"
+            ttl = (
+                max(3600, self.retention_days * 86400)
+                if signed_ttl_s is None
+                else max(60, int(signed_ttl_s))
+            )
+            sign_resp = httpx.post(
+                f"{self.supabase_url}/storage/v1/object/sign/{self.supabase_bucket}/{obj_path}",
+                headers=self._sb_headers(),
+                json={"expiresIn": ttl},
+                timeout=5.0,
+            )
+            sign_resp.raise_for_status()
+            raw_signed = (sign_resp.json() or {}).get("signedURL")
+            if not isinstance(raw_signed, str) or not raw_signed.strip():
+                return None
+            signed_path = raw_signed.strip()
+            if signed_path.startswith("http://") or signed_path.startswith("https://"):
+                return signed_path
+            if not signed_path.startswith("/"):
+                signed_path = "/" + signed_path
+            if not signed_path.startswith("/storage/v1/"):
+                signed_path = f"/storage/v1{signed_path}"
+            return f"{self.supabase_url}{signed_path}"
         except Exception as exc:  # noqa: BLE001
             logger.warning("Supabase screenshot upload failed: %s", type(exc).__name__)
             return None
+
+    def cleanup_expired(self, *, retention_days: int | None = None) -> int:
+        days = self.retention_days if retention_days is None else max(0, int(retention_days))
+        if days <= 0:
+            return 0
+        cutoff_iso = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        expired_ids: list[str] = []
+        with self._connect() as connection:
+            rows = connection.execute("SELECT case_id, scanned_at FROM scan_cases").fetchall()
+            for row in rows:
+                if _to_utc_iso(row["scanned_at"]) < cutoff_iso:
+                    expired_ids.append(row["case_id"])
+            for idx in range(0, len(expired_ids), 500):
+                batch = expired_ids[idx : idx + 500]
+                placeholders = ",".join("?" for _ in batch)
+                connection.execute(
+                    f"DELETE FROM scan_cases WHERE case_id IN ({placeholders})",
+                    tuple(batch),
+                )
+        for cid in expired_ids:
+            (self.screenshots_dir / f"{cid}.png").unlink(missing_ok=True)
+            (self.html_dir / f"{cid}.html").unlink(missing_ok=True)
+
+        if self.supabase_enabled:
+            try:
+                httpx.delete(
+                    f"{self.supabase_url}/rest/v1/scan_cases",
+                    headers=self._sb_headers(),
+                    params={"scanned_at": f"lt.{cutoff_iso}"},
+                    timeout=5.0,
+                ).raise_for_status()
+                self._sb_counts_cache = None
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Supabase retention cleanup failed: %s", type(exc).__name__)
+        return len(expired_ids)
 
     def save_screenshot(
         self,
@@ -601,7 +703,11 @@ class CaseStore:
             uploaded = self.upload_screenshot_to_supabase(case_id, png)
             if uploaded is not None:
                 return uploaded
-        return f"/api/v1/artifacts/{case_id}/screenshot"
+        base_url = f"/api/v1/artifacts/{case_id}/screenshot"
+        if self.api_key:
+            ttl = max(3600, self.retention_days * 86400)
+            return f"{base_url}?sig={sign_artifact_token(case_id, self.api_key, ttl_s=ttl)}"
+        return base_url
 
     def save_html(self, case_id: str, html: str) -> Path:
         path = self.html_dir / f"{case_id}.html"

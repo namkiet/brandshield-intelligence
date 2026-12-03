@@ -304,7 +304,9 @@ def _extract_url_secrets(raw_url: str, *, salt: bytes) -> dict[str, str]:
         if not v:
             return
         token = _token_for(v)
-        if len(v) < 4:
+        # Short plain words (e.g. ?auth=momo) must only match as key=value pairs,
+        # otherwise global substring replacement corrupts domains like momo.vn.
+        if len(v) < 4 or (len(v) < 8 and v.isalpha()):
             if key:
                 secrets[f"{key}={v}"] = f"{key}={token}"
             return
@@ -426,6 +428,21 @@ class ScanRedactionContext:
                 out = out.replace(secret, self._mapping[secret])
         return out
 
+    _PRESERVED_DICT_KEYS = frozenset(
+        {
+            "registered_domain",
+            "final_host",
+            "brand_id",
+            "brand_name",
+            "matched_brand",
+            "official_domain",
+            "verdict",
+            "case_id",
+            "source",
+            "review_status",
+        }
+    )
+
     def redact_obj(self, obj: object):  # noqa: ANN201
         if not self._mapping:
             return obj
@@ -437,7 +454,9 @@ class ScanRedactionContext:
             return tuple(self.redact_obj(item) for item in obj)
         if isinstance(obj, dict):
             return {
-                (self.redact_text(k) if isinstance(k, str) else k): self.redact_obj(v)
+                (self.redact_text(k) if isinstance(k, str) else k): (
+                    v if isinstance(k, str) and k in self._PRESERVED_DICT_KEYS else self.redact_obj(v)
+                )
                 for k, v in obj.items()
             }
         return obj
