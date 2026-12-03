@@ -21,59 +21,57 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { VerdictBadge } from "@/components/shared/verdict-badge";
 import { getBenchmark, USE_MOCK } from "@/lib/api";
+import {
+  buildBenchmarkChartData,
+  formatBenchmarkPct,
+  getBenchmarkSliceView,
+  isUsableReport,
+  type BenchmarkSliceKey,
+} from "@/lib/benchmark-utils";
 import { MOCK_BENCHMARK } from "@/lib/mock-data";
-import type { BenchmarkReport } from "@/lib/types";
+import type { BenchmarkMetricSet, BenchmarkReport } from "@/lib/types";
 
 type BenchmarkStatus = "loading" | "error" | "not-ready" | "ready";
 
-function isUsableReport(
-  report: BenchmarkReport | null | undefined
-): report is BenchmarkReport {
-  if (!report || !report.dataset_summary || !report.metrics_comparison) {
-    return false;
-  }
+type SliceMetricValues = Omit<BenchmarkMetricSet, "name">;
 
-  const dataset = report.dataset_summary;
-  const { baseline_lexical: baseline, brandshield_multimodal: multimodal } =
-    report.metrics_comparison;
-  const datasetCounts = [
-    dataset.total_samples,
-    dataset.impostor_count,
-    dataset.benign_count,
-    dataset.ambiguous_count,
-  ];
-  const metricValues = [
-    baseline?.recall,
-    baseline?.false_takedown_risk,
-    baseline?.abstain_rate,
-    baseline?.median_latency_ms,
-    multimodal?.recall,
-    multimodal?.false_takedown_risk,
-    multimodal?.abstain_rate,
-    multimodal?.median_latency_ms,
-  ];
-  const validPrecision = (v: unknown) =>
-    v === null || (typeof v === "number" && Number.isFinite(v));
+const SLICE_DEFINITIONS: ReadonlyArray<{
+  key: Exclude<BenchmarkSliceKey, "overall">;
+  tabLabel: string;
+}> = [
+  { key: "cross_domain_public_split", tabLabel: "Cross-Domain Public Split" },
+  {
+    key: "vn_fintech_hard_negative_stress_test",
+    tabLabel: "VN Fintech Stress-Test",
+  },
+];
 
-  return (
-    typeof dataset.split_strategy === "string" &&
-    dataset.split_strategy.trim().length > 0 &&
-    datasetCounts.every(
-      (value) => typeof value === "number" && Number.isFinite(value) && value >= 0
-    ) &&
-    dataset.total_samples > 0 &&
-    typeof baseline?.name === "string" &&
-    baseline.name.trim().length > 0 &&
-    typeof multimodal?.name === "string" &&
-    multimodal.name.trim().length > 0 &&
-    validPrecision(baseline?.precision_at_k) &&
-    validPrecision(multimodal?.precision_at_k) &&
-    metricValues.every((value) => typeof value === "number" && Number.isFinite(value)) &&
-    Array.isArray(report.failure_cases)
-  );
-}
+const SLICE_CARD_METRICS: ReadonlyArray<{
+  label: string;
+  format: (metrics: SliceMetricValues) => string;
+}> = [
+  {
+    label: "Threat Coverage",
+    format: (m) => formatBenchmarkPct(m.threat_coverage_recall ?? m.recall),
+  },
+  { label: "Precision@K", format: (m) => formatBenchmarkPct(m.precision_at_k) },
+  { label: "Recall", format: (m) => formatBenchmarkPct(m.recall) },
+  {
+    label: "False Takedown",
+    format: (m) => formatBenchmarkPct(m.false_takedown_risk),
+  },
+  { label: "Abstain Rate", format: (m) => formatBenchmarkPct(m.abstain_rate) },
+  {
+    label: "Median Latency",
+    format: (m) =>
+      m.median_latency_ms >= 1000
+        ? `${(m.median_latency_ms / 1000).toFixed(2)}s`
+        : `${m.median_latency_ms}ms`,
+  },
+];
 
 export default function BenchmarkPage() {
   const [report, setReport] = useState<BenchmarkReport | null>(
@@ -83,6 +81,7 @@ export default function BenchmarkPage() {
     USE_MOCK ? "ready" : "loading"
   );
   const [retryKey, setRetryKey] = useState(0);
+  const [activeSlice, setActiveSlice] = useState<BenchmarkSliceKey>("overall");
 
   useEffect(() => {
     if (USE_MOCK) return;
@@ -155,199 +154,202 @@ export default function BenchmarkPage() {
     );
   }
 
-  const base = readyReport.metrics_comparison.baseline_lexical;
-  const multi = readyReport.metrics_comparison.brandshield_multimodal;
-  const fmtPct = (v: number | null | undefined) =>
-    v === null || v === undefined ? "N/A" : `${(v * 100).toFixed(1)}%`;
-  // Precision is N/A (null) when a detector predicts no impostor at all; such a bar is
-  // omitted instead of being drawn as a misleading 0%.
-  const precisionRows =
-    base.precision_at_k === null && multi.precision_at_k === null
-      ? []
-      : [
-          {
-            metric: "Precision@K (%)",
-            Baseline:
-              base.precision_at_k === null ? null : Math.round(base.precision_at_k * 1000) / 10,
-            BrandShield:
-              multi.precision_at_k === null
-                ? null
-                : Math.round(multi.precision_at_k * 1000) / 10,
-          },
-        ];
-  const chartData: { metric: string; Baseline: number | null; BrandShield: number | null }[] = [
-    ...precisionRows,
-    ...(typeof multi.threat_coverage_recall === "number"
-      ? [
-          {
-            metric: "Threat Coverage (%)",
-            Baseline: Math.round(base.recall * 1000) / 10,
-            BrandShield: Math.round(multi.threat_coverage_recall * 1000) / 10,
-          },
-        ]
-      : []),
+  const sliceView = getBenchmarkSliceView(readyReport, activeSlice);
+  const activeKey = sliceView.key;
+  const base = sliceView.baseline;
+  const multi = sliceView.multimodal;
+  const chartData = buildBenchmarkChartData(base, multi);
+
+  const availableSlices = SLICE_DEFINITIONS.flatMap(({ key, tabLabel }) => {
+    const slice = readyReport.slices?.[key];
+    return slice ? [{ key, tabLabel, slice }] : [];
+  });
+
+  const kpiCards = [
     {
-      metric: "Recall (%)",
-      Baseline: Math.round(base.recall * 1000) / 10,
-      BrandShield: Math.round(multi.recall * 1000) / 10,
+      title: "Threat Coverage",
+      primary: formatBenchmarkPct(multi.threat_coverage_recall ?? multi.recall),
+      secondary: `Baseline ${formatBenchmarkPct(
+        base.threat_coverage_recall ?? base.recall
+      )}`,
     },
     {
-      metric: "False Takedown Risk (%)",
-      Baseline: Math.round(base.false_takedown_risk * 1000) / 10,
-      BrandShield: Math.round(multi.false_takedown_risk * 1000) / 10,
+      title: "Precision@K",
+      primary: formatBenchmarkPct(multi.precision_at_k),
+      secondary: `Baseline ${formatBenchmarkPct(base.precision_at_k)}`,
     },
     {
-      metric: "Abstain Rate (%)",
-      Baseline: Math.round(base.abstain_rate * 1000) / 10,
-      BrandShield: Math.round(multi.abstain_rate * 1000) / 10,
+      title: "False Takedown Risk",
+      primary: formatBenchmarkPct(multi.false_takedown_risk),
+      secondary: `Baseline ${formatBenchmarkPct(base.false_takedown_risk)}`,
+    },
+    {
+      title: "Abstain Rate",
+      primary: formatBenchmarkPct(multi.abstain_rate),
+      secondary: "Đẩy chuyên viên duyệt",
+    },
+    {
+      title: "Median Latency",
+      primary: `${(multi.median_latency_ms / 1000).toFixed(2)}s`,
+      secondary: `Tầng 1: ${base.median_latency_ms}ms`,
     },
   ];
+
+  const showMockBanner = USE_MOCK || readyReport.is_mock_preview;
 
   return (
     <div className="space-y-5 bs-enter">
       <section className="space-y-1.5 border-b bs-border pb-4">
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="muted">Validation · Benchmark Lab</Badge>
-          {(USE_MOCK || readyReport.is_mock_preview) && (
-            <Badge variant="abstain">Mock Preview · dữ liệu minh họa, không phải kết quả đo</Badge>
+          {showMockBanner && (
+            <Badge variant="abstain">
+              Mock Preview · dữ liệu minh họa, không phải kết quả đo
+            </Badge>
           )}
         </div>
         <h1 className="text-[22px] font-semibold tracking-tight bs-ink">
           Đối sánh Baseline (Tầng 1) vs. BrandShield AI (3 Tầng + Abstain)
         </h1>
         <p className="text-[13px] bs-muted">
-          Tập kiểm thử {readyReport.dataset_summary.total_samples} mẫu (
-          {readyReport.dataset_summary.impostor_count} Impostor ·{" "}
-          {readyReport.dataset_summary.benign_count} Benign/Hard Negative ·{" "}
-          {readyReport.dataset_summary.ambiguous_count} Ambiguous) — chiến lược tách{" "}
-          <code className="font-mono-tech">{readyReport.dataset_summary.split_strategy}</code>.
+          {activeKey === "overall" ? (
+            <>
+              Tập kiểm thử {sliceView.sampleCount} mẫu ({sliceView.impostorCount}{" "}
+              Impostor · {sliceView.benignCount} Benign/Hard Negative ·{" "}
+              {sliceView.ambiguousCount} Ambiguous)
+              {typeof readyReport.dataset_summary.visual_evaluated_samples ===
+              "number"
+                ? ` · ${readyReport.dataset_summary.visual_evaluated_samples} mẫu đánh giá thị giác`
+                : ""}{" "}
+              — chiến lược tách{" "}
+              <code className="font-mono-tech">{sliceView.scopeNote}</code>.
+            </>
+          ) : (
+            <>
+              <strong className="bs-ink">{sliceView.label}</strong>:{" "}
+              {sliceView.sampleCount} mẫu ({sliceView.impostorCount} Impostor ·{" "}
+              {sliceView.benignCount} Benign/Hard Negative ·{" "}
+              {sliceView.ambiguousCount} Ambiguous) — {sliceView.scopeNote}
+            </>
+          )}
         </p>
       </section>
 
-      {(USE_MOCK || readyReport.is_mock_preview) && (
+      {showMockBanner && (
         <Card>
           <CardContent className="py-3 text-[13px] bs-muted">
-            Bản xem trước minh họa; các chỉ số bên dưới không phải kết quả benchmark đã đo.
+            Bản xem trước minh họa; các chỉ số bên dưới không phải kết quả
+            benchmark đã đo.
           </CardContent>
         </Card>
       )}
 
-      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card>
-          <CardHeader className="pb-1">
-            <CardTitle className="text-[12px] bs-muted">Precision@K</CardTitle>
-          </CardHeader>
-          <CardContent className="flex items-baseline justify-between">
-            <span className="font-mono-tech text-[24px] font-semibold bs-ink">
-              {fmtPct(multi.precision_at_k)}
-            </span>
-            <span className="font-mono-tech text-[12px] bs-muted">
-              Baseline {fmtPct(base.precision_at_k)}
-            </span>
-          </CardContent>
-        </Card>
+      {availableSlices.length > 0 && (
+        <Tabs
+          value={activeKey}
+          onValueChange={(value) => setActiveSlice(value as BenchmarkSliceKey)}
+        >
+          <TabsList aria-label="Chọn lát cắt benchmark" className="flex-wrap">
+            <TabsTrigger value="overall">
+              Tổng hợp ({readyReport.dataset_summary.total_samples})
+            </TabsTrigger>
+            {availableSlices.map(({ key, tabLabel, slice }) => (
+              <TabsTrigger key={key} value={key}>
+                {tabLabel} ({slice.sample_count})
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      )}
 
-        <Card>
-          <CardHeader className="pb-1">
-            <CardTitle className="text-[12px] bs-muted">False Takedown Risk</CardTitle>
-          </CardHeader>
-          <CardContent className="flex items-baseline justify-between">
-            <span className="font-mono-tech text-[24px] font-semibold bs-ink">
-              {(multi.false_takedown_risk * 100).toFixed(1)}%
-            </span>
-            <span className="font-mono-tech text-[12px] bs-muted">
-              Baseline {(base.false_takedown_risk * 100).toFixed(1)}%
-            </span>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-1">
-            <CardTitle className="text-[12px] bs-muted">Abstain Rate</CardTitle>
-          </CardHeader>
-          <CardContent className="flex items-baseline justify-between">
-            <span className="font-mono-tech text-[24px] font-semibold bs-ink">
-              {(multi.abstain_rate * 100).toFixed(1)}%
-            </span>
-            <span className="text-[12px] bs-muted">Đẩy chuyên viên duyệt</span>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-1">
-            <CardTitle className="text-[12px] bs-muted">Median Latency</CardTitle>
-          </CardHeader>
-          <CardContent className="flex items-baseline justify-between">
-            <span className="font-mono-tech text-[24px] font-semibold bs-ink">
-              {(multi.median_latency_ms / 1000).toFixed(2)}s
-            </span>
-            <span className="font-mono-tech text-[12px] bs-muted">
-              Tầng 1: {base.median_latency_ms}ms
-            </span>
-          </CardContent>
-        </Card>
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {kpiCards.map((kpi) => (
+          <Card key={kpi.title}>
+            <CardHeader className="pb-1">
+              <CardTitle className="text-[12px] bs-muted">{kpi.title}</CardTitle>
+            </CardHeader>
+            <CardContent className="flex items-baseline justify-between gap-2">
+              <span className="font-mono-tech text-[24px] font-semibold bs-ink">
+                {kpi.primary}
+              </span>
+              <span className="font-mono-tech text-[12px] bs-muted">
+                {kpi.secondary}
+              </span>
+            </CardContent>
+          </Card>
+        ))}
       </section>
 
-      {readyReport.slices && (
+      {availableSlices.length > 0 && (
         <section className="grid gap-3 md:grid-cols-2">
-          {[
-            readyReport.slices.cross_domain_public_split,
-            readyReport.slices.vn_fintech_hard_negative_stress_test,
-          ]
-            .filter((s): s is NonNullable<typeof s> => Boolean(s))
-            .map((slice) => (
-              <Card key={slice.label}>
+          {availableSlices.map(({ key, slice }) => {
+            const isActive = activeKey === key;
+            return (
+              <Card
+                key={key}
+                onClick={() => setActiveSlice(key)}
+                className={
+                  isActive
+                    ? "cursor-pointer border-[var(--bs-accent)] ring-1 ring-[var(--bs-accent)] transition-colors"
+                    : "cursor-pointer transition-colors hover:border-[var(--bs-border-strong)]"
+                }
+              >
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-[14px]">{slice.label}</CardTitle>
+                  <div className="flex items-start justify-between gap-2">
+                    <CardTitle className="text-[14px]">{slice.label}</CardTitle>
+                    <button
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActiveSlice(key);
+                      }}
+                      className={
+                        isActive
+                          ? "shrink-0 rounded-[4px] bg-[var(--bs-accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--bs-accent)]"
+                          : "shrink-0 rounded-[4px] bs-panel px-2 py-0.5 text-[11px] font-medium bs-muted hover:bs-ink"
+                      }
+                    >
+                      {isActive ? "Đang xem" : "Xem lát cắt"}
+                    </button>
+                  </div>
                   <p className="text-[12px] bs-muted">{slice.scope_note}</p>
+                  <p className="font-mono-tech text-[11px] bs-muted">
+                    Mẫu: {slice.sample_count} ({slice.impostor_count} Imp ·{" "}
+                    {slice.benign_count} Ben · {slice.ambiguous_count} Amb)
+                  </p>
                 </CardHeader>
-                <CardContent className="grid grid-cols-2 gap-2 text-[12px]">
-                  <div>
-                    <span className="bs-muted">Mẫu:</span>{" "}
-                    <span className="font-mono-tech font-medium">
-                      {slice.sample_count} ({slice.impostor_count} Imp · {slice.benign_count} Ben ·{" "}
-                      {slice.ambiguous_count} Amb)
+                <CardContent>
+                  <div className="grid grid-cols-[1fr_auto_auto] gap-x-4 gap-y-1.5 text-[12px]">
+                    <span className="font-medium bs-muted">Chỉ số</span>
+                    <span className="text-right font-medium bs-muted">
+                      Baseline
                     </span>
-                  </div>
-                  <div>
-                    <span className="bs-muted">Precision@K:</span>{" "}
-                    <span className="font-mono-tech font-medium">
-                      {fmtPct(slice.brandshield_multimodal.precision_at_k)}
+                    <span className="text-right font-medium bs-ink">
+                      BrandShield
                     </span>
-                  </div>
-                  <div>
-                    <span className="bs-muted">Threat Coverage:</span>{" "}
-                    <span className="font-mono-tech font-medium">
-                      {fmtPct(slice.brandshield_multimodal.threat_coverage_recall)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="bs-muted">False Takedown:</span>{" "}
-                    <span className="font-mono-tech font-medium">
-                      {fmtPct(slice.brandshield_multimodal.false_takedown_risk)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="bs-muted">Abstain Rate:</span>{" "}
-                    <span className="font-mono-tech font-medium">
-                      {fmtPct(slice.brandshield_multimodal.abstain_rate)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="bs-muted">Median Latency:</span>{" "}
-                    <span className="font-mono-tech font-medium">
-                      {(slice.brandshield_multimodal.median_latency_ms / 1000).toFixed(2)}s
-                    </span>
+                    {SLICE_CARD_METRICS.map((row) => (
+                      <div key={row.label} className="contents">
+                        <span className="bs-muted">{row.label}</span>
+                        <span className="text-right font-mono-tech bs-muted">
+                          {row.format(slice.baseline_lexical)}
+                        </span>
+                        <span className="text-right font-mono-tech font-medium bs-ink">
+                          {row.format(slice.brandshield_multimodal)}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 </CardContent>
               </Card>
-            ))}
+            );
+          })}
         </section>
       )}
 
       <Card>
         <CardHeader>
-          <CardTitle>Biểu đồ đối sánh chỉ số (%)</CardTitle>
+          <CardTitle>Biểu đồ đối sánh chỉ số (%) — {sliceView.label}</CardTitle>
         </CardHeader>
         <CardContent className="h-[300px] w-full">
           <ResponsiveContainer width="100%" height="100%">
@@ -384,7 +386,8 @@ export default function BenchmarkPage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            Failure Cases & Phân tích giới hạn ({readyReport.failure_cases.length})
+            Failure Cases & Phân tích giới hạn (
+            {readyReport.failure_cases.length})
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
@@ -398,32 +401,39 @@ export default function BenchmarkPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {readyReport.failure_cases.length ? readyReport.failure_cases.map((fc) => (
-                <TableRow key={fc.sample_id}>
-                  <TableCell className="font-mono-tech text-[12px] bs-ink">
-                    {fc.sample_id}
-                  </TableCell>
-                  <TableCell className="max-w-[260px] text-[13px] bs-ink">
-                    {fc.scenario}
-                  </TableCell>
-                  <TableCell className="space-y-1">
-                    <div className="font-mono-tech text-[11px] bs-muted">
-                      True: {fc.true_label}
-                    </div>
-                    <VerdictBadge verdict={fc.predicted_verdict} mode="short" />
-                  </TableCell>
-                  <TableCell className="text-[12px] bs-muted">
-                    <div>
-                      <strong className="bs-ink">Nguyên nhân:</strong> {fc.root_cause}
-                    </div>
-                    <div className="mt-1">
-                      <strong className="bs-ink">Khắc phục:</strong> {fc.mitigation}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              )) : (
+              {readyReport.failure_cases.length ? (
+                readyReport.failure_cases.map((fc) => (
+                  <TableRow key={fc.sample_id}>
+                    <TableCell className="font-mono-tech text-[12px] bs-ink">
+                      {fc.sample_id}
+                    </TableCell>
+                    <TableCell className="max-w-[260px] text-[13px] bs-ink">
+                      {fc.scenario}
+                    </TableCell>
+                    <TableCell className="space-y-1">
+                      <div className="font-mono-tech text-[11px] bs-muted">
+                        True: {fc.true_label}
+                      </div>
+                      <VerdictBadge verdict={fc.predicted_verdict} mode="short" />
+                    </TableCell>
+                    <TableCell className="text-[12px] bs-muted">
+                      <div>
+                        <strong className="bs-ink">Nguyên nhân:</strong>{" "}
+                        {fc.root_cause}
+                      </div>
+                      <div className="mt-1">
+                        <strong className="bs-ink">Khắc phục:</strong>{" "}
+                        {fc.mitigation}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : (
                 <TableRow>
-                  <TableCell colSpan={4} className="py-6 text-center text-[13px] bs-muted">
+                  <TableCell
+                    colSpan={4}
+                    className="py-6 text-center text-[13px] bs-muted"
+                  >
                     Báo cáo không ghi nhận failure case.
                   </TableCell>
                 </TableRow>

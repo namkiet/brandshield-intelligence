@@ -551,9 +551,13 @@
       "is_mock_preview": true,
       "dataset_summary": {
         "total_samples": 120,
+        "visual_evaluated_samples": 120,
         "impostor_count": 55,
         "benign_count": 50,
         "ambiguous_count": 15,
+        "cross_domain_public_count": 90,
+        "vn_fintech_stress_count": 30,
+        "tier3_model": "lightgbm-calibrated-v1",
         "split_strategy": "GroupKFold(n_splits=5) by domain_group"
       },
       "metrics_comparison": {
@@ -569,9 +573,58 @@
           "name": "BrandShield AI (3 Tầng + Abstain)",
           "precision_at_k": 0.94,
           "recall": 0.91,
+          "threat_coverage_recall": 0.94,
           "false_takedown_risk": 0.04,
           "abstain_rate": 0.12,
           "median_latency_ms": 2150
+        }
+      },
+      "slices": {
+        "cross_domain_public_split": {
+          "label": "Cross-Domain Public Split (Mock Preview, 90 mẫu)",
+          "scope_note": "Tập minh họa cross-domain ngoài từ điển thương hiệu VN.",
+          "sample_count": 90,
+          "impostor_count": 45,
+          "benign_count": 35,
+          "ambiguous_count": 10,
+          "baseline_lexical": {
+            "precision_at_k": 0.72,
+            "recall": 0.62,
+            "false_takedown_risk": 0.24,
+            "abstain_rate": 0.0,
+            "median_latency_ms": 17
+          },
+          "brandshield_multimodal": {
+            "precision_at_k": 0.94,
+            "recall": 0.90,
+            "threat_coverage_recall": 0.93,
+            "false_takedown_risk": 0.04,
+            "abstain_rate": 0.13,
+            "median_latency_ms": 2120
+          }
+        },
+        "vn_fintech_hard_negative_stress_test": {
+          "label": "VN Fintech Hard-Negative Stress-Test (Mock Preview, 30 mẫu)",
+          "scope_note": "Tập minh họa thương hiệu VN, báo chí/TMĐT hard-negative và trang giả mạo.",
+          "sample_count": 30,
+          "impostor_count": 10,
+          "benign_count": 15,
+          "ambiguous_count": 5,
+          "baseline_lexical": {
+            "precision_at_k": 0.68,
+            "recall": 0.70,
+            "false_takedown_risk": 0.16,
+            "abstain_rate": 0.0,
+            "median_latency_ms": 19
+          },
+          "brandshield_multimodal": {
+            "precision_at_k": 0.95,
+            "recall": 0.92,
+            "threat_coverage_recall": 0.96,
+            "false_takedown_risk": 0.03,
+            "abstain_rate": 0.10,
+            "median_latency_ms": 2210
+          }
         }
       },
       "failure_cases": [
