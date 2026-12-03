@@ -215,6 +215,15 @@ def test_issue_21_visual_matcher_avoids_unrelated_bank_false_match_on_momo_page(
     res_vibrant = matcher.match(buf.getvalue(), dom_vibrant, "design.example.com")
     assert res_vibrant["brand_match"] is None or res_vibrant["brand_match"]["brand_id"] != "vib"
 
+    # Multi-variant references for the same brand must compute margin against OTHER brands, not self-variants
+    matcher._ref_brand_ids = ["momo", "momo", "agribank"]
+    matcher._ref_embeddings = np.eye(3, dtype=np.float32)
+    matcher._embed = lambda crops: np.array([[0.90, 0.89, 0.65] for _ in crops], dtype=np.float32)  # type: ignore[method-assign]
+    res_multi = matcher.match(buf.getvalue(), dom, "fake-momo.xyz")
+    assert res_multi["brand_match"] is not None
+    assert res_multi["brand_match"]["brand_id"] == "momo"
+    assert res_multi["brand_match"]["margin"] >= 0.24
+
 
 def test_issue_27_scan_rate_limit_returns_429(monkeypatch: pytest.MonkeyPatch) -> None:
     from fastapi.testclient import TestClient

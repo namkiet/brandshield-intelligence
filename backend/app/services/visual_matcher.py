@@ -222,9 +222,12 @@ class VisualMatcher:
             order = np.argsort(row)[::-1]
             best_index = int(order[0])
             best_similarity = float(row[best_index])
-            second_similarity = float(row[int(order[1])]) if len(order) > 1 else 0.0
-            margin = best_similarity - second_similarity
             brand_id = self._ref_brand_ids[best_index]
+            second_similarity = max(
+                (float(row[int(i)]) for i in order if self._ref_brand_ids[int(i)] != brand_id),
+                default=0.0,
+            )
+            margin = best_similarity - second_similarity
             brand = self._brands[brand_id]
             score = _similarity_score(best_similarity, margin)
 
