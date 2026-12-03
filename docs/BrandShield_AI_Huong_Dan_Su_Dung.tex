@@ -1,0 +1,115 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage{fontspec}
+\setmainfont{Arial}
+\usepackage[a4paper,top=1.3cm,bottom=1.3cm,left=1.5cm,right=1.5cm]{geometry}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{tabularx}
+\usepackage{booktabs}
+\usepackage{titlesec}
+\usepackage{fontawesome5}
+
+% MoMo-inspired & Tech palette
+\definecolor{momoPink}{HTML}{A50064}
+\definecolor{momoDark}{HTML}{1E1B2E}
+\definecolor{bgLight}{HTML}{FBF5F9}
+\definecolor{borderGray}{HTML}{E5E7EB}
+\definecolor{textMuted}{HTML}{4B5563}
+\definecolor{accentBlue}{HTML}{2563EB}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=momoPink,
+    urlcolor=accentBlue,
+    pdftitle={BrandShield AI - Hướng dẫn sử dụng (MoMo TechDay 2026)},
+    pdfauthor={BrandShield AI Team}
+}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\titleformat{\section}{\large\bfseries\color{momoPink}}{}{0em}{}[\vspace{-6pt}\rule{\linewidth}{0.8pt}]
+\titlespacing*{\section}{0pt}{8pt}{5pt}
+
+\begin{document}
+
+% Header Banner
+\begin{tcolorbox}[
+    colback=momoDark,
+    colframe=momoDark,
+    arc=4pt,
+    boxrule=0pt,
+    left=12pt, right=12pt, top=10pt, bottom=10pt
+]
+    \begin{minipage}[c]{0.72\linewidth}
+        {\LARGE \bfseries \color{white} BrandShield AI} \\[3pt]
+        {\small \color{white!85} Nền tảng phát hiện giả mạo thương hiệu \& lừa đảo Fintech đa phương thức}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[c]{0.25\linewidth}
+        \raggedleft
+        \colorbox{momoPink}{\color{white}\bfseries\small\ MoMo TechDay 2026\ } \\[4pt]
+        {\scriptsize \color{white!75} Tài liệu hướng dẫn sử dụng}
+    \end{minipage}
+\end{tcolorbox}
+
+% Quick Access Box
+\begin{tcolorbox}[
+    colback=bgLight,
+    colframe=momoPink,
+    arc=4pt,
+    boxrule=1pt,
+    left=10pt, right=10pt, top=7pt, bottom=7pt
+]
+    \textbf{\color{momoPink}\faLink\ TRUY CẬP TRỰC TUYẾN NGAY (KHÔNG CẦN ĐĂNG NHẬP)} \\[3pt]
+    \begin{tabularx}{\linewidth}{@{}lX@{}}
+        \textbf{Ứng dụng Web (Live):} & \url{https://brandshield-intelligence.vercel.app} \\
+        \textbf{8 Trang mô phỏng an toàn:} & \url{https://namkiet.github.io/brandshield-intelligence/} \\
+        \textbf{Tài liệu API (Swagger):} & \url{https://namkiett-brandshield-backend.hf.space/api/docs} \\
+        \textbf{Mã nguồn (GitHub):} & \url{https://github.com/namkiet/brandshield-intelligence}
+    \end{tabularx}
+\end{tcolorbox}
+
+\section{1. Tổng quan giải pháp}
+\textbf{BrandShield AI} bảo vệ các thương hiệu Fintech, ví điện tử và ngân hàng tại Việt Nam trước các trang web giả mạo thương hiệu (zero-day brand impersonation), tên miền nhái (lookalike domains) và trang lừa đảo đánh cắp thông tin/mã QR. Thay vì chỉ dựa vào blacklist tĩnh, hệ thống sử dụng trình duyệt cô lập (Playwright) để dựng trang thực tế, phân tích qua \textbf{4 tầng bằng chứng} (DNS/TLS \& Lexical $\rightarrow$ Nhận diện Logo bằng SigLIP 2 $\rightarrow$ Ý định DOM bằng LightGBM $\rightarrow$ Tóm tắt phân tích bởi LLM) và đưa ra quyết định qua \textbf{cổng 3 chiều} (\texttt{IMPOSTOR\_SUSPECTED}, \texttt{ABSTAIN\_NEEDS\_REVIEW}, \texttt{BENIGN}) nhằm giảm thiểu tối đa rủi ro gỡ nhầm.
+
+\section{2. Hướng dẫn trải nghiệm 2 phân hệ chính}
+\begin{enumerate}[leftmargin=14pt, itemsep=3pt, topsep=2pt]
+    \item \textbf{On-Demand Scan (Kiểm tra nhanh URL):}
+    \begin{itemize}[leftmargin=12pt, itemsep=1pt, topsep=1pt]
+        \item Truy cập \url{https://brandshield-intelligence.vercel.app} $\rightarrow$ chọn tab \textbf{On-Demand Scan}.
+        \item Dán URL công khai vào ô \texttt{https://...}, hoặc bấm trực tiếp vào một trong \textbf{8 Kịch bản mẫu 1-Click} (ví dụ \textit{Ca 1: Nhận thưởng giả MoMo + 6 ô OTP} $\dots$ \textit{Ca 8}), chọn nguồn tiếp nhận và nhấn \textbf{Quét ngay}.
+        \item \textbf{Cách đọc kết quả:} Xem \textbf{Risk Score} (0--100), nhãn kết luận, mã \textbf{SHA-256} và phần \textbf{Tóm tắt bằng chứng AI (Grounded)} giải thích rõ 3 tầng:
+        \begin{itemize}[leftmargin=10pt, itemsep=0pt, topsep=1pt]
+            \item \textit{Tầng 1 (Lexical):} Phân tích cấu trúc tên miền, dấu hiệu nhái thương hiệu (typosquatting) và đối chiếu Allowlist.
+            \item \textit{Tầng 2 (Visual):} Nhận diện logo thương hiệu trên ảnh chụp màn hình bằng SigLIP 2 và mức độ tương đồng thị giác.
+            \item \textit{Tầng 3 (Intention):} Đánh giá ý định đánh cắp dữ liệu trên DOM (form nhập OTP, mật khẩu, CCCD, thẻ, mã QR).
+        \end{itemize}
+        \item Nhấn \textbf{Mở SecOps Case Detail} để chuyển sang trang hồ sơ chi tiết.
+    \end{itemize}
+
+    \item \textbf{SecOps Triage (Hàng đợi rà soát \& Phê duyệt HITL):}
+    \begin{itemize}[leftmargin=12pt, itemsep=1pt, topsep=1pt]
+        \item \textbf{Bước 1 — Tổng quan \& Lọc:} Chọn tab \textbf{SecOps Triage}, nhìn 3 biểu đồ tròn (\textit{By Verdict / By State / By Source}) hoặc thanh tìm kiếm trong \textbf{Hàng đợi hồ sơ SecOps} để lọc ca cần duyệt (có thể bấm \textbf{Simulate CT Logs / CSKH Feed} để tạo thêm dữ liệu mẫu).
+        \item \textbf{Bước 2 — Xem bằng chứng:} Bấm \textbf{Chi tiết} ở cuối dòng hồ sơ. Nhìn khung trái để kiểm tra \textbf{Ảnh chụp Sandbox \& Lớp phủ Bounding Box} (chuyển chế độ \textit{Tất cả khung / Chỉ Logo / Chỉ Form / Ẩn khung}, bấm \textit{Phóng to}) cùng các thẻ chi tiết Tầng 1--3, chứng chỉ TLS và chuỗi chuyển hướng.
+        \item \textbf{Bước 3 — Phê duyệt \& Xuất báo cáo:} Nhìn khung phải (\textbf{Tóm tắt AI \& Phê duyệt HITL}), nhập ghi chú (nếu có), bấm quyết định (\textbf{Xác nhận giả mạo}, \textbf{Không phải mạo danh}, hoặc \textbf{Theo dõi thêm}), và bấm \texttt{.PDF} / \texttt{.JSON} ở mục \textbf{Evidence Pack} để tải hồ sơ chứng cứ.
+    \end{itemize}
+\end{enumerate}
+
+\section{3. Lưu ý an toàn \& Bảo mật}
+\begin{itemize}[leftmargin=14pt, itemsep=2pt, topsep=1pt]
+    \item \textbf{Chống SSRF:} Hệ thống chỉ quét các URL HTTP/HTTPS công khai hoặc trang mô phỏng an toàn; tự động chặn địa chỉ IP nội bộ/private network.
+    \item \textbf{Quyền riêng tư:} Không thu thập dữ liệu cá nhân (PII) hay thông tin đăng nhập; dữ liệu quét tự động hết hạn sau \textbf{15 phút}.
+\end{itemize}
+
+\vfill
+\begin{center}
+    \color{textMuted}\footnotesize \textit{BrandShield AI — MoMo TechDay 2026 | Liên kết sử dụng trực tiếp: \url{https://brandshield-intelligence.vercel.app}}
+\end{center}
+
+\end{document}
