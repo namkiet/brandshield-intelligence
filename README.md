@@ -35,16 +35,16 @@
 Evaluated on [`benchmark/benchmark_results.json`](benchmark/benchmark_results.json) using 5-fold domain-grouped cross-validation (`130` domain groups, `dup:DUP-001` leakage guard):
 
 **1. Model Comparison (`131` Samples Overall)**
-| Model | Samples | Precision@K | Threat Recall | False Takedown Risk | Abstain Rate | Median Latency |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **BrandShield Multimodal (4-Tier + Conformal Gate)** | `131` | `—` | **`94.6%`** | **`0.0%`** | `34.4%` | `823.8 ms` |
-| *Lexical Baseline (Tier 1 only)* | `131` | `—` | `0.0%` | `0.0%` | `0.0%` | `2.2 ms` |
+| Model | Samples | Threat Recall | False Takedown Risk | Abstain Rate | Median Latency |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **BrandShield Multimodal (4-Tier + Conformal Gate)** | `131` | **`94.6%`** | **`0.0%`** | `34.4%` | `823.8 ms` |
+| *Lexical Baseline (Tier 1 only)* | `131` | `0.0%` | `0.0%` | `0.0%` | `2.2 ms` |
 
 **2. 2-Slice Breakdown (`BrandShield Multimodal`)**
-| Evaluation Slice | Samples | Precision@K | Threat Recall | False Takedown Risk | Abstain Rate | Median Latency |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Cross-Domain Public Split** (`LNU-Phish` + public benign) | `99` | `—` | **`93.8%`** | **`0.0%`** | `40.4%` | `824.9 ms` |
-| **VN Fintech Hard-Negative Stress Test** | `32` | `—` | **`100.0%`** | **`0.0%`** | `15.6%` | `813.9 ms` |
+| Evaluation Slice | Samples | Threat Recall | False Takedown Risk | Abstain Rate | Median Latency |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Cross-Domain Public Split** (`LNU-Phish` + public benign) | `99` | **`93.8%`** | **`0.0%`** | `40.4%` | `824.9 ms` |
+| **VN Fintech Hard-Negative Stress Test** | `32` | **`100.0%`** | **`0.0%`** | `15.6%` | `813.9 ms` |
 
 ---
 
