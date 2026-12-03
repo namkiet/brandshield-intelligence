@@ -10,7 +10,7 @@ import React, {
 } from "react";
 import { INITIAL_MOCK_CASES } from "@/lib/mock-data";
 import { checkHealth, getCases, USE_MOCK } from "@/lib/api";
-import type { CaseReview, ScanResult } from "@/lib/types";
+import type { CaseReview, CasesListResponse, ScanResult } from "@/lib/types";
 
 export type ThemeMode = "dark" | "light";
 
@@ -20,6 +20,9 @@ interface AppContextValue {
   demoLoggedIn: boolean;
   toggleDemoAuth: () => void;
   cases: ScanResult[];
+  casesTotal: number | null;
+  summaryCounts: CasesListResponse["summary_counts"] | null;
+  casesVersion: number;
   casesLoading: boolean;
   casesError: string | null;
   refreshCases: () => Promise<void>;
@@ -37,6 +40,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [cases, setCases] = useState<ScanResult[]>(
     USE_MOCK ? INITIAL_MOCK_CASES : []
   );
+  const [casesTotal, setCasesTotal] = useState<number | null>(
+    USE_MOCK ? INITIAL_MOCK_CASES.length : null
+  );
+  const [summaryCounts, setSummaryCounts] = useState<CasesListResponse["summary_counts"] | null>(null);
+  const [casesVersion, setCasesVersion] = useState(0);
   const [casesLoading, setCasesLoading] = useState(!USE_MOCK);
   const [casesError, setCasesError] = useState<string | null>(null);
   const [activeScan, setActiveScan] = useState<ScanResult | null>(
@@ -70,6 +78,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           : item;
       });
       setCases(items);
+      setCasesTotal(Math.max(response.total, items.length));
+      setSummaryCounts(response.summary_counts);
+      setCasesVersion((v) => v + 1);
       setActiveScan((previous) =>
         items.find((item) => item.case_id === previous?.case_id) ?? items[0] ?? null
       );
@@ -136,11 +147,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!USE_MOCK) setCasesError(null);
     setCases((prev) => {
       const exists = prev.some((c) => c.case_id === result.case_id);
+      if (!exists) {
+        setCasesTotal((t) => (t === null ? null : t + 1));
+      }
       if (exists) {
         return prev.map((c) => (c.case_id === result.case_id ? result : c));
       }
       return [result, ...prev];
     });
+    setCasesVersion((v) => v + 1);
     setActiveScan((previous) => previous?.case_id === result.case_id ? result : previous);
   }, []);
 
@@ -152,6 +167,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCases((prev) =>
       prev.map((c) => (c.case_id === caseId ? { ...c, review } : c))
     );
+    setCasesVersion((v) => v + 1);
     setActiveScan((prev) =>
       prev?.case_id === caseId ? { ...prev, review } : prev
     );
@@ -175,6 +191,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         demoLoggedIn,
         toggleDemoAuth,
         cases,
+        casesTotal,
+        summaryCounts,
+        casesVersion,
         casesLoading,
         casesError,
         refreshCases,

@@ -137,6 +137,7 @@ export default function OnDemandScanPage() {
               <option value="CSKH_REPORT">CSKH_REPORT (Báo cáo CSKH)</option>
               <option value="QR_GATEWAY">QR_GATEWAY (QR Camera)</option>
               <option value="CT_LOGS">CT_LOGS (SSL Watchlist)</option>
+              <option value="THREAT_INTEL">THREAT_INTEL (Tình báo mối đe dọa)</option>
             </select>
             <Button type="submit" disabled={scanning}>
               <Search className="h-4 w-4" aria-hidden="true" />
