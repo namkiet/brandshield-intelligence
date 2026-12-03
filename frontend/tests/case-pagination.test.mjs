@@ -243,3 +243,85 @@ test("detail restarts missing-case lookup on route changes and distinguishes API
   fail = false; ui.button("Thử tải lại").props.onClick(); ui.render(); await ui.settle();
   assert.match(ui.text(), /Không tìm thấy hồ sơ/);
 });
+
+test("remounting CasesPage reuses fresh cache without refetching and revalidates in background on mutation", async () => {
+  let fetches = 0;
+  let version = 0;
+  const cached = [];
+  const api = apiWith(async (input) => {
+    fetches += 1;
+    const url = new URL(input);
+    return Response.json(page(Number(url.searchParams.get("offset")), 50, 10));
+  });
+
+  // Use a single loaded module so module-level casesPageCache persists across remounts.
+  let activeSlots = [];
+  let cursor = 0, dirty = false, effects = [], tree;
+  const react = {
+    useState(initial) {
+      const index = cursor++;
+      if (!(index in activeSlots)) activeSlots[index] = typeof initial === "function" ? initial() : initial;
+      return [activeSlots[index], (next) => {
+        const value = typeof next === "function" ? next(activeSlots[index]) : next;
+        if (!Object.is(value, activeSlots[index])) { activeSlots[index] = value; dirty = true; }
+      }];
+    },
+    useRef(initial) {
+      const index = cursor++;
+      if (!(index in activeSlots)) activeSlots[index] = { current: initial };
+      return activeSlots[index];
+    },
+    useEffect(effect, deps) {
+      const index = cursor++;
+      const previous = activeSlots[index];
+      if (!previous || deps.some((value, i) => !Object.is(value, previous.deps[i]))) {
+        effects.push(() => { previous?.cleanup?.(); activeSlots[index] = { deps, cleanup: effect() }; });
+      }
+    },
+  };
+  const Comp = load("src/app/cases/page.tsx", {
+    react,
+    "react/jsx-runtime": { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
+    "@/lib/api": api,
+    "@/components/providers/app-provider": {
+      useAppState: () => ({ cases: cached, casesTotal: null, summaryCounts: null, casesVersion: version, upsertCase() {}, setActiveScan() {} }),
+    },
+    "@/lib/mock-data": { SOURCE_META: {}, SIMULATED_FEED_PRESETS: [] },
+    "@/lib/utils": {
+      getDisplayUrl: (url) => url,
+      parseUrlParts: (url) => ({ host: new URL(url).host, path: new URL(url).pathname }),
+      formatTimeUtc7: (value) => value,
+    },
+  }).default;
+  const textOf = (node) => {
+    if (node == null || typeof node === "boolean") return "";
+    if (typeof node !== "object") return String(node);
+    if (Array.isArray(node)) return node.map(textOf).join("");
+    return textOf(node.props?.children);
+  };
+  const runRender = () => {
+    do { dirty = false; cursor = 0; effects = []; tree = Comp(); effects.forEach((run) => run()); } while (dirty);
+    return textOf(tree);
+  };
+
+  // First mount fetches once.
+  runRender();
+  assert.equal(fetches, 1);
+  await new Promise(setImmediate);
+  assert.match(runRender(), /1–10 \/ 10/);
+
+  // Remount with fresh cache -> instant render, zero extra fetch.
+  activeSlots = [];
+  assert.match(runRender(), /1–10 \/ 10/);
+  assert.equal(fetches, 1);
+
+  // Mutation bumps version -> remount still shows cached data immediately (no spinner), then revalidates in background.
+  version = 1;
+  activeSlots = [];
+  const textDuringRevalidate = runRender();
+  assert.match(textDuringRevalidate, /1–10 \/ 10/);
+  assert.doesNotMatch(textDuringRevalidate, /Đang tải trang/);
+  assert.equal(fetches, 2);
+  await new Promise(setImmediate);
+  assert.match(runRender(), /1–10 \/ 10/);
+});

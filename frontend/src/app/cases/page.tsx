@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   CheckCircle2,
@@ -39,10 +39,71 @@ import { SIMULATED_FEED_PRESETS, SOURCE_META } from "@/lib/mock-data";
 import type {
   CasesListResponse,
   ReviewStatus,
+  ScanResult,
   ScanSource,
   Verdict,
 } from "@/lib/types";
 import { formatTimeUtc7, getDisplayUrl, parseUrlParts } from "@/lib/utils";
+
+type CasesQuery = {
+  verdict: Verdict | "ALL";
+  review_status: ReviewStatus | "ALL";
+  offset: number;
+};
+
+const CASES_PAGE_LIMIT = 50;
+const CASES_CACHE_TTL_MS = 60_000;
+const casesPageCache = new Map<
+  string,
+  { response: CasesListResponse; fetchedAt: number; version: number }
+>();
+
+function getQueryKey(q: CasesQuery): string {
+  return `${q.verdict}|${q.review_status}|${q.offset}`;
+}
+
+function patchResponseItems(
+  response: CasesListResponse,
+  cachedCases: ScanResult[]
+): CasesListResponse {
+  if (cachedCases.length === 0) return response;
+  const byId = new Map(cachedCases.map((item) => [item.case_id, item]));
+  let changed = false;
+  const items = response.items.map((item) => {
+    const fresh = byId.get(item.case_id);
+    if (fresh && fresh !== item) {
+      changed = true;
+      return fresh;
+    }
+    return item;
+  });
+  return changed ? { ...response, items } : response;
+}
+
+function seedDefaultResponse(
+  q: CasesQuery,
+  cachedCases: ScanResult[],
+  casesTotal: number | null,
+  summaryCounts: CasesListResponse["summary_counts"] | null
+): CasesListResponse | null {
+  if (
+    q.verdict !== "ALL" ||
+    q.review_status !== "ALL" ||
+    q.offset !== 0 ||
+    cachedCases.length === 0 ||
+    casesTotal === null ||
+    summaryCounts === null
+  ) {
+    return null;
+  }
+  return {
+    total: casesTotal,
+    limit: CASES_PAGE_LIMIT,
+    offset: 0,
+    summary_counts: summaryCounts,
+    items: cachedCases.slice(0, CASES_PAGE_LIMIT),
+  };
+}
 
 const ALL_SOURCES: ScanSource[] = [
   "CT_LOGS",
@@ -166,13 +227,20 @@ function DonutSummaryCard({
 }
 
 export default function CasesPage() {
-  const { cases: cachedCases, upsertCase, setActiveScan } = useAppState();
+  const {
+    cases: cachedCases,
+    casesTotal = null,
+    summaryCounts: appSummaryCounts = null,
+    casesVersion = 0,
+    upsertCase,
+    setActiveScan,
+  } = useAppState();
   const [mounted, setMounted] = useState(false);
-  const [query, setQuery] = useState<{
-    verdict: Verdict | "ALL";
-    review_status: ReviewStatus | "ALL";
-    offset: number;
-  }>({ verdict: "ALL", review_status: "ALL", offset: 0 });
+  const [query, setQuery] = useState<CasesQuery>({
+    verdict: "ALL",
+    review_status: "ALL",
+    offset: 0,
+  });
   const verdictFilter = query.verdict;
   const reviewFilter = query.review_status;
   const setVerdictFilter = (verdict: Verdict | "ALL") =>
@@ -181,11 +249,25 @@ export default function CasesPage() {
     setQuery((prev) => ({ ...prev, review_status, offset: 0 }));
   const [sourceFilter, setSourceFilter] = useState<ScanSource | "ALL">("ALL");
   const [pageState, setPageState] = useState<{
-    query: typeof query;
+    query: CasesQuery;
     response: CasesListResponse | null;
     error: string | null;
     loading: boolean;
-  }>({ query, response: null, error: null, loading: !USE_MOCK });
+  }>(() => {
+    if (USE_MOCK) {
+      return { query, response: null, error: null, loading: false };
+    }
+    const cached = casesPageCache.get(getQueryKey(query));
+    const initialResponse = cached
+      ? patchResponseItems(cached.response, cachedCases)
+      : seedDefaultResponse(query, cachedCases, casesTotal, appSummaryCounts);
+    return {
+      query,
+      response: initialResponse,
+      error: null,
+      loading: !initialResponse,
+    };
+  });
   const [refreshKey, setRefreshKey] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [simulating, setSimulating] = useState(false);
@@ -193,29 +275,64 @@ export default function CasesPage() {
   const [feedNotice, setFeedNotice] = useState<string | null>(null);
   const [feedError, setFeedError] = useState<string | null>(null);
 
+  const isInitialMountRef = useRef(true);
+
   useEffect(() => {
     setMounted(true);
   }, []);
 
   useEffect(() => {
+    const isInitialMount = isInitialMountRef.current;
+    isInitialMountRef.current = false;
     if (USE_MOCK) return;
+    const key = getQueryKey(query);
+    const cached = casesPageCache.get(key);
+    const isFresh =
+      isInitialMount &&
+      refreshKey === 0 &&
+      cached !== undefined &&
+      cached.version === casesVersion &&
+      Date.now() - cached.fetchedAt < CASES_CACHE_TTL_MS;
+
+    if (isFresh) {
+      setPageState({ query, response: cached.response, error: null, loading: false });
+      return;
+    }
+
+    const fallbackResponse = cached
+      ? patchResponseItems(cached.response, cachedCases)
+      : seedDefaultResponse(query, cachedCases, casesTotal, appSummaryCounts);
+    const backgroundRevalidate =
+      isInitialMount && refreshKey === 0 && fallbackResponse !== null;
+
     const controller = new AbortController();
-    setPageState({ query, response: null, error: null, loading: true });
-    getCases({ ...query, limit: 50 }, controller.signal)
+    setPageState(
+      backgroundRevalidate
+        ? { query, response: fallbackResponse, error: null, loading: false }
+        : { query, response: null, error: null, loading: true }
+    );
+    getCases({ ...query, limit: CASES_PAGE_LIMIT }, controller.signal)
       .then((response) => {
         if (!controller.signal.aborted) {
           if (query.offset > 0 && response.offset >= response.total) {
+            casesPageCache.clear();
             setQuery((prev) => ({
               ...prev,
               offset: Math.max(0, Math.ceil(response.total / response.limit) - 1) * response.limit,
             }));
             return;
           }
+          casesPageCache.set(key, {
+            response,
+            fetchedAt: Date.now(),
+            version: casesVersion,
+          });
           setPageState({ query, response, error: null, loading: false });
         }
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
+          if (backgroundRevalidate) return;
           setPageState({
             query,
             response: null,
