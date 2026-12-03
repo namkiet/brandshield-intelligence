@@ -40,6 +40,10 @@ backend/data/
 # Local contest downloaded web assets
 docs/Đề thi*
 
+# Corporate trademark logos: rights-unverified, private/local runtime only
+benchmark/reference_brands/local_logos*/
+backend/app/data/reference_brands/local_logos/
+
 # OS / IDE
 .DS_Store
 Thumbs.db

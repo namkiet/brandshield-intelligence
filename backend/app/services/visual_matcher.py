@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import csv
+import hashlib
 import json
 import logging
 import threading
@@ -17,7 +19,6 @@ logger = logging.getLogger(__name__)
 
 APP_DIR = Path(__file__).resolve().parent.parent
 BRANDS_PATH = APP_DIR / "data" / "brands.json"
-REFERENCE_DIR = APP_DIR / "data" / "reference_brands"
 _IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
 _HEADER_FALLBACKS = (
     (0, 0, 320, 120),
@@ -44,6 +45,14 @@ def _square_pad(image: Image.Image) -> Image.Image:
 
 def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
     return max(low, min(high, value))
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _similarity_score(similarity: float, margin: float) -> float:
@@ -129,24 +138,106 @@ class VisualMatcher:
         return {brand["id"]: brand for brand in payload.get("brands", [])}
 
     def _load_references(self) -> None:
+        reference_dir = self.settings.visual_reference_dir
+        if not reference_dir.is_dir():
+            raise RuntimeError(f"reference brand directory not found: {reference_dir}")
+
         paths: list[Path] = []
         brand_ids: list[str] = []
-        for path in sorted(REFERENCE_DIR.iterdir()):
-            if path.suffix.lower() not in _IMAGE_EXTS:
-                continue
+        seen_hashes: set[str] = set()
+        duplicate_count = 0
+        for path in self._iter_reference_files(reference_dir):
             brand_id = path.stem.split("__", 1)[0]
             if brand_id not in self._brands:
                 logger.warning("Ignoring unknown reference brand asset: %s", path.name)
                 continue
+            digest = _sha256_file(path)
+            if digest in seen_hashes:
+                duplicate_count += 1
+                logger.info("Skipping duplicate reference asset: %s", path.name)
+                continue
+            seen_hashes.add(digest)
             paths.append(path)
             brand_ids.append(brand_id)
 
         if not paths:
-            raise RuntimeError("no reference brand images found")
+            raise RuntimeError(f"no reference brand images found in {reference_dir}")
+
+        if duplicate_count:
+            logger.info(
+                "Tier 2 reference dedupe: skipped %d byte-identical assets",
+                duplicate_count,
+            )
+        self._log_license_summary(reference_dir, brand_ids)
 
         images = [_square_pad(Image.open(path)) for path in paths]
         self._ref_embeddings = self._embed(images)
         self._ref_brand_ids = brand_ids
+
+    def _iter_reference_files(self, reference_dir: Path) -> list[Path]:
+        """Return flat reference images plus an optional `local_logos/` staging dir.
+
+        Keeping this non-recursive avoids accidentally loading `originals/`, variant
+        scratch folders, or dataset screenshots as brand references.
+
+        Variant files (`<brand>__<variant>.png`) are opt-in: the measured default
+        kit is the 12 base logos. Extra variants lowered open-set coverage in the
+        131-sample A/B, so they must be enabled explicitly.
+        """
+        include_variants = self.settings.visual_reference_include_variants
+        paths: list[Path] = []
+        skipped_variants = 0
+        for folder in (reference_dir, reference_dir / "local_logos"):
+            if not folder.is_dir():
+                continue
+            for path in sorted(folder.iterdir()):
+                if not path.is_file() or path.suffix.lower() not in _IMAGE_EXTS:
+                    continue
+                if not include_variants and "__" in path.stem:
+                    skipped_variants += 1
+                    continue
+                paths.append(path)
+        if skipped_variants:
+            logger.info(
+                "Tier 2 reference variants disabled; skipped %d variant asset(s). "
+                "Set BRANDSHIELD_REFERENCE_INCLUDE_VARIANTS=true to load them.",
+                skipped_variants,
+            )
+        return paths
+
+    @staticmethod
+    def _log_license_summary(reference_dir: Path, brand_ids: list[str]) -> None:
+        """Log the redistribution status recorded in `logo_manifest.csv`, if present."""
+        manifest = next(
+            (
+                candidate
+                for candidate in (
+                    reference_dir / "logo_manifest.csv",
+                    reference_dir.parent / "logo_manifest.csv",
+                )
+                if candidate.is_file()
+            ),
+            None,
+        )
+        if manifest is None:
+            return
+        try:
+            with manifest.open(encoding="utf-8", newline="") as handle:
+                rows = {row.get("brand_id", ""): row for row in csv.DictReader(handle)}
+        except OSError:
+            return
+        restricted = {
+            brand_id
+            for brand_id in brand_ids
+            if rows.get(brand_id, {}).get("redistribution_allowed", "false").strip().lower()
+            != "true"
+        }
+        if restricted:
+            logger.info(
+                "Tier 2 references include %d rights-unverified brand(s); keep this "
+                "directory private and do not commit or redistribute the image files",
+                len(restricted),
+            )
 
     def _embed(self, images: list[Image.Image]) -> np.ndarray:
         assert self._processor is not None
