@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import {
-  CheckCircle2,
   Eye,
   EyeOff,
   GitBranch,
@@ -10,17 +9,12 @@ import {
   Lock,
   Maximize2,
   ShieldAlert,
-  ShieldCheck,
   X,
 } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { resolveArtifactUrl } from "@/lib/api";
 import type { BoundingBox, ScanResult } from "@/lib/types";
-import {
-  clampNormalizedBbox,
-  getOfficialReferenceFallback,
-} from "@/lib/utils";
+import { clampNormalizedBbox } from "@/lib/utils";
 
 type OverlayMode = "all" | "logo" | "form" | "none";
 
@@ -209,29 +203,21 @@ export function VisualEvidenceViewer({
 }) {
   const [overlayMode, setOverlayMode] = useState<OverlayMode>("all");
   const [suspectImgError, setSuspectImgError] = useState(false);
-  const [officialImgError, setOfficialImgError] = useState(false);
-  const [zoomTarget, setZoomTarget] = useState<"suspect" | "official" | null>(
-    null
-  );
+  const [zoomOpen, setZoomOpen] = useState(false);
 
   useEffect(() => {
-    if (!zoomTarget) return;
+    if (!zoomOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setZoomTarget(null);
+      if (e.key === "Escape") setZoomOpen(false);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [zoomTarget]);
+  }, [zoomOpen]);
 
   const { capture, signals } = item;
   const { layer1_lexical: l1, layer2_visual: l2, layer3_intention: l3 } = signals;
 
   const screenshotSrc = resolveArtifactUrl(capture.screenshot_url);
-  const officialRef = getOfficialReferenceFallback(
-    l2.detected_brand,
-    capture.official_reference_url
-  );
-  const officialSrc = resolveArtifactUrl(officialRef.url);
 
   const logoStyle = l2.logo_bbox ? getLogoBoxStyle(item, l2.logo_bbox) : null;
   const showLogo = overlayMode === "all" || overlayMode === "logo";
@@ -253,7 +239,7 @@ export function VisualEvidenceViewer({
     <Card>
       <CardHeader className="flex flex-col justify-between gap-3 border-b bs-border pb-3 sm:flex-row sm:items-center">
         <CardTitle className="text-[14px]">
-          Đối sánh Side-by-Side &amp; Lớp phủ Bounding Box (1280×720 · 0..1)
+          Ảnh chụp Sandbox &amp; Lớp phủ Bounding Box (1280×720 · 0..1)
         </CardTitle>
 
         <div
@@ -301,112 +287,61 @@ export function VisualEvidenceViewer({
       </CardHeader>
 
       <CardContent className="space-y-4 pt-4">
-        <div className="grid gap-4 lg:grid-cols-2">
-          {/* Left: Suspected Capture + Bounding Box */}
-          <div className="space-y-2">
-            <div className="flex min-h-6 flex-wrap items-center justify-between gap-2 text-[12px]">
-              <div className="flex items-center gap-2 font-medium bs-ink">
-                <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Trang nghi ngờ (Playwright Sandbox)</span>
-              </div>
-              <span className="font-mono-tech text-[11px] bs-muted">
-                {capture.status} · HTTP {capture.http_status ?? "—"} · {capture.capture_ms}ms
-              </span>
+        {/* Suspected Capture + Bounding Box */}
+        <div className="space-y-2">
+          <div className="flex min-h-6 flex-wrap items-center justify-between gap-2 text-[12px]">
+            <div className="flex items-center gap-2 font-medium bs-ink">
+              <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Trang nghi ngờ (Playwright Sandbox)</span>
             </div>
-
-            <div className="relative aspect-video w-full overflow-hidden rounded-[6px] border bs-border bs-panel">
-              {canRenderSuspectImage && screenshotSrc ? (
-                <img
-                  src={screenshotSrc}
-                  alt={`Ảnh chụp trang nghi ngờ ${l1.registered_domain}`}
-                  onError={() => setSuspectImgError(true)}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-6 text-center">
-                  <span className="font-mono-tech text-[11px] uppercase tracking-wider bs-muted">
-                    Sandbox Status · {capture.status}
-                  </span>
-                  <span className="font-mono-tech text-[13px] font-medium bs-ink">
-                    {l1.registered_domain}
-                  </span>
-                  <span className="max-w-sm text-[12px] bs-muted">
-                    {sandboxStatusNote}
-                  </span>
-                </div>
-              )}
-
-              <NormalizedBboxLayer
-                logoBbox={l2.logo_bbox}
-                formBbox={l3.form_bbox}
-                biometricBbox={l3.biometric_bbox}
-                logoStyle={logoStyle}
-                showLogo={showLogo}
-                showForm={showForm}
-                highlighted={null}
-              />
-
-              {canRenderSuspectImage && screenshotSrc && (
-                <button
-                  type="button"
-                  onClick={() => setZoomTarget("suspect")}
-                  className="absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 rounded-[4px] bg-black/70 px-2 py-1 text-[11px] font-medium text-white transition-opacity hover:bg-black/90"
-                  aria-label="Phóng to ảnh trang nghi ngờ"
-                >
-                  <Maximize2 className="h-3 w-3" aria-hidden="true" />
-                  <span>Phóng to</span>
-                </button>
-              )}
-            </div>
+            <span className="font-mono-tech text-[11px] bs-muted">
+              {capture.status} · HTTP {capture.http_status ?? "—"} · {capture.capture_ms}ms
+            </span>
           </div>
 
-          {/* Right: Official Brand Reference */}
-          <div className="space-y-2">
-            <div className="flex min-h-6 flex-wrap items-center justify-between gap-2 text-[12px]">
-              <div className="flex items-center gap-2 font-medium bs-ink">
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{officialRef.label}</span>
-              </div>
-              <Badge variant="benign" className="font-mono-tech text-[10px]">
-                <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                <span>
-                  {officialRef.isFallback
-                    ? "Fallback Hệ sinh thái MoMo"
-                    : "Allowlist chính chủ"}
+          <div className="relative aspect-video w-full overflow-hidden rounded-[6px] border bs-border bs-panel">
+            {canRenderSuspectImage && screenshotSrc ? (
+              <img
+                src={screenshotSrc}
+                alt={`Ảnh chụp trang nghi ngờ ${l1.registered_domain}`}
+                onError={() => setSuspectImgError(true)}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-6 text-center">
+                <span className="font-mono-tech text-[11px] uppercase tracking-wider bs-muted">
+                  Sandbox Status · {capture.status}
                 </span>
-              </Badge>
-            </div>
+                <span className="font-mono-tech text-[13px] font-medium bs-ink">
+                  {l1.registered_domain}
+                </span>
+                <span className="max-w-sm text-[12px] bs-muted">
+                  {sandboxStatusNote}
+                </span>
+              </div>
+            )}
 
-            <div className="relative aspect-video w-full overflow-hidden rounded-[6px] border bs-border bs-panel">
-              {officialSrc && !officialImgError ? (
-                <>
-                  <img
-                    src={officialSrc}
-                    alt={officialRef.label}
-                    onError={() => setOfficialImgError(true)}
-                    className="h-full w-full object-cover"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setZoomTarget("official")}
-                    className="absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 rounded-[4px] bg-black/70 px-2 py-1 text-[11px] font-medium text-white transition-opacity hover:bg-black/90"
-                    aria-label="Phóng to ảnh giao diện chính chủ"
-                  >
-                    <Maximize2 className="h-3 w-3" aria-hidden="true" />
-                    <span>Phóng to</span>
-                  </button>
-                </>
-              ) : (
-                <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-6 text-center">
-                  <span className="font-mono-tech text-[12px] font-medium bs-ink">
-                    momo.vn · Allowlist Chính Chủ
-                  </span>
-                  <span className="text-[12px] bs-muted">
-                    {l2.matched_reference ?? "Hệ sinh thái MoMo & Đối tác liên kết"}
-                  </span>
-                </div>
-              )}
-            </div>
+            <NormalizedBboxLayer
+              logoBbox={l2.logo_bbox}
+              formBbox={l3.form_bbox}
+              biometricBbox={l3.biometric_bbox}
+              logoStyle={logoStyle}
+              showLogo={showLogo}
+              showForm={showForm}
+              highlighted={null}
+            />
+
+            {canRenderSuspectImage && screenshotSrc && (
+              <button
+                type="button"
+                onClick={() => setZoomOpen(true)}
+                className="absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 rounded-[4px] bg-black/70 px-2 py-1 text-[11px] font-medium text-white transition-opacity hover:bg-black/90"
+                aria-label="Phóng to ảnh trang nghi ngờ"
+              >
+                <Maximize2 className="h-3 w-3" aria-hidden="true" />
+                <span>Phóng to</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -471,13 +406,13 @@ export function VisualEvidenceViewer({
       </CardContent>
 
       {/* Forensic Lightbox Modal */}
-      {zoomTarget && (
+      {zoomOpen && screenshotSrc && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Xem phóng to bằng chứng trực quan"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-          onClick={() => setZoomTarget(null)}
+          onClick={() => setZoomOpen(false)}
         >
           <div
             className="w-full max-w-[1080px] space-y-3 rounded-[8px] border bs-border bs-surface p-4 shadow-2xl"
@@ -485,36 +420,32 @@ export function VisualEvidenceViewer({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-[13px] font-semibold bs-ink">
-                {zoomTarget === "suspect"
-                  ? `Trang nghi ngờ · ${l1.registered_domain}`
-                  : officialRef.label}
+                {`Trang nghi ngờ · ${l1.registered_domain}`}
               </div>
               <div className="flex items-center gap-2">
-                {zoomTarget === "suspect" && (
-                  <div className="flex items-center gap-1">
-                    {(
-                      [
-                        ["all", "Tất cả"],
-                        ["logo", "Logo"],
-                        ["form", "Form"],
-                        ["none", "Ẩn"],
-                      ] as const
-                    ).map(([mode, text]) => (
-                      <button
-                        key={mode}
-                        type="button"
-                        data-active={overlayMode === mode}
-                        onClick={() => setOverlayMode(mode)}
-                        className="bs-pill px-2 py-0.5 text-[11px] font-medium bs-ink"
-                      >
-                        {text}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                <div className="flex items-center gap-1">
+                  {(
+                    [
+                      ["all", "Tất cả"],
+                      ["logo", "Logo"],
+                      ["form", "Form"],
+                      ["none", "Ẩn"],
+                    ] as const
+                  ).map(([mode, text]) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      data-active={overlayMode === mode}
+                      onClick={() => setOverlayMode(mode)}
+                      className="bs-pill px-2 py-0.5 text-[11px] font-medium bs-ink"
+                    >
+                      {text}
+                    </button>
+                  ))}
+                </div>
                 <button
                   type="button"
-                  onClick={() => setZoomTarget(null)}
+                  onClick={() => setZoomOpen(false)}
                   className="bs-btn-secondary inline-flex h-7 items-center gap-1 px-2.5 text-[12px]"
                   aria-label="Đóng phóng to"
                 >
@@ -525,32 +456,20 @@ export function VisualEvidenceViewer({
             </div>
 
             <div className="relative aspect-video w-full overflow-hidden rounded-[6px] border bs-border bs-panel">
-              {zoomTarget === "suspect" && screenshotSrc ? (
-                <>
-                  <img
-                    src={screenshotSrc}
-                    alt={`Phóng to ${l1.registered_domain}`}
-                    className="h-full w-full object-cover"
-                  />
-                  <NormalizedBboxLayer
-                    logoBbox={l2.logo_bbox}
-                    formBbox={l3.form_bbox}
-                    biometricBbox={l3.biometric_bbox}
-                    logoStyle={logoStyle}
-                    showLogo={showLogo}
-                    showForm={showForm}
-                    highlighted={null}
-                  />
-                </>
-              ) : (
-                officialSrc && (
-                  <img
-                    src={officialSrc}
-                    alt={officialRef.label}
-                    className="h-full w-full object-cover"
-                  />
-                )
-              )}
+              <img
+                src={screenshotSrc}
+                alt={`Phóng to ${l1.registered_domain}`}
+                className="h-full w-full object-cover"
+              />
+              <NormalizedBboxLayer
+                logoBbox={l2.logo_bbox}
+                formBbox={l3.form_bbox}
+                biometricBbox={l3.biometric_bbox}
+                logoStyle={logoStyle}
+                showLogo={showLogo}
+                showForm={showForm}
+                highlighted={null}
+              />
             </div>
           </div>
         </div>
