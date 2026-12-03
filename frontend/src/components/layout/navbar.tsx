@@ -37,12 +37,6 @@ export function Navbar({ isWorkbench = false }: { isWorkbench?: boolean }) {
       icon: ScanSearch,
       match: (p: string) => p === "/",
     },
-    {
-      href: "/benchmark",
-      label: "Benchmark Lab",
-      icon: BarChart3,
-      match: (p: string) => p.startsWith("/benchmark"),
-    },
   ];
 
   const handleDemoClick = () => {
